@@ -4,6 +4,8 @@ import { getAllPageSlugs } from "@/lib/data/pages";
 import { getPublishedArticleSitemapEntries } from "@/lib/data/articles";
 import { getPublishedEventSlugs } from "@/lib/data/events";
 import { getNewsSlugs } from "@/lib/data/news";
+import { getColumnSlugs } from "@/lib/data/columns";
+import { getActiveAuthorSlugs } from "@/lib/data/authors";
 import { getSiteUrl } from "@/lib/agents/site";
 
 export const revalidate = 86400;
@@ -66,15 +68,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.9,
     },
+    {
+      url: `${baseUrl}/kose`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.9,
+    },
   ];
 
-  const [cities, pageSlugs, articles, eventSlugs, newsSlugs] =
+  const [cities, pageSlugs, articles, eventSlugs, newsSlugs, columnSlugs, authorSlugs] =
     await Promise.all([
       getAllCities(),
       getAllPageSlugs(),
       getPublishedArticleSitemapEntries(),
       getPublishedEventSlugs({ includePast: false }),
       getNewsSlugs(),
+      getColumnSlugs(),
+      getActiveAuthorSlugs(),
     ]);
 
   for (const city of cities) {
@@ -121,6 +131,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(news.updatedAt),
       changeFrequency: "daily",
       priority: 0.8,
+    });
+  }
+
+  for (const col of columnSlugs) {
+    routes.push({
+      url: `${baseUrl}/kose/${col.slug}`,
+      lastModified: new Date(col.updatedAt),
+      changeFrequency: "weekly",
+      priority: 0.8,
+    });
+  }
+
+  for (const author of authorSlugs) {
+    routes.push({
+      url: `${baseUrl}/kose/yazar/${author.slug}`,
+      lastModified: new Date(author.updatedAt),
+      changeFrequency: "weekly",
+      priority: 0.6,
     });
   }
 

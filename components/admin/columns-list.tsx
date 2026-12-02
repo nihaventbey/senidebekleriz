@@ -1,0 +1,646 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  CheckSquare,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Feather,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Square,
+  Star,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { AuthorAvatar } from "@/components/columns/author-avatar";
+import {
+  bulkDeleteColumns,
+  bulkPublishColumns,
+  deleteColumn,
+  toggleFeaturedColumn,
+  togglePublishColumn,
+} from "@/lib/actions/columns";
+import {
+  COLUMN_CATEGORIES,
+  COLUMN_CATEGORY_BADGE_STYLES,
+  COLUMN_CATEGORY_LABELS,
+  type ColumnCategory,
+} from "@/lib/columns/categories";
+import type {
+  AdminAuthorItem,
+  AdminColumnListItem,
+} from "@/lib/data/admin-columns";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+
+type Props = {
+  columns: AdminColumnListItem[];
+  authors: AdminAuthorItem[];
+  missingTable?: boolean;
+};
+
+export function AdminColumnsList({
+  columns,
+  authors,
+  missingTable = false,
+}: Props) {
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "published" | "draft" | "featured"
+  >("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [authorFilter, setAuthorFilter] = useState<string>("all");
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isPending, startTransition] = useTransition();
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
+    return columns.filter((col) => {
+      if (statusFilter === "published" && !col.is_published) return false;
+      if (statusFilter === "draft" && col.is_published) return false;
+      if (statusFilter === "featured" && !col.is_featured) return false;
+      if (categoryFilter !== "all" && col.category !== categoryFilter) {
+        return false;
+      }
+      if (authorFilter !== "all") {
+        if (authorFilter === "none" && col.author_id) return false;
+        if (authorFilter !== "none" && col.author_id !== authorFilter) {
+          return false;
+        }
+      }
+      if (q) {
+        const hay = `${col.title} ${col.subtitle || ""} ${
+          col.summary || ""
+        } ${col.author_name || ""}`.toLocaleLowerCase("tr-TR");
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    columns,
+    statusFilter,
+    categoryFilter,
+    authorFilter,
+    searchQuery,
+  ]);
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.size === filtered.length && filtered.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((c) => c.id)));
+    }
+  }
+
+  function handleTogglePublish(id: string, current: boolean) {
+    setPendingId(id);
+    startTransition(async () => {
+      try {
+        await togglePublishColumn(id, !current);
+        toast.success(!current ? "Köşe yazısı yayınlandı" : "Taslağa alındı");
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "İşlem başarısız",
+          err instanceof Error ? err.message : undefined
+        );
+      } finally {
+        setPendingId(null);
+      }
+    });
+  }
+
+  function handleToggleFeatured(id: string, current: boolean) {
+    setPendingId(id);
+    startTransition(async () => {
+      try {
+        await toggleFeaturedColumn(id, !current);
+        toast.success(
+          !current ? "Vitrine taşındı" : "Vitrinden çıkarıldı"
+        );
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "İşlem başarısız",
+          err instanceof Error ? err.message : undefined
+        );
+      } finally {
+        setPendingId(null);
+      }
+    });
+  }
+
+  function handleDelete(id: string, title: string) {
+    if (!confirm(`"${title}" yazısını silmek istediğinize emin misiniz?`)) {
+      return;
+    }
+    setPendingId(id);
+    startTransition(async () => {
+      try {
+        await deleteColumn(id);
+        toast.success("Köşe yazısı silindi");
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "Silinemedi",
+          err instanceof Error ? err.message : undefined
+        );
+      } finally {
+        setPendingId(null);
+      }
+    });
+  }
+
+  function handleBulkPublish(publish: boolean) {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    startTransition(async () => {
+      try {
+        await bulkPublishColumns(ids, publish);
+        toast.success(
+          publish
+            ? `${ids.length} yazı yayınlandı`
+            : `${ids.length} yazı taslağa alındı`
+        );
+        setSelectedIds(new Set());
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "Toplu işlem başarısız",
+          err instanceof Error ? err.message : undefined
+        );
+      }
+    });
+  }
+
+  function handleBulkDelete() {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    if (
+      !confirm(
+        `Seçilen ${ids.length} köşe yazısını kalıcı olarak silmek istediğinize emin misiniz?`
+      )
+    ) {
+      return;
+    }
+    startTransition(async () => {
+      try {
+        await bulkDeleteColumns(ids);
+        toast.success(`${ids.length} yazı silindi`);
+        setSelectedIds(new Set());
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "Toplu silme başarısız",
+          err instanceof Error ? err.message : undefined
+        );
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Köşe Yazıları"
+        description="Edebiyat, sinema, sahne sanatları ve kültür denemelerini yönetin."
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs">
+              <Link href="/yonetim/yazarlar">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                Yazarları Yönet ({authors.length})
+              </Link>
+            </Button>
+            <Button size="sm" asChild className="gap-1.5 text-xs font-semibold">
+              <Link href="/yonetim/kose/yeni">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Yeni Köşe Yazısı
+              </Link>
+            </Button>
+          </>
+        }
+      />
+
+      {missingTable && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-bold">Veritabanı Migration Gerekli</p>
+            <p className="text-xs leading-relaxed">
+              Supabase projenizde <code className="font-mono">editorial_columns</code> ve{" "}
+              <code className="font-mono">authors</code> tabloları henüz
+              oluşturulmamış. Lütfen{" "}
+              <code className="font-mono">
+                supabase/migrations/019_columns_and_authors.sql
+              </code>{" "}
+              dosyasını Supabase SQL Editor&apos;da çalıştırın.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Birleşik Filtre Kartı */}
+      <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-xs">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["all", `Tümü (${columns.length})`],
+                [
+                  "published",
+                  `Yayında (${columns.filter((c) => c.is_published).length})`,
+                ],
+                [
+                  "draft",
+                  `Taslak (${columns.filter((c) => !c.is_published).length})`,
+                ],
+                [
+                  "featured",
+                  `Vitrin (${columns.filter((c) => c.is_featured).length})`,
+                ],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStatusFilter(key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  statusFilter === key
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Select
+              value={categoryFilter}
+              onValueChange={(val) => setCategoryFilter(val || "all")}
+            >
+              <SelectTrigger className="h-9 w-full text-xs sm:w-44">
+                <SelectValue placeholder="Tüm Kategoriler" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">
+                  Tüm Kategoriler
+                </SelectItem>
+                {COLUMN_CATEGORIES.map((cat) => (
+                  <SelectItem key={cat.key} value={cat.key} className="text-xs">
+                    {cat.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={authorFilter}
+              onValueChange={(val) => setAuthorFilter(val || "all")}
+            >
+              <SelectTrigger className="h-9 w-full text-xs sm:w-44">
+                <SelectValue placeholder="Tüm Yazarlar" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">
+                  Tüm Yazarlar
+                </SelectItem>
+                <SelectItem value="none" className="text-xs">
+                  Yazar Atanmamış
+                </SelectItem>
+                {authors.map((a) => (
+                  <SelectItem key={a.id} value={a.id} className="text-xs">
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <div className="relative w-full sm:w-56">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Yazı veya yazar ara..."
+                className="h-9 pl-8 text-xs"
+              />
+            </div>
+          </div>
+        </div>
+
+        {selectedIds.size > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+            <span className="text-xs font-semibold text-foreground">
+              {selectedIds.size} yazı seçildi
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => handleBulkPublish(true)}
+                className="h-8 text-xs"
+              >
+                Yayınla
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => handleBulkPublish(false)}
+                className="h-8 text-xs"
+              >
+                Taslağa Al
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={isPending}
+                onClick={handleBulkDelete}
+                className="h-8 text-xs"
+              >
+                Sil
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Tablo / Boş Durum */}
+      {filtered.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-border/80 bg-card px-6 py-16 text-center space-y-4">
+          <Feather className="mx-auto h-10 w-10 text-muted-foreground" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-foreground">
+              {columns.length === 0
+                ? "Henüz köşe yazısı eklenmemiş"
+                : "Filtrelere uygun yazı bulunamadı"}
+            </h2>
+            <p className="mx-auto max-w-md text-xs text-muted-foreground sm:text-sm">
+              {columns.length === 0
+                ? "Edebiyat, sinema veya tiyatro üzerine ilk yazıyı oluşturarak Köşe & İnceleme vitrinini başlatın."
+                : "Arama veya kategori filtresini değiştirmeyi deneyin."}
+            </p>
+          </div>
+          {columns.length === 0 && (
+            <Button asChild size="sm" className="gap-1.5">
+              <Link href="/yonetim/kose/yeni">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                İlk Köşe Yazısını Oluştur
+              </Link>
+            </Button>
+          )}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    aria-label="Tümünü seç"
+                    className="flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    {selectedIds.size === filtered.length && filtered.length > 0 ? (
+                      <CheckSquare className="h-4 w-4 text-primary" />
+                    ) : (
+                      <Square className="h-4 w-4" />
+                    )}
+                  </button>
+                </TableHead>
+                <TableHead>Başlık</TableHead>
+                <TableHead className="hidden md:table-cell">Yazar</TableHead>
+                <TableHead className="hidden sm:table-cell">Kategori</TableHead>
+                <TableHead className="hidden lg:table-cell">Durum</TableHead>
+                <TableHead className="text-right">İşlemler</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((col) => {
+                const busy = isPending && pendingId === col.id;
+                const catKey = (
+                  col.category in COLUMN_CATEGORY_LABELS
+                    ? col.category
+                    : "edebiyat"
+                ) as ColumnCategory;
+                const catLabel = COLUMN_CATEGORY_LABELS[catKey];
+                const catBadge = COLUMN_CATEGORY_BADGE_STYLES[catKey];
+
+                return (
+                  <TableRow key={col.id}>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => toggleSelect(col.id)}
+                        aria-label={`${col.title} seç`}
+                        className="flex h-6 w-6 items-center justify-center text-muted-foreground hover:text-foreground"
+                      >
+                        {selectedIds.has(col.id) ? (
+                          <CheckSquare className="h-4 w-4 text-primary" />
+                        ) : (
+                          <Square className="h-4 w-4" />
+                        )}
+                      </button>
+                    </TableCell>
+                    <TableCell className="max-w-md">
+                      <Link
+                        href={`/yonetim/kose/${col.slug}/duzenle`}
+                        className="font-semibold text-foreground hover:text-primary hover:underline line-clamp-1"
+                      >
+                        {col.title}
+                      </Link>
+                      <p className="text-[11px] text-muted-foreground line-clamp-1">
+                        {col.author_name ? `${col.author_name} · ` : ""}
+                        /kose/{col.slug}
+                      </p>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {col.author_name ? (
+                        <div className="flex items-center gap-2">
+                          <AuthorAvatar
+                            name={col.author_name}
+                            avatarUrl={col.author_avatar_url}
+                            size="sm"
+                          />
+                          <span className="text-xs font-medium text-foreground">
+                            {col.author_name}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          Editör Masası
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      <Badge
+                        variant="outline"
+                        className={cn("text-[11px] font-semibold", catBadge)}
+                      >
+                        {catLabel}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">
+                      <div className="flex items-center gap-1.5">
+                        <Badge
+                          variant={col.is_published ? "default" : "secondary"}
+                          className="text-[10px]"
+                        >
+                          {col.is_published ? "Yayında" : "Taslak"}
+                        </Badge>
+                        {col.is_featured && (
+                          <Badge
+                            variant="outline"
+                            className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300"
+                          >
+                            Vitrin
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="inline-flex items-center justify-end gap-1">
+                        {col.is_published && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            asChild
+                            className="h-8 w-8"
+                            title="Sitede Gör"
+                          >
+                            <Link
+                              href={`/kose/${col.slug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Link>
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={busy}
+                          onClick={() =>
+                            handleToggleFeatured(col.id, col.is_featured)
+                          }
+                          title={
+                            col.is_featured
+                              ? "Vitrinden Çıkar"
+                              : "Vitrine Taşı"
+                          }
+                        >
+                          <Star
+                            className={cn(
+                              "h-3.5 w-3.5",
+                              col.is_featured
+                                ? "fill-amber-500 text-amber-500"
+                                : "text-muted-foreground"
+                            )}
+                          />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={busy}
+                          onClick={() =>
+                            handleTogglePublish(col.id, col.is_published)
+                          }
+                          title={
+                            col.is_published ? "Taslağa Al" : "Yayınla"
+                          }
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : col.is_published ? (
+                            <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <EyeOff className="h-3.5 w-3.5 text-muted-foreground" />
+                          )}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          asChild
+                          className="h-8 w-8"
+                          title="Düzenle"
+                        >
+                          <Link href={`/yonetim/kose/${col.slug}/duzenle`}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          disabled={busy}
+                          onClick={() => handleDelete(col.id, col.title)}
+                          title="Sil"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}

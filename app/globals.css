@@ -312,4 +312,40 @@
       transition-behavior: allow-discrete;
     }
   }
+
+  /* Köşe & İnceleme Dergi Tipografisi ve Kart Deseni */
+  .editorial-prose p,
+  .editorial-prose blockquote,
+  .editorial-prose li {
+    text-wrap: pretty;
+  }
+  .editorial-prose h1,
+  .editorial-prose h2,
+  .editorial-prose h3 {
+    text-wrap: balance;
+  }
+
+  .column-card {
+    container-type: inline-size;
+  }
+  .column-card:has(a.card-link) {
+    position: relative;
+  }
+  .column-card a.card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .column-card:has(a.card-link) a:not(.card-link),
+  .column-card:has(a.card-link) button {
+    position: relative;
+    z-index: 1;
+  }
+  .column-card a.card-link:focus-visible {
+    outline: none;
+  }
+  .column-card:has(a.card-link:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }

@@ -40,7 +40,7 @@ function normalizeWebpStoragePath(
   storagePathOrOptions:
     | string
     | {
-        folder: "news" | "events" | "articles" | "places" | "uploads";
+        folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
         slugHint?: string;
         forceReprocess?: boolean;
       }
@@ -86,7 +86,7 @@ export async function uploadImageBuffer(
   storagePathOrOptions:
     | string
     | {
-        folder: "news" | "events" | "articles" | "places" | "uploads";
+        folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
         slugHint?: string;
       }
 ): Promise<string | null> {
@@ -147,7 +147,7 @@ export async function uploadImageFromUrl(
   storagePathOrOptions:
     | string
     | {
-        folder: "news" | "events" | "articles" | "places" | "uploads";
+        folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
         slugHint?: string;
         forceReprocess?: boolean;
       }
@@ -277,7 +277,7 @@ export function isStoredCleanWebpUrl(url?: string | null): boolean {
 
 export async function ensureStoredCoverImage(
   url: string | null | undefined,
-  folder: "news" | "events" | "articles" | "places" | "uploads",
+  folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads",
   slugHint?: string
 ): Promise<string | null> {
   if (!url || !url.trim()) return null;

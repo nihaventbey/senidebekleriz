@@ -226,3 +226,60 @@ export async function allocateUniqueEventSlug(
     code: `${generateNumericSlugCode()}${randomInt(10, 99)}`,
   });
 }
+
+async function columnSlugExists(
+  candidate: string,
+  excludeSlug?: string
+): Promise<boolean> {
+  let query = supabaseAdmin
+    .from("editorial_columns")
+    .select("id")
+    .eq("slug", candidate);
+
+  if (excludeSlug) {
+    query = query.neq("slug", excludeSlug);
+  }
+
+  const { data } = await query.maybeSingle();
+  return Boolean(data);
+}
+
+/**
+ * Allocates a clean editorial slug for `/kose/[slug]`, preserving human-readable
+ * slugs when unique and falling back to a 6-digit numeric suffix only on collision.
+ */
+export async function allocateUniqueColumnSlug(
+  rawTitleOrSlug: string,
+  options: AllocateUniqueNewsSlugOptions = {}
+): Promise<string> {
+  const existingSlug = options.existingSlug?.trim();
+  const cleanStem =
+    truncateAtWordBoundary(slugify(rawTitleOrSlug || ""), 90) ||
+    (existingSlug ? truncateAtWordBoundary(slugify(existingSlug), 90) : "") ||
+    "kose-yazisi";
+
+  if (options.preserveExisting && existingSlug) {
+    if (rawTitleOrSlug.trim() === existingSlug || cleanStem === existingSlug) {
+      return existingSlug;
+    }
+  }
+
+  if (!(await columnSlugExists(cleanStem, existingSlug))) {
+    return cleanStem;
+  }
+
+  for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
+    const candidate = buildUniqueSlug(cleanStem, {
+      fallback: "kose-yazisi",
+      forceNewCode: true,
+    });
+    if (!(await columnSlugExists(candidate, existingSlug))) {
+      return candidate;
+    }
+  }
+
+  return buildUniqueSlug(cleanStem, {
+    fallback: "kose-yazisi",
+    code: `${generateNumericSlugCode()}${randomInt(10, 99)}`,
+  });
+}

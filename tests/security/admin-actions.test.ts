@@ -15,6 +15,8 @@ vi.mock("next/cache", () => ({
 import { getAdminUser, requireAdmin } from "@/lib/auth/admin";
 import * as admin from "@/lib/actions/admin";
 import * as articles from "@/lib/actions/articles";
+import * as authors from "@/lib/actions/authors";
+import * as columns from "@/lib/actions/columns";
 import * as news from "@/lib/actions/news";
 import * as events from "@/lib/actions/events";
 import * as discovery from "@/lib/actions/discovery";
@@ -22,7 +24,7 @@ import * as autopilot from "@/lib/actions/autopilot";
 import * as settings from "@/lib/actions/site-settings";
 import * as account from "@/lib/actions/account";
 
-const actions = Object.entries({ ...admin, ...articles, ...news, ...events, ...discovery, ...autopilot, ...settings });
+const actions = Object.entries({ ...admin, ...articles, ...authors, ...columns, ...news, ...events, ...discovery, ...autopilot, ...settings });
 
 describe("management authorization boundary", () => {
   beforeEach(() => { vi.clearAllMocks(); });

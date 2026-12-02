@@ -29,9 +29,9 @@ export async function POST(req: NextRequest) {
       const body = await req.json();
       const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
       const folderRaw = typeof body.folder === "string" ? body.folder : "uploads";
-      const folder = (["news", "events", "articles", "places", "uploads"].includes(folderRaw)
+      const folder = (["news", "events", "articles", "places", "columns", "authors", "uploads"].includes(folderRaw)
         ? folderRaw
-        : "uploads") as "news" | "events" | "articles" | "places" | "uploads";
+        : "uploads") as "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
       const slugHint = typeof body.slugHint === "string" ? body.slugHint : "kapak";
 
       if (!imageUrl || (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://"))) {
@@ -65,9 +65,9 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get("file");
     const folderRaw = (formData.get("folder") as string) || "uploads";
-    const folder = (["news", "events", "articles", "places", "uploads"].includes(folderRaw)
+    const folder = (["news", "events", "articles", "places", "columns", "authors", "uploads"].includes(folderRaw)
       ? folderRaw
-      : "uploads") as "news" | "events" | "articles" | "places" | "uploads";
+      : "uploads") as "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
     const slugHint = (formData.get("slugHint") as string) || "";
 
     if (!file || !(file instanceof File)) {

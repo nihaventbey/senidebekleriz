@@ -1,10 +1,12 @@
 import { getFeaturedNews, getPublishedNews, getNewsGroupedByCategory } from "@/lib/data/news";
 import { getFeaturedEvents, getPublishedEvents } from "@/lib/data/events";
 import { getPublishedArticles } from "@/lib/data/articles";
+import { getFeaturedColumns } from "@/lib/data/columns";
 import { getPopularCities } from "@/lib/data/cities";
 import { EditorialHero } from "@/components/home/editorial-hero";
 import { NetflixNewsRails } from "@/components/home/netflix-news-rails";
 import { HomeAgendaSection } from "@/components/home/home-agenda-section";
+import { ColumnsShowcaseSection } from "@/components/home/columns-showcase-section";
 import { CultureGuidesSection } from "@/components/home/culture-guides-section";
 import { PopularCitiesSection } from "@/components/home/popular-cities-section";
 import { AdBanner } from "@/components/ads/ad-banner";
@@ -22,6 +24,7 @@ export default async function HomePage() {
     publishedArticles,
     popularCities,
     groupedNews,
+    featuredColumns,
   ] = await Promise.all([
     getFeaturedNews(8),
     getFeaturedEvents(8),
@@ -30,6 +33,7 @@ export default async function HomePage() {
     getPublishedArticles(6),
     getPopularCities(6),
     getNewsGroupedByCategory(8),
+    getFeaturedColumns(3),
   ]);
 
   const featuredNewsIds = new Set(featuredNews.map((n) => n.id));
@@ -86,6 +90,9 @@ export default async function HomePage() {
 
       {/* 2. Netflix Tarzı Kategorik Kültür & Sanat Vitrini (Arkeoloji, Restorasyon, Sinema, Müze) */}
       <NetflixNewsRails groupedNews={groupedNews} />
+
+      {/* 2.5 Köşe & İnceleme Yazıları (Yayınlanmış yazı varsa görünür) */}
+      <ColumnsShowcaseSection columns={featuredColumns} />
 
       {/* 3. Kültür Dosyaları & Derinlemesine Şehir Rehberleri */}
       <CultureGuidesSection articles={publishedArticles} />

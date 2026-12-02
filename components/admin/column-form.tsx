@@ -1,0 +1,445 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Link2, Plus, RotateCw } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { SwitchControl } from "@/components/ui/switch-control";
+import { CoverImageInput } from "@/components/admin/cover-image-input";
+import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
+import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
+import { MetaFields } from "@/components/admin/meta-fields";
+import { DisclosureSection } from "@/components/admin/editorial/disclosure-section";
+import { EditorialShell } from "@/components/admin/editorial/editorial-shell";
+import { COLUMN_CATEGORIES } from "@/lib/columns/categories";
+import type { ColumnActionResult } from "@/lib/actions/columns";
+import type { AdminAuthorItem } from "@/lib/data/admin-columns";
+import { slugify } from "@/lib/slugify";
+import { toast } from "@/lib/toast";
+
+type ColumnFormProps = {
+  action: (formData: FormData) => Promise<ColumnActionResult>;
+  deleteAction?: () => Promise<void>;
+  authors: AdminAuthorItem[];
+  currentSlug?: string;
+  defaultValues?: {
+    title?: string;
+    slug?: string;
+    subtitle?: string | null;
+    summary?: string | null;
+    content?: string;
+    category?: string;
+    author_id?: string | null;
+    cover_image?: string | null;
+    meta_title?: string | null;
+    meta_description?: string | null;
+    is_published?: boolean;
+    is_featured?: boolean;
+  };
+};
+
+export function ColumnForm({
+  action,
+  deleteAction,
+  authors,
+  currentSlug,
+  defaultValues = {},
+}: ColumnFormProps) {
+  const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const [title, setTitle] = useState(defaultValues.title || "");
+  const [slug, setSlug] = useState(defaultValues.slug || "");
+  const [subtitle, setSubtitle] = useState(defaultValues.subtitle || "");
+  const [summary, setSummary] = useState(defaultValues.summary || "");
+  const [content, setContent] = useState(defaultValues.content || "");
+  const [category, setCategory] = useState(
+    defaultValues.category || "edebiyat"
+  );
+  const [authorId, setAuthorId] = useState(defaultValues.author_id || "none");
+  const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
+  const [isPublished, setIsPublished] = useState(
+    defaultValues.is_published ?? false
+  );
+  const [isFeatured, setIsFeatured] = useState(
+    defaultValues.is_featured ?? false
+  );
+
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [savePending, startSaveTransition] = useTransition();
+  const [deletePending, startDeleteTransition] = useTransition();
+
+  function handleTitleChange(nextTitle: string) {
+    setTitle(nextTitle);
+    if (!currentSlug && !defaultValues.slug) {
+      setSlug(slugify(nextTitle));
+    }
+  }
+
+  async function saveWithStatus(publishState: boolean) {
+    setAttemptedSubmit(true);
+
+    if (formRef.current && !formRef.current.checkValidity()) {
+      const firstInvalid =
+        formRef.current.querySelector<HTMLElement>(":invalid");
+      const enclosingDetails = firstInvalid?.closest("details");
+      if (enclosingDetails && !enclosingDetails.open) {
+        enclosingDetails.open = true;
+      }
+      formRef.current.reportValidity();
+      firstInvalid?.focus();
+      return;
+    }
+
+    const cleanTitle = title.trim();
+    const cleanContent = content.trim();
+    if (!cleanTitle) {
+      toast.error("Eksik Alan", "Lütfen köşe yazısı başlığını girin.");
+      document.getElementById("title")?.focus();
+      return;
+    }
+    if (!cleanContent) {
+      toast.error("Eksik Alan", "Lütfen yazı metnini girin.");
+      document.getElementById("content-editor")?.focus();
+      return;
+    }
+
+    setIsPublished(publishState);
+    const finalSlug = slugify(slug.trim() || cleanTitle) || "kose-yazisi";
+    const formData = formRef.current
+      ? new FormData(formRef.current)
+      : new FormData();
+
+    formData.set("title", cleanTitle);
+    formData.set("slug", finalSlug);
+    formData.set("subtitle", subtitle.trim());
+    formData.set("summary", summary.trim());
+    formData.set("content", cleanContent);
+    formData.set("category", category);
+    formData.set("author_id", authorId);
+    formData.set("cover_image", coverImage.trim());
+    formData.set("is_published", publishState ? "true" : "false");
+    formData.set("is_featured", isFeatured ? "true" : "false");
+
+    startSaveTransition(async () => {
+      try {
+        setStatusMessage("Köşe yazısı kaydediliyor...");
+        const result = await action(formData);
+        if (!result.success) {
+          setStatusMessage(result.error || "Kaydedilemedi");
+          toast.error("Kaydedilemedi", result.error);
+          return;
+        }
+
+        const msg = publishState
+          ? "Köşe yazısı yayınlandı"
+          : "Köşe yazısı taslak olarak kaydedildi";
+        setStatusMessage(msg);
+        toast.success(msg);
+        router.push("/yonetim/kose");
+        router.refresh();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Bilinmeyen hata";
+        setStatusMessage(msg);
+        toast.error("Kaydetme Hatası", msg);
+      }
+    });
+  }
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    saveWithStatus(isPublished);
+  }
+
+  function handleDelete() {
+    if (!deleteAction) return;
+    if (
+      !window.confirm(
+        "Bu köşe yazısını kalıcı olarak silmek istediğinize emin misiniz?"
+      )
+    ) {
+      return;
+    }
+    startDeleteTransition(async () => {
+      try {
+        await deleteAction();
+        toast.success("Köşe yazısı silindi");
+        router.push("/yonetim/kose");
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "Silinemedi",
+          err instanceof Error ? err.message : undefined
+        );
+      }
+    });
+  }
+
+  const titleCharTone =
+    title.trim().length >= 40 && title.trim().length <= 68
+      ? "text-emerald-600 dark:text-emerald-400"
+      : title.trim().length === 0
+      ? "text-muted-foreground"
+      : "text-amber-600 dark:text-amber-400";
+
+  const summaryCharTone =
+    summary.trim().length >= 120 && summary.trim().length <= 195
+      ? "text-emerald-600 dark:text-emerald-400"
+      : summary.trim().length === 0
+      ? "text-muted-foreground"
+      : "text-amber-600 dark:text-amber-400";
+
+  const activeSlug = currentSlug || defaultValues.slug;
+  const slugPreview = slug
+    ? `/${slug.slice(0, 18)}${slug.length > 18 ? "…" : ""}`
+    : "Otomatik";
+
+  return (
+    <form ref={formRef} onSubmit={handleSubmit} noValidate>
+      <EditorialShell
+        header={
+          <EditorialActionBar
+            heading={activeSlug ? "Köşe Yazısını Düzenle" : "Yeni Köşe Yazısı"}
+            backHref="/yonetim/kose"
+            backLabel="Köşe Yazıları"
+            publicHref={activeSlug ? `/kose/${activeSlug}` : undefined}
+            isPublished={isPublished}
+            isEdit={Boolean(activeSlug)}
+            isFeatured={isFeatured}
+            savePending={savePending}
+            deletePending={deletePending}
+            hasDelete={Boolean(deleteAction)}
+            statusAnnouncement={statusMessage}
+            onSaveDraft={() => saveWithStatus(false)}
+            onSavePublish={() => saveWithStatus(true)}
+            onDelete={handleDelete}
+          />
+        }
+        main={
+          <section className="space-y-5 rounded-2xl border border-border/70 bg-card p-5 shadow-xs sm:p-6">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="title" className="text-xs font-semibold">
+                  Yazı Başlığı <span aria-hidden="true">*</span>
+                </Label>
+                <span className={`text-[11px] font-medium ${titleCharTone}`}>
+                  {title.trim().length} / 40–65 kr
+                </span>
+              </div>
+              <Input
+                id="title"
+                name="title"
+                value={title}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                placeholder="Örn: Zamana Direnen Taşra Sineması ve Sessizlik"
+                className="h-10 text-sm font-semibold"
+                required
+                aria-invalid={
+                  attemptedSubmit && !title.trim() ? true : undefined
+                }
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="subtitle" className="text-xs font-semibold">
+                Alt Başlık / Spot (İsteğe Bağlı)
+              </Label>
+              <Input
+                id="subtitle"
+                name="subtitle"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                placeholder="Okuru yazının içine çeken editoryal alt başlık..."
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="summary" className="text-xs font-semibold">
+                  Kısa Özet (Liste Kartı &amp; SEO)
+                </Label>
+                <span className={`text-[11px] font-medium ${summaryCharTone}`}>
+                  {summary.trim().length} / 130–190 kr
+                </span>
+              </div>
+              <Textarea
+                id="summary"
+                name="summary"
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                placeholder="Köşe yazısının ana fikrini özetleyen 1-2 akıcı cümle..."
+                rows={2}
+                maxLength={240}
+                className="min-h-[3.5lh] max-h-[8lh] w-full text-xs leading-relaxed"
+              />
+            </div>
+
+            <input type="hidden" name="content" value={content} />
+            <div className="border-t border-border/60 pt-4">
+              <EditorialMarkdownEditor
+                id="content-editor"
+                label="Köşe Yazısı Metni"
+                value={content}
+                onChange={setContent}
+                title={title}
+                onCleanTitle={setTitle}
+                uploadFolder="columns"
+                slugHint={slug || title || "kose-yazisi"}
+                targetMinChars={2000}
+                targetMaxChars={6000}
+                required
+                invalid={attemptedSubmit && !content.trim()}
+                placeholder="Dergi üslubunda giriş paragrafıyla başlayın. Alt başlıklar (## ...) ekleyerek değerlendirmenizi derinleştirin..."
+              />
+            </div>
+          </section>
+        }
+        aside={
+          <>
+            <section className="space-y-4 rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Yazar &amp; Yayın Ayarları
+              </h2>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="author_id" className="text-xs font-semibold">
+                    Yazar
+                  </Label>
+                  <Link
+                    href="/yonetim/yazarlar/yeni"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    Yeni Yazar Ekle
+                  </Link>
+                </div>
+                <Select
+                  value={authorId}
+                  onValueChange={(val) => setAuthorId(val || "none")}
+                >
+                  <SelectTrigger id="author_id" className="h-9 text-xs">
+                    <SelectValue placeholder="Yazar seçin" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none" className="text-xs">
+                      Seni de Bekleriz Editörü
+                    </SelectItem>
+                    {authors.map((a) => (
+                      <SelectItem key={a.id} value={a.id} className="text-xs">
+                        {a.name}
+                        {!a.is_active ? " (Pasif)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="category" className="text-xs font-semibold">
+                  Köşe Kategorisi
+                </Label>
+                <Select
+                  value={category}
+                  onValueChange={(val) => setCategory(val || "edebiyat")}
+                >
+                  <SelectTrigger id="category" className="h-9 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {COLUMN_CATEGORIES.map((cat) => (
+                      <SelectItem
+                        key={cat.key}
+                        value={cat.key}
+                        className="text-xs"
+                      >
+                        {cat.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <SwitchControl
+                id="is_featured"
+                name="is_featured"
+                checked={isFeatured}
+                onCheckedChange={setIsFeatured}
+                label="Vitrinde Öne Çıkar"
+                description="Ana sayfa ve /kose başyazı vitrininde öncelikli gösterir"
+              />
+            </section>
+
+            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+              <CoverImageInput
+                value={coverImage}
+                onChange={setCoverImage}
+                folder="columns"
+                slugHint={slug || title || "kose-yazisi"}
+                label="Kapak Görseli (İsteğe Bağlı)"
+                name="cover_image"
+                compact
+              />
+            </section>
+
+            <DisclosureSection
+              title="URL Bağlantısı"
+              description="Kalıcı /kose/ adresi"
+              icon={<Link2 className="h-4 w-4 text-primary" aria-hidden="true" />}
+              badge={slugPreview}
+              defaultOpen={false}
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="slug" className="text-xs font-semibold">
+                    URL Slug
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={() => setSlug(slugify(title))}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    <RotateCw className="h-3 w-3" aria-hidden="true" />
+                    Yenile
+                  </button>
+                </div>
+                <Input
+                  id="slug"
+                  name="slug"
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value)}
+                  placeholder="yazi-basligi"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="h-9 font-mono text-xs"
+                />
+              </div>
+            </DisclosureSection>
+
+            <MetaFields
+              key={`${defaultValues.meta_title || ""}-${defaultValues.meta_description || ""}`}
+              type="article"
+              entityName={title || "Köşe Yazısı"}
+              description={summary || subtitle || content.slice(0, 600)}
+              defaultMetaTitle={defaultValues.meta_title}
+              defaultMetaDescription={defaultValues.meta_description}
+            />
+          </>
+        }
+      />
+    </form>
+  );
+}

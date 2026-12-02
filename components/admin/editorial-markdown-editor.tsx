@@ -29,7 +29,7 @@ type EditorialMarkdownEditorProps = {
   title: string;
   sourceName?: string;
   onCleanTitle?: (cleanedTitle: string) => void;
-  uploadFolder: "news" | "events" | "articles";
+  uploadFolder: "news" | "events" | "articles" | "columns";
   slugHint: string;
   targetMinChars: number;
   targetMaxChars: number;

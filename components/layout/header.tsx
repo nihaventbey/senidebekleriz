@@ -15,6 +15,7 @@ const navItems = [
   { href: "/haberler", label: "Haberler" },
   { href: "/etkinlikler", label: "Etkinlik Takvimi" },
   { href: "/etkinlikler?zaman=haftasonu", label: "Bu Hafta Sonu" },
+  { href: "/kose", label: "Köşe" },
   { href: "/blog", label: "Gezi & Rehber" },
   { href: "/sehirler", label: "81 Şehir" },
 ];
@@ -66,7 +67,8 @@ export function Header({ brand }: HeaderProps) {
               href={item.href}
               className={cn(
                 "text-sm font-medium transition-colors hover:text-foreground",
-                pathname === item.href
+                (pathname === item.href ||
+                  (!item.href.includes("?") && pathname?.startsWith(`${item.href}/`)))
                   ? "text-primary font-semibold"
                   : "text-muted-foreground"
               )}

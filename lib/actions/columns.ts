@@ -1,0 +1,377 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth/admin";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
+import { cleanPublisherText } from "@/lib/ai/clean-publisher";
+import { polishMarkdown } from "@/lib/ai/editorial";
+import {
+  formatSeoDescription,
+  formatSeoTitle,
+  SEO_LIMITS,
+  stripHtmlAndBoilerplate,
+  stripSiteBrandSuffix,
+} from "@/lib/seo/metadata";
+import { formatSeoSummary } from "@/lib/utils";
+import { allocateUniqueColumnSlug } from "@/lib/slug/unique-slug";
+import {
+  isValidColumnCategory,
+  type ColumnCategory,
+} from "@/lib/columns/categories";
+
+export type ColumnActionResult = {
+  success: boolean;
+  error?: string;
+  slug?: string;
+};
+
+function revalidateColumnPaths(slug?: string, authorSlug?: string | null) {
+  revalidatePath("/kose");
+  revalidatePath("/yonetim/kose");
+  revalidatePath("/");
+  revalidatePath("/sitemap.xml");
+  if (slug) {
+    revalidatePath(`/kose/${slug}`);
+    revalidatePath(`/yonetim/kose/${slug}/duzenle`);
+  }
+  if (authorSlug) {
+    revalidatePath(`/kose/yazar/${authorSlug}`);
+  }
+}
+
+function formatColumnDbError(message: string): string {
+  if (
+    message.includes("editorial_columns") &&
+    (message.includes("does not exist") || message.includes("schema cache"))
+  ) {
+    return "Veritabanında 'editorial_columns' tablosu eksik. Lütfen Supabase SQL Editor'da 'supabase/migrations/019_columns_and_authors.sql' dosyasını çalıştırın.";
+  }
+  return message;
+}
+
+async function resolveAuthorSlug(authorId: string | null): Promise<string | null> {
+  if (!authorId) return null;
+  const { data } = await supabaseAdmin
+    .from("authors")
+    .select("slug")
+    .eq("id", authorId)
+    .maybeSingle();
+  return data?.slug || null;
+}
+
+export async function createColumn(
+  formData: FormData
+): Promise<ColumnActionResult> {
+  await requireAdmin();
+
+  const rawTitle = String(formData.get("title") || "").trim();
+  const rawSlug = String(formData.get("slug") || "").trim();
+  const rawSubtitle = String(formData.get("subtitle") || "").trim();
+  const rawSummary = String(formData.get("summary") || "").trim();
+  const rawContent = String(formData.get("content") || "").trim();
+  const rawCategory = String(formData.get("category") || "edebiyat").trim();
+  const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
+  const rawMetaTitle = String(formData.get("meta_title") || "").trim();
+  const rawMetaDesc = String(formData.get("meta_description") || "").trim();
+  const isPublished =
+    formData.get("is_published") === "on" ||
+    formData.get("is_published") === "true";
+  const isFeatured =
+    formData.get("is_featured") === "on" ||
+    formData.get("is_featured") === "true";
+
+  if (!rawTitle) {
+    return { success: false, error: "Köşe yazısı başlığı zorunludur." };
+  }
+  if (!rawContent) {
+    return { success: false, error: "Yazı metni zorunludur." };
+  }
+
+  const cleanTitle =
+    cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)) || rawTitle;
+  const cleanContent = polishMarkdown(rawContent, cleanTitle);
+  if (!cleanContent) {
+    return { success: false, error: "Yazı metni zorunludur." };
+  }
+
+  const category: ColumnCategory = isValidColumnCategory(rawCategory)
+    ? rawCategory
+    : "edebiyat";
+  const authorId =
+    rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+
+  const slug = await allocateUniqueColumnSlug(rawSlug || cleanTitle);
+  const coverImage = await ensureStoredCoverImage(
+    coverImageRaw,
+    "columns",
+    slug
+  );
+
+  const subtitle = rawSubtitle
+    ? stripHtmlAndBoilerplate(rawSubtitle) || null
+    : null;
+  const summary =
+    formatSeoSummary(
+      stripHtmlAndBoilerplate(rawSummary || subtitle || cleanContent),
+      195
+    ) || cleanTitle;
+
+  const metaTitle = rawMetaTitle
+    ? formatSeoTitle(
+        stripSiteBrandSuffix(rawMetaTitle),
+        SEO_LIMITS.metaTitle.max
+      ) || null
+    : null;
+  const metaDescription = rawMetaDesc
+    ? formatSeoDescription(rawMetaDesc, SEO_LIMITS.metaDescription.max) || null
+    : null;
+
+  const { data, error } = await supabaseAdmin
+    .from("editorial_columns")
+    .insert({
+      title: cleanTitle,
+      slug,
+      subtitle,
+      summary,
+      content: cleanContent,
+      category,
+      author_id: authorId,
+      cover_image: coverImage,
+      meta_title: metaTitle,
+      meta_description: metaDescription,
+      is_published: isPublished,
+      is_featured: isFeatured,
+      published_at: isPublished ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .select("slug")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      return { success: false, error: "Bu URL slug zaten kullanımda." };
+    }
+    return { success: false, error: formatColumnDbError(error.message) };
+  }
+
+  const authorSlug = await resolveAuthorSlug(authorId);
+  revalidateColumnPaths(data.slug, authorSlug);
+  return { success: true, slug: data.slug };
+}
+
+export async function updateColumn(
+  originalSlug: string,
+  formData: FormData
+): Promise<ColumnActionResult> {
+  await requireAdmin();
+
+  const rawTitle = String(formData.get("title") || "").trim();
+  const rawSlug = String(formData.get("slug") || "").trim();
+  const rawSubtitle = String(formData.get("subtitle") || "").trim();
+  const rawSummary = String(formData.get("summary") || "").trim();
+  const rawContent = String(formData.get("content") || "").trim();
+  const rawCategory = String(formData.get("category") || "edebiyat").trim();
+  const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
+  const rawMetaTitle = String(formData.get("meta_title") || "").trim();
+  const rawMetaDesc = String(formData.get("meta_description") || "").trim();
+  const isPublished =
+    formData.get("is_published") === "on" ||
+    formData.get("is_published") === "true";
+  const isFeatured =
+    formData.get("is_featured") === "on" ||
+    formData.get("is_featured") === "true";
+
+  if (!rawTitle) {
+    return { success: false, error: "Köşe yazısı başlığı zorunludur." };
+  }
+  if (!rawContent) {
+    return { success: false, error: "Yazı metni zorunludur." };
+  }
+
+  const cleanTitle =
+    cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)) || rawTitle;
+  const cleanContent = polishMarkdown(rawContent, cleanTitle);
+  if (!cleanContent) {
+    return { success: false, error: "Yazı metni zorunludur." };
+  }
+
+  const category: ColumnCategory = isValidColumnCategory(rawCategory)
+    ? rawCategory
+    : "edebiyat";
+  const authorId =
+    rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+
+  const slug = await allocateUniqueColumnSlug(
+    rawSlug || cleanTitle || originalSlug,
+    { existingSlug: originalSlug, preserveExisting: true }
+  );
+  const coverImage = await ensureStoredCoverImage(
+    coverImageRaw,
+    "columns",
+    slug
+  );
+
+  const { data: existing } = await supabaseAdmin
+    .from("editorial_columns")
+    .select("published_at, author_id")
+    .eq("slug", originalSlug)
+    .maybeSingle();
+
+  let publishedAt = existing?.published_at || null;
+  if (isPublished && !publishedAt) {
+    publishedAt = new Date().toISOString();
+  } else if (!isPublished) {
+    publishedAt = null;
+  }
+
+  const subtitle = rawSubtitle
+    ? stripHtmlAndBoilerplate(rawSubtitle) || null
+    : null;
+  const summary =
+    formatSeoSummary(
+      stripHtmlAndBoilerplate(rawSummary || subtitle || cleanContent),
+      195
+    ) || cleanTitle;
+
+  const metaTitle = rawMetaTitle
+    ? formatSeoTitle(
+        stripSiteBrandSuffix(rawMetaTitle),
+        SEO_LIMITS.metaTitle.max
+      ) || null
+    : null;
+  const metaDescription = rawMetaDesc
+    ? formatSeoDescription(rawMetaDesc, SEO_LIMITS.metaDescription.max) || null
+    : null;
+
+  const { data, error } = await supabaseAdmin
+    .from("editorial_columns")
+    .update({
+      title: cleanTitle,
+      slug,
+      subtitle,
+      summary,
+      content: cleanContent,
+      category,
+      author_id: authorId,
+      cover_image: coverImage,
+      meta_title: metaTitle,
+      meta_description: metaDescription,
+      is_published: isPublished,
+      is_featured: isFeatured,
+      published_at: publishedAt,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("slug", originalSlug)
+    .select("slug")
+    .single();
+
+  if (error) {
+    return { success: false, error: formatColumnDbError(error.message) };
+  }
+
+  const [newAuthorSlug, oldAuthorSlug] = await Promise.all([
+    resolveAuthorSlug(authorId),
+    existing?.author_id && existing.author_id !== authorId
+      ? resolveAuthorSlug(existing.author_id)
+      : Promise.resolve(null),
+  ]);
+
+  if (data.slug !== originalSlug) {
+    revalidateColumnPaths(originalSlug, oldAuthorSlug);
+  }
+  revalidateColumnPaths(data.slug, newAuthorSlug);
+  return { success: true, slug: data.slug };
+}
+
+export async function deleteColumn(id: string): Promise<void> {
+  await requireAdmin();
+  const { error } = await supabaseAdmin
+    .from("editorial_columns")
+    .delete()
+    .eq("id", id);
+  if (error) throw new Error(formatColumnDbError(error.message));
+  revalidateColumnPaths();
+}
+
+export async function togglePublishColumn(
+  id: string,
+  isPublished: boolean
+): Promise<void> {
+  await requireAdmin();
+  const { data, error } = await supabaseAdmin
+    .from("editorial_columns")
+    .update({
+      is_published: isPublished,
+      published_at: isPublished ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("slug")
+    .maybeSingle();
+
+  if (error) throw new Error(formatColumnDbError(error.message));
+  revalidateColumnPaths(data?.slug);
+}
+
+export async function toggleFeaturedColumn(
+  id: string,
+  isFeatured: boolean
+): Promise<void> {
+  await requireAdmin();
+  const { data: existing } = await supabaseAdmin
+    .from("editorial_columns")
+    .select("slug, is_published, published_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  const updates: Record<string, unknown> = {
+    is_featured: isFeatured,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (existing?.is_published && !existing.published_at) {
+    updates.published_at = new Date().toISOString();
+  }
+
+  const { error } = await supabaseAdmin
+    .from("editorial_columns")
+    .update(updates)
+    .eq("id", id);
+
+  if (error) throw new Error(formatColumnDbError(error.message));
+  revalidateColumnPaths(existing?.slug);
+}
+
+export async function bulkPublishColumns(
+  ids: string[],
+  isPublished: boolean
+): Promise<void> {
+  await requireAdmin();
+  if (!ids || ids.length === 0) return;
+  const { error } = await supabaseAdmin
+    .from("editorial_columns")
+    .update({
+      is_published: isPublished,
+      published_at: isPublished ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .in("id", ids);
+
+  if (error) throw new Error(formatColumnDbError(error.message));
+  revalidateColumnPaths();
+}
+
+export async function bulkDeleteColumns(ids: string[]): Promise<void> {
+  await requireAdmin();
+  if (!ids || ids.length === 0) return;
+  const { error } = await supabaseAdmin
+    .from("editorial_columns")
+    .delete()
+    .in("id", ids);
+
+  if (error) throw new Error(formatColumnDbError(error.message));
+  revalidateColumnPaths();
+}

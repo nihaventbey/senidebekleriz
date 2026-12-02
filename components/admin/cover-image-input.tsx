@@ -29,7 +29,7 @@ import {
 type CoverImageInputProps = {
   value: string;
   onChange: (newUrl: string) => void;
-  folder: "news" | "events" | "articles" | "places" | "uploads";
+  folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
   slugHint?: string;
   label?: string;
   name?: string;
