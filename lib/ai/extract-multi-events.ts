@@ -4,6 +4,8 @@ import { cleanPublisherText, stripDatelineFromParagraph } from "@/lib/ai/clean-p
 import {
   CORPORATE_STYLE_GUIDE,
   buildDateContext,
+  countWords,
+  detectVerbatimCopying,
   polishMarkdown,
 } from "@/lib/ai/editorial";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
@@ -12,10 +14,11 @@ import {
   resolveFallbackCulturalImage,
 } from "@/lib/ai/extract-page-images";
 import {
+  cleanEventTitle,
   extractTurkishDates,
   extractVenueFromText,
   sanitizeEventType,
-   resolveExhibitionDates,
+  resolveExhibitionDates,
 } from "@/lib/ai/normalize-event";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
@@ -120,21 +123,22 @@ ${dateContext}
 ${CORPORATE_STYLE_GUIDE}
 
 Kurallar:
-1. Metinde birden fazla etkinlik varsa her bir farklı etkinliği ayrı bir obje olarak çıkar (en fazla 12 adet). Metinde tek bir etkinlik veya festival haberi bile olsa onu 1 elemanlı dizi olarak çıkar; ASLA boş dizi döndürme.
-2. Şehir (city_slug): Metindeki Türkiye şehrini tespit et. Şu slug'lardan biri olmalıdır: ${CITY_SLUGS} (veya null).
-3. event_type: "tiyatro" | "konser" | "sergi" | "festival" | "duyuru" | "diger"
+1. KOPYALAMA YASAĞI: Bülten metnindeki cümleleri kelimesi kelimesine kopyalamak YASAKTIR. Her etkinliğin title, summary ve description alanlarını kendi özgün kurumsal Türkçe cümlelerinle yeniden yaz. Kısaltmaları daima büyük harf yaz (AKM, CSO, SSM, IAAF, PSM, CRR, İKSV).
+2. Metinde birden fazla etkinlik varsa her bir farklı etkinliği ayrı bir obje olarak çıkar (en fazla 12 adet). Metinde tek bir etkinlik veya festival haberi bile olsa onu 1 elemanlı dizi olarak çıkar; ASLA boş dizi döndürme.
+3. Şehir (city_slug): Metindeki Türkiye şehrini tespit et. Şu slug'lardan biri olmalıdır: ${CITY_SLUGS} (veya null).
+4. event_type: "tiyatro" | "konser" | "sergi" | "festival" | "duyuru" | "diger"
    - Dikkat: Konser ve müzik etkinliklerinde metinde "sahne alacak" geçse bile event_type MUTLAKA "konser" olmalıdır!
-4. starts_at & ends_at: ISO 8601 (YYYY-MM-DDTHH:mm:ss+03:00) formatında olmalıdır.
+5. starts_at & ends_at: ISO 8601 (YYYY-MM-DDTHH:mm:ss+03:00) formatında olmalıdır.
    - Saat yoksa tiyatro/konser için 20:00, sergi/müze için 10:00, festival için 12:00 varsay.
    - ÇOK ÖNEMLİ (SERGİLER): Sergiler 1 günde bitmez. Kapanış tarihi hiç verilmemişse açılış tarihinden en az 45 gün sonrasını ends_at yap.
-5. venue_name: Etkinliğin gerçekleştiği sahne, kültür merkezi, müze veya konser mekanının tam adı (Örn: "Harbiye Cemil Topuzlu Açıkhava Tiyatrosu", "AKM Türk Telekom Opera Salonu", "CSO Ada Ankara").
-6. ticket_url: YALNIZCA o spesifik etkinliğin bilet satış linki (Biletix, Passo, Biletinial, Bubilet, Mobilet vb.) varsa yaz; yoksa null yap.
-7. title: 20 - 60 karakter arası net, temiz etkinlik adı.
-8. summary: Etkinlik için 105 - 155 karakter arası, tam cümle ve noktayla biten kurumsal Türkçe özet (HTML etiketi yok).
-9. description: Etkinliğin içeriğini, sanatçılarını, programını ve mekan bilgisini kaynaktaki somut verilerle anlatan 2-3 paragraflık kurumsal Markdown açıklama (summary cümlesini birebir tekrarlama).
-10. meta_title: 35 - 55 karakter arası SEO başlığı. Sonuna marka adı ("| Seni de Bekleriz", "| Etkinlik Takvimi") EKLEME (şablon otomatik ekler).
-11. meta_description: 125 - 155 karakter arası tam cümle SEO açıklaması.
-12. is_free: Etkinlik ücretsiz, halka açık, katılım serbest ise true; ücretli bilet satışı varsa false.`;
+6. venue_name: Etkinliğin gerçekleştiği sahne, kültür merkezi, müze veya konser mekanının tam adı (Örn: "Harbiye Cemil Topuzlu Açıkhava Tiyatrosu", "AKM Türk Telekom Opera Salonu", "CSO Ada Ankara").
+7. ticket_url: YALNIZCA o spesifik etkinliğin bilet satış linki (Biletix, Passo, Biletinial, Bubilet, Mobilet vb.) varsa yaz; yoksa null yap.
+8. title: 20 - 58 karakter arası net, temiz etkinlik adı (sonda nokta veya "biletleri" eki olmaz).
+9. summary: Etkinlik için 105 - 155 karakter arası, tam cümle ve noktayla biten kurumsal Türkçe özet (HTML etiketi yok).
+10. description: Etkinliğin içeriğini, sanatçılarını, programını ve mekan bilgisini kaynaktaki somut verilerle, kaynak metni kopyalamadan sıfırdan anlatan 2-3 paragraflık kurumsal Markdown açıklama (summary cümlesini birebir tekrarlama).
+11. meta_title: 35 - 55 karakter arası SEO başlığı. Sonuna marka adı ("| Seni de Bekleriz", "| Etkinlik Takvimi") EKLEME (şablon otomatik ekler).
+12. meta_description: 125 - 155 karakter arası tam cümle SEO açıklaması.
+13. is_free: Etkinlik ücretsiz, halka açık, katılım serbest ise true; ücretli bilet satışı varsa false.`;
 }
 
 export async function extractEventsFromBulletin(input: {
@@ -195,7 +199,7 @@ export async function extractEventsFromBulletin(input: {
     const response = await callGeminiJson<any>({
       systemPrompt: buildMultiEventPrompt(publishedAt),
       userPrompt,
-      temperature: 0.25,
+      temperature: 0.3,
       maxOutputTokens: 8192,
       thinking: "low",
       responseSchema: MULTI_EVENT_SCHEMA,
@@ -213,47 +217,16 @@ export async function extractEventsFromBulletin(input: {
         [];
     }
   } catch (aiErr) {
-    console.warn("extractEventsFromBulletin AI call fallback:", aiErr);
+    const reason = aiErr instanceof Error ? aiErr.message : String(aiErr);
+    throw new Error(
+      `AI bülten etkinlik ayrıştırması başarısız oldu (ham kaynak metin kopyalanmadı): ${reason}`
+    );
   }
 
-  // Graceful fallback: If AI returned an empty array or failed, construct event from page title & text
   if (!Array.isArray(parsedEvents) || parsedEvents.length === 0) {
-    const fallbackTitle = cleanPublisherText(
-      input.fallbackTitle || "Kültür Sanat Etkinliği"
-    )
-      .replace(/\s*[-–|]\s*[^–|-]+$/, "")
-      .trim();
-    const extractedDates = extractTurkishDates(combinedFallback);
-    const extractedVenue = extractVenueFromText(combinedFallback);
-    const fallbackType = sanitizeEventType(null, combinedFallback, fallbackTitle);
-
-    parsedEvents = [
-      {
-        title: fallbackTitle,
-        summary: formatSeoSummary(
-          stripDatelineFromParagraph(
-            stripHtmlAndBoilerplate(
-              input.fallbackText || pageText || fallbackTitle
-            )
-          ),
-          160
-        ),
-        description: polishMarkdown(pageText.slice(0, 2500), fallbackTitle),
-        event_type: fallbackType,
-        city_slug: defaultCitySlug,
-        venue_name: extractedVenue,
-        starts_at: extractedDates.starts_at,
-        ends_at: extractedDates.ends_at,
-        is_free: /\b(ücretsiz|ücretsizdir|halka açık|katılım serbest)\b/i.test(
-          combinedFallback
-        ),
-        meta_title: formatSeoTitle(fallbackTitle, SEO_LIMITS.metaTitle.max),
-        meta_description: formatSeoDescription(
-          input.fallbackText || pageText || fallbackTitle,
-          SEO_LIMITS.metaDescription.max
-        ),
-      },
-    ];
+    throw new Error(
+      "AI bültenden özgün bir kültür etkinliği ayrıştıramadı (ham kaynak metin kopyalanmadı)."
+    );
   }
 
   // Only pre-upload genuine page images (NEVER inject Wikimedia fallback before resolveArtistOrEventCover!)
@@ -285,7 +258,7 @@ export async function extractEventsFromBulletin(input: {
     const item = parsedEvents[i];
     if (!item || !item.title) continue;
 
-    const cleanItemTitle = cleanPublisherText(item.title).replace(/!+$/g, "").trim();
+    const cleanItemTitle = cleanEventTitle(item.title);
     if (!cleanItemTitle || isNonEventTitle(cleanItemTitle)) {
       console.warn("Skipping non-event title from bulletin:", item.title);
       continue;
@@ -370,9 +343,25 @@ export async function extractEventsFromBulletin(input: {
       160
     );
     const cleanDescription = polishMarkdown(
-      stripDatelineFromParagraph(item.description || cleanSummary),
+      stripDatelineFromParagraph(item.description || ""),
       cleanItemTitle
     );
+
+    if (!cleanDescription) {
+      console.warn("Skipping sub-event with empty AI description:", cleanItemTitle);
+      continue;
+    }
+
+    if (countWords(pageText) >= 35) {
+      const subCopy = detectVerbatimCopying(cleanDescription, pageText);
+      if (subCopy.copyRatio > 0.35 || subCopy.longestRun >= 18) {
+        console.warn(
+          `Skipping sub-event copying source (${Math.round(subCopy.copyRatio * 100)}%):`,
+          cleanItemTitle
+        );
+        continue;
+      }
+    }
 
     const { data, error } = await supabaseAdmin
       .from("cultural_events")
@@ -426,8 +415,12 @@ export async function extractEventsFromBulletin(input: {
     }
   }
 
-  if (savedEvents.length === 0 && lastError) {
-    throw new Error(`Etkinlikler kaydedilemedi: ${lastError.message}`);
+  if (savedEvents.length === 0) {
+    throw new Error(
+      lastError
+        ? `Etkinlikler kaydedilemedi: ${lastError.message}`
+        : "Bültendeki etkinlikler özgün biçimde yeniden yazılamadığı için reddedildi."
+    );
   }
 
   return {

@@ -6,12 +6,17 @@ import {
   heuristicNormalizeEvent,
 } from "@/lib/ai/normalize-event";
 import { extractJsonLdText, extractPageTextFromHtml } from "@/lib/ai/fetch-url-content";
-import { stripDatelineFromParagraph } from "@/lib/ai/clean-publisher";
+import {
+  cleanPublisherText,
+  normalizeAllCapsWords,
+  stripDatelineFromParagraph,
+} from "@/lib/ai/clean-publisher";
 import { heuristicClassify, isRejectedNonTurkishOrCommercialContent } from "@/lib/discovery/classify-content";
 import { isNonEventTitle } from "@/lib/events/artist-matcher";
 import {
   assessNewsDraft,
   assessEventDraft,
+  detectVerbatimCopying,
   polishMarkdown,
   measureCopyRatio,
 } from "@/lib/ai/editorial";
@@ -312,6 +317,55 @@ describe("Event & News Editorial Engine", () => {
 
       expect(isNonEventTitle("Simge Sağın Adana Kültür Yolu Festivali'nde sahne aldı")).toBe(true);
       expect(isNonEventTitle("Sinop'ta Lakerda Festivali'nde Ünlü Şefler Gösteri Yaptı")).toBe(true);
+    });
+
+    it("detects long verbatim word runs while ignoring short direct quotes", () => {
+      const source =
+        "İstanbul Atatürk Kültür Merkezi yeni sezon açılışında senfoni orkestrası ile klasik müzik severleri bir araya getirerek özel bir program sunmaya hazırlanıyor ve tüm salonlar doluyor.";
+      const copied =
+        "İstanbul Atatürk Kültür Merkezi yeni sezon açılışında senfoni orkestrası ile klasik müzik severleri bir araya getirerek özel bir program sunmaya hazırlanıyor.";
+      const rewritten =
+        "Taksim'deki kültür yerleşkesi, güz döneminde farklı kuşaklardan müzisyenlerin katılımıyla hazırlanan kapsamlı bir senfonik seçkiyi sanatseverlerle buluşturacak. Orkestra programında yerli ve evrensel bestelere birlikte yer veriliyor.";
+
+      expect(detectVerbatimCopying(copied, source).isCopied).toBe(true);
+      expect(detectVerbatimCopying(copied, source).longestRun).toBeGreaterThanOrEqual(14);
+      expect(detectVerbatimCopying(rewritten, source).isCopied).toBe(false);
+    });
+
+    it("preserves cultural and institutional acronyms (SSM, IAAF, PSM, CRR, KTB) in normalizeAllCapsWords", () => {
+      expect(normalizeAllCapsWords("SSM'DE IAAF VE PSM KONSERLERİ CRR KTB")).toBe(
+        "SSM'de IAAF ve PSM Konserleri CRR KTB"
+      );
+      expect(cleanPublisherText("SSM ve Zorlu PSM Etkinliği")).toBe(
+        "SSM ve Zorlu PSM Etkinliği"
+      );
+    });
+
+    it("keeps JSON-LD event metadata blocks out of clean HTML prose and strips ticketing UI boilerplate", () => {
+      const html = `<!DOCTYPE html><html><head>
+        <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "TheaterEvent",
+          "name": "Özel Bir Rica",
+          "startDate": "2026-12-06T20:00:00+03:00",
+          "location": { "@type": "Place", "name": "DasDas", "address": "İstanbul" }
+        }
+        </script>
+      </head><body>
+        <article>
+          <p>Tiyatrodan sinemaya, konserden spora kadar binlerce etkinliği keşfet.</p>
+          <p>Seçtiğiniz ülkeye göre etkinlikler ve mekanlar gösterilir.</p>
+          <p>Özel Bir Rica oyunu aralık ayında seyirciyle buluşmaya devam ediyor ve yeni sahne tasarımıyla dikkat çekiyor.</p>
+        </article>
+      </body></html>`;
+
+      const extracted = extractPageTextFromHtml(html);
+      expect(extracted).toContain("Özel Bir Rica oyunu");
+      expect(extracted).not.toContain("Etkinlik Adı:");
+      expect(extracted).not.toContain("Başlangıç Tarihi (ISO):");
+      expect(extracted).not.toContain("Tiyatrodan sinemaya");
+      expect(extracted).not.toContain("Seçtiğiniz ülkeye göre");
     });
   });
 });

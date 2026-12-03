@@ -15,7 +15,7 @@ import { researchArtistInfoCard } from "@/lib/ai/research-artist-info";
 import { getArtistCardSettings } from "@/lib/data/site-settings";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 async function researchArtistCardWithGuard(input: {
   title: string;

@@ -5,10 +5,17 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { revalidatePath } from "next/cache";
 import { importEventFromUrl } from "@/lib/ai/import-event-from-url";
 import { resolveFallbackCulturalImage } from "@/lib/ai/extract-page-images";
-import { sanitizeEventType, sanitizeIsoDate } from "@/lib/ai/normalize-event";
+import {
+  cleanEventTitle,
+  sanitizeEventType,
+  sanitizeIsoDate,
+} from "@/lib/ai/normalize-event";
 import { polishMarkdown } from "@/lib/ai/editorial";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import {
+  formatSeoDescription,
+  formatSeoTitle,
+  SEO_LIMITS,
   stripHtmlAndBoilerplate,
   stripSiteBrandSuffix,
 } from "@/lib/seo/metadata";
@@ -412,7 +419,7 @@ export async function importEventFromUrlAction(rawUrl: string) {
     }
 
     const imported = await importEventFromUrl(url);
-    const title = (imported.title || "Kültür Sanat Etkinliği").trim();
+    const title = cleanEventTitle(imported.title || "Kültür Sanat Etkinliği");
     const citySlug = normalizeCitySlug(imported.city_slug);
     const slug = await allocateUniqueEventSlug(title, { citySlug });
 
@@ -469,12 +476,14 @@ export async function importEventFromUrlAction(rawUrl: string) {
         starts_at: sanitizeIsoDate(imported.starts_at),
         ends_at: sanitizeIsoDate(imported.ends_at),
         cover_image: finalCoverImage,
-        meta_title: (imported.meta_title || `${title} | Etkinlik Takvimi`).slice(0, 60),
-        meta_description: (
-          imported.meta_description ||
-          imported.summary ||
-          title
-        ).slice(0, 155),
+        meta_title: formatSeoTitle(
+          imported.meta_title || title,
+          SEO_LIMITS.metaTitle.max
+        ),
+        meta_description: formatSeoDescription(
+          imported.meta_description || imported.summary || title,
+          SEO_LIMITS.metaDescription.max
+        ),
         raw_payload: {
           imported,
           is_free: Boolean(imported.is_free),

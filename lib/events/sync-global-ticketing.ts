@@ -225,7 +225,7 @@ export async function syncGlobalTicketingEvents(options?: {
         title,
         slug,
         summary: cleanSummary || title,
-        description: normalized.description || candidate.descriptionText || null,
+        description: normalized.description || null,
         event_type: safeEventType,
         status: canAutoPublish ? "published" : "pending_review",
         published_at: canAutoPublish ? new Date().toISOString() : null,

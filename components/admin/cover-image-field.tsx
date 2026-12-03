@@ -1,13 +1,19 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, Upload, X, Wand2 } from "lucide-react";
+import { Crop, Loader2, Sparkles, Upload, X, Wand2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { AiImageModal } from "@/components/admin/ai-image-modal";
+import {
+  ImageCropModal,
+  type CropConfirmResult,
+} from "@/components/admin/image-crop-modal";
+import { parseCoverImage } from "@/lib/media/cover-position";
+import { isVerticalImage, probeImageDimensions } from "@/lib/media/crop-math";
 
 const SOURCE_LABELS: Record<string, string> = {
   manual: "Manuel",
@@ -42,15 +48,42 @@ export function CoverImageField({
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
   const [uploading, startUpload] = useTransition();
   const [suggesting, startSuggest] = useTransition();
+  const [cropSaving, setCropSaving] = useState(false);
+  const [pendingCrop, setPendingCrop] = useState<{
+    sourceSrc: string;
+    sourceFile?: File | null;
+    objectUrlToRevoke?: string | null;
+    isVertical: boolean;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const displaySource = sourceLabel || source;
 
-  function handleFile(file: File) {
+  const revokeUrlRef = useRef<string | null>(null);
+  useEffect(() => {
+    revokeUrlRef.current = pendingCrop?.objectUrlToRevoke || null;
+  }, [pendingCrop]);
+
+  useEffect(() => {
+    return () => {
+      if (revokeUrlRef.current) {
+        URL.revokeObjectURL(revokeUrlRef.current);
+      }
+    };
+  }, []);
+
+  function closeCropModal() {
+    if (pendingCrop?.objectUrlToRevoke) {
+      URL.revokeObjectURL(pendingCrop.objectUrlToRevoke);
+    }
+    setPendingCrop(null);
+  }
+
+  function uploadFileDirect(fileOrBlob: File | Blob, fileNameHint: string) {
     startUpload(async () => {
       try {
         const body = new FormData();
-        body.set("file", file);
+        body.set("file", fileOrBlob, fileNameHint);
         body.set("folder", folder);
         body.set("slug", slug);
 
@@ -71,6 +104,103 @@ export function CoverImageField({
           error instanceof Error ? error.message : undefined
         );
       }
+    });
+  }
+
+  async function handleFileSelection(file: File) {
+    const objectUrl = URL.createObjectURL(file);
+    const dims = await probeImageDimensions(objectUrl);
+    const vertical = dims ? isVerticalImage(dims.width, dims.height) : false;
+
+    if (vertical) {
+      setPendingCrop({
+        sourceSrc: objectUrl,
+        sourceFile: file,
+        objectUrlToRevoke: objectUrl,
+        isVertical: true,
+      });
+      return;
+    }
+
+    URL.revokeObjectURL(objectUrl);
+    uploadFileDirect(file, file.name);
+  }
+
+  async function handleCropConfirm(result: CropConfirmResult) {
+    if (!pendingCrop) return;
+    setCropSaving(true);
+    try {
+      if (pendingCrop.sourceFile) {
+        const body = new FormData();
+        if (result.croppedBlob) {
+          const ext = result.croppedBlob.type === "image/png" ? "png" : "webp";
+          body.set("file", result.croppedBlob, `${slug || "kapak"}.${ext}`);
+        } else {
+          body.set("file", pendingCrop.sourceFile, pendingCrop.sourceFile.name);
+          body.set("crop", JSON.stringify(result.crop));
+        }
+        body.set("folder", folder);
+        body.set("slugHint", slug || "kapak");
+
+        const res = await fetch("/api/admin/upload", {
+          method: "POST",
+          body,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Kırpma yüklenemedi");
+
+        setValue(data.url);
+        setSourceLabel("manual");
+        setSuggestionNote(null);
+        closeCropModal();
+        toast.success("Görsel kırpılarak yüklendi");
+        return;
+      }
+
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageUrl: pendingCrop.sourceSrc,
+          folder,
+          slugHint: slug || "kapak",
+          crop: result.crop,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Görsel kırpılamadı");
+
+      setValue(data.url);
+      setSourceLabel("manual");
+      setSuggestionNote(null);
+      closeCropModal();
+      toast.success("Görsel kırpılarak güncellendi");
+    } catch (error) {
+      toast.error(
+        "Kırpılamadı",
+        error instanceof Error ? error.message : undefined
+      );
+    } finally {
+      setCropSaving(false);
+    }
+  }
+
+  function handleUploadOriginal() {
+    if (!pendingCrop?.sourceFile) return;
+    const file = pendingCrop.sourceFile;
+    closeCropModal();
+    uploadFileDirect(file, file.name);
+  }
+
+  async function openCropForExistingUrl() {
+    const cleanSrc = parseCoverImage(value).src;
+    if (!cleanSrc) return;
+    const dims = await probeImageDimensions(cleanSrc);
+    setPendingCrop({
+      sourceSrc: cleanSrc,
+      sourceFile: null,
+      objectUrlToRevoke: null,
+      isVertical: dims ? isVerticalImage(dims.width, dims.height) : false,
     });
   }
 
@@ -176,7 +306,7 @@ export function CoverImageField({
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) handleFile(file);
+            if (file) void handleFileSelection(file);
             e.target.value = "";
           }}
         />
@@ -194,7 +324,7 @@ export function CoverImageField({
           type="button"
           variant="outline"
           onClick={() => fileRef.current?.click()}
-          disabled={uploading}
+          disabled={uploading || cropSaving}
           className="shrink-0"
         >
           {uploading ? (
@@ -205,18 +335,30 @@ export function CoverImageField({
           Yükle
         </Button>
         {value && (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setValue("");
-              setSuggestionNote(null);
-            }}
-            className="shrink-0"
-          >
-            <X className="mr-2 h-4 w-4" />
-            Kaldır
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={openCropForExistingUrl}
+              disabled={uploading || cropSaving}
+              className="shrink-0"
+            >
+              <Crop className="mr-2 h-4 w-4" />
+              Kırp
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setValue("");
+                setSuggestionNote(null);
+              }}
+              className="shrink-0"
+            >
+              <X className="mr-2 h-4 w-4" />
+              Kaldır
+            </Button>
+          </>
         )}
       </div>
 
@@ -243,6 +385,20 @@ export function CoverImageField({
           setSuggestionNote("AI tarafından üretildi (kaydetmek için formu gönderin)");
         }}
         initialTitle={slug}
+      />
+
+      <ImageCropModal
+        isOpen={Boolean(pendingCrop)}
+        sourceSrc={pendingCrop?.sourceSrc || null}
+        sourceFile={pendingCrop?.sourceFile || null}
+        mode="cover"
+        isVerticalSource={pendingCrop?.isVertical}
+        busy={cropSaving}
+        onClose={closeCropModal}
+        onConfirmCrop={handleCropConfirm}
+        onUploadOriginal={
+          pendingCrop?.sourceFile ? handleUploadOriginal : undefined
+        }
       />
     </div>
   );

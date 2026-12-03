@@ -3,6 +3,7 @@ import { BROWSER_USER_AGENT } from "@/lib/ai/extract-page-images";
 import { slugify } from "@/lib/slugify";
 import { cleanPublisherText, cleanAgencySlug } from "@/lib/ai/clean-publisher";
 import { parseCoverImage, formatCoverImageUrl } from "@/lib/media/cover-position";
+import { computePixelExtractRect, type CropRect } from "@/lib/media/crop-math";
 
 export const MEDIA_BUCKET = "media";
 
@@ -40,7 +41,7 @@ function normalizeWebpStoragePath(
   storagePathOrOptions:
     | string
     | {
-        folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
+        folder: "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
         slugHint?: string;
         forceReprocess?: boolean;
       }
@@ -63,16 +64,48 @@ function normalizeWebpStoragePath(
 
 /**
  * Strips all EXIF/ICC/XMP metadata (after auto-orienting via EXIF orientation tag),
- * resizes oversized dimensions down to MAX_IMAGE_DIMENSION, and encodes as WebP.
+ * optionally extracts a normalized crop rectangle, resizes oversized dimensions down
+ * to `maxDimension`, and encodes as WebP.
  */
-export async function convertBufferToCleanWebp(inputBuffer: Buffer): Promise<Buffer> {
+export async function convertBufferToCleanWebp(
+  inputBuffer: Buffer,
+  options?: { crop?: CropRect | null; maxDimension?: number }
+): Promise<Buffer> {
   const sharpMod = await import("sharp");
   const sharpFn = sharpMod.default || sharpMod;
+  const maxDim = options?.maxDimension ?? MAX_IMAGE_DIMENSION;
+
+  if (options?.crop) {
+    const { data: orientedBuf, info } = await sharpFn(inputBuffer, {
+      failOn: "none",
+    })
+      .rotate()
+      .toBuffer({ resolveWithObject: true });
+
+    if (info.width > 1 && info.height > 1) {
+      const extractRect = computePixelExtractRect(
+        options.crop,
+        info.width,
+        info.height
+      );
+      return sharpFn(orientedBuf)
+        .extract(extractRect)
+        .resize({
+          width: maxDim,
+          height: maxDim,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality: WEBP_QUALITY, effort: 4 })
+        .toBuffer();
+    }
+  }
+
   return sharpFn(inputBuffer, { failOn: "none" })
     .rotate() // Auto-orient based on EXIF before stripping metadata
     .resize({
-      width: MAX_IMAGE_DIMENSION,
-      height: MAX_IMAGE_DIMENSION,
+      width: maxDim,
+      height: maxDim,
       fit: "inside",
       withoutEnlargement: true,
     })
@@ -86,8 +119,9 @@ export async function uploadImageBuffer(
   storagePathOrOptions:
     | string
     | {
-        folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
+        folder: "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
         slugHint?: string;
+        crop?: CropRect | null;
       }
 ): Promise<string | null> {
   const mime = (contentType || "image/jpeg").split(";")[0].trim().toLowerCase();
@@ -104,8 +138,20 @@ export async function uploadImageBuffer(
   let finalMime = "image/webp";
   let finalPath = normalizeWebpStoragePath(storagePathOrOptions);
 
+  const cropOption =
+    typeof storagePathOrOptions === "object" ? storagePathOrOptions.crop : undefined;
+  const maxDimension =
+    typeof storagePathOrOptions === "object" &&
+    storagePathOrOptions.folder === "authors" &&
+    cropOption
+      ? 800
+      : MAX_IMAGE_DIMENSION;
+
   try {
-    finalBytes = await convertBufferToCleanWebp(bytes);
+    finalBytes = await convertBufferToCleanWebp(bytes, {
+      crop: cropOption,
+      maxDimension,
+    });
   } catch (err) {
     console.warn("[Storage] convertBufferToCleanWebp fallback to original buffer:", err);
     finalBytes = bytes;
@@ -147,14 +193,15 @@ export async function uploadImageFromUrl(
   storagePathOrOptions:
     | string
     | {
-        folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
+        folder: "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
         slugHint?: string;
         forceReprocess?: boolean;
+        crop?: CropRect | null;
       }
 ): Promise<string | null> {
   try {
     if (!imageUrl || typeof imageUrl !== "string") return null;
-    const trimmed = imageUrl.trim();
+    const trimmed = parseCoverImage(imageUrl).src;
     if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
       return null;
     }

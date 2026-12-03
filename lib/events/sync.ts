@@ -1,6 +1,9 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
-import { normalizeFeedItem } from "@/lib/ai/normalize-event";
+import {
+  normalizeFeedItem,
+  type FullNormalizedEvent,
+} from "@/lib/ai/normalize-event";
 import {
   eventSourceUrlExists,
   rejectedSourceUrlExists,
@@ -35,6 +38,7 @@ async function insertPendingEvent(input: {
   title: string;
   slug: string;
   summary: string;
+  description?: string | null;
   event_type: string;
   source_name: string;
   source_url: string;
@@ -156,6 +160,8 @@ export async function syncCulturalEvents(): Promise<SyncEventsResult> {
             title: normalized.title,
             slug,
             summary: normalized.summary,
+            description:
+              (normalized as FullNormalizedEvent).description || null,
             event_type: normalized.event_type,
             source_name: item.sourceName,
             source_url: item.link,

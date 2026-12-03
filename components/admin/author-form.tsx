@@ -367,6 +367,7 @@ export function AuthorForm({
                 slugHint={slug || name || "yazar"}
                 label="Profil Fotoğrafı"
                 name="avatar_url"
+                variant="avatar"
                 compact
               />
             </section>

@@ -247,9 +247,15 @@ function isBoilerplateParagraph(text: string): boolean {
     }
   }
 
-  // Ticketing site generic SEO meta descriptions (Passo, Biletix, Biletinial homepages)
+  // Ticketing site generic SEO meta descriptions and UI selectors (Passo, Biletix, Biletinial)
   if (
     /(aradığın tüm maç biletleri|dilediğin etkinlik biletini passo'dan|maç biletleri,\s*konser biletleri,\s*tiyatro biletleri)/i.test(
+      t
+    ) ||
+    /^(?:tiyatrodan sinemaya|seçtiğiniz ülkeye göre|seçtiğiniz şehre özel|sadece web sitenin dilini değiştirir|dil seçimi|ülke seçimi|şehir seçimi|bilet alabilmek için)/i.test(
+      t
+    ) ||
+    /^(?:Etkinlik Adı|Başlangıç Tarihi \(ISO\)|Bitiş Tarihi \(ISO\)|Mekân \/ Sahne|Şehir \/ Konum|Bilet Bağlantısı):/i.test(
       t
     )
   ) {
@@ -746,7 +752,7 @@ export function extractJsonLdText(html: string): {
   };
 }
 
-function formatJsonLdEventBlock(ev?: ExtractedJsonLdEvent): string {
+export function formatJsonLdEventBlock(ev?: ExtractedJsonLdEvent): string {
   if (!ev) return "";
   const lines = [
     ev.name ? `Etkinlik Adı: ${ev.name}` : null,
@@ -829,19 +835,22 @@ export function extractPageTextFromHtml(
     const rawBestText = bestBody.join(" ");
     const blocksToMerge =
       rawBestText.length >= 150
-        ? [eventSummaryBlock, ...bestBody]
-        : [eventSummaryBlock, ogDescription || "", metaDescription || "", ...bestBody];
+        ? bestBody
+        : [ogDescription || "", metaDescription || "", ...bestBody];
     const combinedBlocks = deduplicateBlocks(blocksToMerge);
     return combinedBlocks.join("\n\n").trim().slice(0, maxLength);
   }
 
   // Fallback 2: general stripped HTML with headers/nav removed
   const chunks = deduplicateBlocks([
-    eventSummaryBlock,
     ogDescription || "",
     metaDescription || "",
     stripHtml(html),
   ]);
+
+  if (chunks.length === 0 && eventSummaryBlock) {
+    return eventSummaryBlock.slice(0, maxLength);
+  }
 
   return chunks
     .join("\n\n")

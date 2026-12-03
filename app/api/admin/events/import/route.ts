@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getAdminUser, unauthorizedResponse } from "@/lib/auth/admin";
 import { importEventFromUrlAction } from "@/lib/actions/events";
 
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
 export async function POST(request: Request) {
   const user = await getAdminUser();
   if (!user) return unauthorizedResponse();

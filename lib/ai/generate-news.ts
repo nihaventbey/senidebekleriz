@@ -25,6 +25,7 @@ import {
   assessNewsDraft,
   buildDateContext,
   countWords,
+  detectVerbatimCopying,
   formatIssuesForRevision,
   polishMarkdown,
   resolveTargetLength,
@@ -163,27 +164,6 @@ export function inferNewsCategory(
   return "kultur_sanat";
 }
 
-function isAllCapsHeadingLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (trimmed.length < 12 || trimmed.length > 100) return false;
-  if (/[.!?,;:]$/.test(trimmed)) return false;
-  const letters = trimmed.replace(/[^a-zA-ZçğıöşüÇĞİÖŞÜ]/g, "");
-  if (letters.length < 8) return false;
-  return letters === letters.toLocaleUpperCase("tr-TR");
-}
-
-function toTurkishTitleCase(str: string): string {
-  return str
-    .toLocaleLowerCase("tr-TR")
-    .split(/\s+/)
-    .map((word) => {
-      if (!word) return word;
-      const first = word[0].toLocaleUpperCase("tr-TR");
-      return first + word.slice(1);
-    })
-    .join(" ");
-}
-
 const DEPTH_WORD_RANGES: Record<NewsDepth, { min: number; max: number }> = {
   standard: { min: 380, max: 550 },
   deep: { min: 550, max: 750 },
@@ -226,9 +206,10 @@ HABER MİMARİSİ VE ALAN KURALLARI
    - Kaynaktaki cümleleri kelimesi kelimesine kopyalama; tüm paragrafları bağımsız kültür yayını üslubuyla yeniden kurgula.
 
 2. BAŞLIK (title):
-   - 40 - 65 karakter arası (ideal 45 - 62 karakter; Google arama sonuçlarında kesilmeyecek net uzunlukta), doğrudan, bilgilendirici, kurumsal Türkçe başlık.
-   - Doğru Türkçe büyük/küçük harf kuralı uygula (kısaltmalar her zaman büyük harf: BM, TDK, İKSV, AKM, UNESCO).
-   - ASLA ajans/gazete adı ("AA", "İHA", "DHA", "ANKA", "TRT", "Küçük Saat", "NTV Haber", "Hürriyet"), ünlem işareti veya klik tuzağı soru cümlesi ("Açıldı mı?", "Şok gelişme!") içermez.
+   - 42 - 62 karakter arası (Google arama sonuçlarında kesilmeyecek net uzunlukta), doğrudan, bilgilendirici, kurumsal Türkçe başlık.
+   - Kaynak sayfanın başlığını kelimesi kelimesine kopyalama; aynı olguyu daha net, özgün ve editoryal bir kurguyla yeniden başlıklandır.
+   - Doğru Türkçe büyük/küçük harf kuralı uygula (kısaltmalar HER ZAMAN büyük harf: SSM, IAAF, AKM, CSO, İKSV, BM, TDK, UNESCO).
+   - Başlık sonuna ASLA nokta (.), ünlem (!), soru işareti (?) veya ajans/gazete adı ("AA", "İHA", "DHA", "ANKA", "TRT", "Küçük Saat", "NTV Haber", "Hürriyet") koyma.
    - Haberin somut kültürel değerini etken çatıyla verir (Örn: "Stratonikeia'da 1800 Yıllık Roma Mozaiği Gün Yüzüne Çıktı").
 
 3. 5N1K HABER SPOTU (summary):
@@ -254,11 +235,15 @@ function sanitizeGeneratedNewsFields(
   let cleanTitle = cleanPublisherText(
     stripHtmlAndBoilerplate(raw.title || fallbackTopic)
   )
-    .replace(/!+$/g, "")
+    .replace(/[.!?:;–—-]+$/g, "")
     .trim();
   if (cleanTitle.length > SEO_LIMITS.newsTitle.hardMax) {
     cleanTitle =
-      formatSeoTitle(cleanTitle, SEO_LIMITS.newsTitle.hardMax) || cleanTitle;
+      (
+        formatSeoTitle(cleanTitle, SEO_LIMITS.newsTitle.hardMax) || cleanTitle
+      )
+        .replace(/[.!?:;–—-]+$/g, "")
+        .trim();
   }
 
   const resolvedSourceName = raw.source_name?.trim() || detectedSiteName || null;
@@ -447,32 +432,49 @@ export async function generateNewsDraft(
       }
     );
 
-    // Self-healing revision pass on editorial defects, missing lead, template headings, or short length (< 280 words / < 2200 chars)
+    const copyCheck = detectVerbatimCopying(sanitized.cleanContent, rawPageText);
+    const hasTitleIssues = report.issues.some(
+      (i) =>
+        i.code === "title_length" ||
+        i.code === "title_agency" ||
+        i.code === "title_clickbait"
+    );
+
+    // Self-healing revision pass on editorial defects, verbatim copying, title issues, or short length
     const needsRevision =
       !report.passed ||
+      copyCheck.isBorderline ||
       report.wordCount < 280 ||
-      sanitized.cleanContent.length < 2200;
+      sanitized.cleanContent.length < 2200 ||
+      hasTitleIssues;
 
     if (needsRevision && isGeminiConfigured()) {
       try {
+        const antiCopyNotice = copyCheck.isBorderline
+          ? "KRİTİK UYARI: Önceki taslak kaynak metinden cümleler kopyaladığı için reddedildi. Her paragrafı ve başlığı tamamen yeni cümle kurgusuyla, farklı söz dizimiyle sıfırdan yaz; tırnak dışı hiçbir cümleyi kaynaktaki sırayla aktarma."
+          : null;
+
         const revisionPrompt = [
           userPrompt,
+          antiCopyNotice,
           `ÖNCEKİ TASLAKTA TESPİT EDİLEN EDİTÖRYAL SORUNLAR:\n${
             report.issues.length > 0
               ? formatIssuesForRevision(report)
               : `- Metin şu an ${sanitized.cleanContent.length} karakter (${report.wordCount} kelime); hedef 2.600 - 4.200 karakter (${targetRange.min} - ${targetRange.max} kelime) bandına dengeli biçimde ulaştırılmalıdır.`
           }`,
           `Önceki Başlık: ${sanitized.cleanTitle}\nÖnceki Spot: ${sanitized.cleanSummary}\nÖnceki Metin:\n${sanitized.cleanContent}`,
-          `GÖREV: Yukarıdaki sorunları gidererek haberi 2.600 - 4.200 karakter bandında, giriş paragrafıyla başlayan, 2-3 konuya özgü "## Alt Başlık" içeren, sonunda kaynak/yayıncı adı bulunmayan özgün bir kültür haberi olarak yeniden yaz.`,
-        ].join("\n\n");
+          `GÖREV: Yukarıdaki sorunları gidererek başlığı 42-62 karakter (sonda nokta olmadan) kurgula; haberi 2.600 - 4.200 karakter bandında, giriş paragrafıyla başlayan, 2-3 konuya özgü "## Alt Başlık" içeren, sonunda kaynak/yayıncı adı bulunmayan, tamamen özgün cümlelerle yeniden yazılmış bir kültür haberi olarak sun.`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
 
         const revised = await callGeminiJson<GeneratedNewsDraft>({
           systemPrompt,
           userPrompt: revisionPrompt,
-          temperature: 0.3,
+          temperature: copyCheck.isBorderline ? 0.55 : 0.35,
           maxOutputTokens: 8192,
           thinking: "low",
-          timeoutMs: 18000,
+          timeoutMs: 25_000,
           responseSchema: NEWS_RESPONSE_SCHEMA,
         });
 
@@ -491,10 +493,20 @@ export async function generateNewsDraft(
           },
           { sourceText: rawPageText, minWords: targetRange.min }
         );
-        if (
-          revisedReport.score > report.score ||
-          countWords(revisedSanitized.cleanContent) >= countWords(sanitized.cleanContent)
-        ) {
+        const revCopy = detectVerbatimCopying(
+          revisedSanitized.cleanContent,
+          rawPageText
+        );
+
+        const shouldAdopt = copyCheck.isBorderline
+          ? revCopy.copyRatio < copyCheck.copyRatio ||
+            revCopy.longestRun < copyCheck.longestRun ||
+            (!revCopy.isCopied && copyCheck.isCopied)
+          : revisedReport.score > report.score ||
+            countWords(revisedSanitized.cleanContent) >=
+              countWords(sanitized.cleanContent);
+
+        if (shouldAdopt) {
           sanitized = revisedSanitized;
         }
       } catch (revErr) {
@@ -503,6 +515,18 @@ export async function generateNewsDraft(
           revErr instanceof Error ? revErr.message : revErr
         );
       }
+    }
+
+    const finalCopy = detectVerbatimCopying(sanitized.cleanContent, rawPageText);
+    if (
+      countWords(rawPageText) >= 40 &&
+      (finalCopy.copyRatio > 0.32 || finalCopy.longestRun >= 18)
+    ) {
+      throw new Error(
+        `AI çıktısı kaynak metne aşırı benzediği için reddedildi (%${Math.round(
+          finalCopy.copyRatio * 100
+        )} örtüşme, ${finalCopy.longestRun} kelime).`
+      );
     }
 
     const newsSlug = cleanNewsSlug(sanitized.cleanTitle);
@@ -535,135 +559,10 @@ export async function generateNewsDraft(
       word_count: wordCount,
     };
   } catch (error) {
-    console.warn(
-      "generateNewsDraft AI fallback triggered:",
-      error instanceof Error ? error.message : error
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error("[generateNewsDraft] AI üretimi başarısız:", reason);
+    throw new Error(
+      `AI haber üretimi başarısız oldu (ham kaynak metin kopyalanmadı): ${reason}`
     );
-
-    let cleanFallbackTitle =
-      cleanPublisherText(stripHtmlAndBoilerplate(topic))
-        .replace(/!+$/g, "")
-        .trim() || "Kültür ve Sanat Haberi";
-    if (cleanFallbackTitle.length > SEO_LIMITS.newsTitle.hardMax) {
-      cleanFallbackTitle =
-        formatSeoTitle(cleanFallbackTitle, SEO_LIMITS.newsTitle.hardMax) ||
-        cleanFallbackTitle;
-    }
-    const normTitleKey = cleanFallbackTitle
-      .toLocaleLowerCase("tr-TR")
-      .replace(/[^a-z0-9çğıöşü]/g, "");
-
-    const rawLines = rawPageText
-      .split(/\n+/)
-      .map((p) => {
-        const trimmed = p.trim();
-        if (/^#{2,3}\s+/.test(trimmed)) {
-          return `## ${cleanPublisherText(trimmed.replace(/^#{2,3}\s+/, "").replace(/:+$/, ""))}`;
-        }
-        return stripDatelineFromParagraph(cleanPublisherText(trimmed));
-      })
-      .filter((p) => {
-        if (p.startsWith("## ")) return p.length >= 12;
-        if (p.length < 24) return false;
-        // Skip broken sentence fragments starting with punctuation or lowercase conjunctions
-        if (/^[,.;:!?\-–—]/.test(p)) return false;
-        const normP = p.toLocaleLowerCase("tr-TR").replace(/[^a-z0-9çğıöşü]/g, "");
-        if (normTitleKey && normP === normTitleKey) return false;
-        return true;
-      });
-
-    // Deduplicate paragraphs and convert ALL-CAPS or colon-suffixed subheadings into clean Markdown ## headings
-    const seenKeys = new Set<string>();
-    const formattedBlocks: string[] = [];
-    let leadSummary = "";
-
-    for (const line of rawLines) {
-      if (line.startsWith("## ")) {
-        if (formattedBlocks.length > 0 && !formattedBlocks[formattedBlocks.length - 1].startsWith("## ")) {
-          formattedBlocks.push(line);
-        }
-        continue;
-      }
-      if (isAllCapsHeadingLine(line) || (line.length <= 75 && /:$/.test(line))) {
-        const headingText = cleanPublisherText(toTurkishTitleCase(line.replace(/:+$/, "")));
-        if (headingText.length >= 12 && formattedBlocks.length > 0) {
-          formattedBlocks.push(`## ${headingText}`);
-        }
-        continue;
-      }
-      const normKey = line
-        .toLocaleLowerCase("tr-TR")
-        .replace(/[^a-z0-9çğıöşü]/g, "")
-        .slice(0, 120);
-      if (normKey.length < 15 || seenKeys.has(normKey)) continue;
-      seenKeys.add(normKey);
-
-      if (!leadSummary && line.length >= 45 && !line.startsWith("#")) {
-        leadSummary = line;
-      }
-      formattedBlocks.push(line);
-    }
-
-    const fallbackCategory = inferNewsCategory(`${cleanFallbackTitle} ${rawPageText}`);
-    const fallbackSlug = cleanNewsSlug(cleanFallbackTitle);
-    const resolvedCitySlug =
-      normalizeCitySlug(input.cityName) ||
-      normalizeCitySlug(detectTurkishCityInText(`${cleanFallbackTitle} ${leadSummary} ${rawPageText}`));
-
-    if (!candidateCoverImage) {
-      candidateCoverImage = await resolveFallbackCulturalImage({
-        title: cleanFallbackTitle,
-        cityName: input.cityName || resolvedCitySlug,
-        category: fallbackCategory,
-      });
-    }
-
-    const storedCoverImage = await ensureStoredCoverImage(
-      candidateCoverImage,
-      "news",
-      fallbackSlug
-    );
-
-    const rawFallbackSummary = stripDatelineFromParagraph(
-      cleanPublisherText(
-        stripHtmlAndBoilerplate(
-          leadSummary ||
-            input.fallbackText ||
-            `${cleanFallbackTitle} kapsamında öne çıkan kültür ve sanat gelişmeleri kamuoyuyla paylaşıldı.`
-        )
-      )
-    );
-    const fallbackSummary = formatSeoSummary(rawFallbackSummary, 195);
-
-    let bodyBlocks =
-      formattedBlocks.length > 2 && formattedBlocks[0] === leadSummary
-        ? formattedBlocks.slice(1)
-        : formattedBlocks;
-
-    // Never start the article body with a ## heading before the first paragraph
-    while (bodyBlocks.length > 0 && bodyBlocks[0].startsWith("## ")) {
-      bodyBlocks = bodyBlocks.slice(1);
-    }
-
-    const rawFallbackContent =
-      bodyBlocks.length > 0 ? bodyBlocks.join("\n\n") : fallbackSummary;
-
-    const fallbackContent = polishMarkdown(
-      formatHeadingsWithHeuristics(rawFallbackContent, cleanFallbackTitle),
-      cleanFallbackTitle,
-      detectedSiteName
-    );
-
-    return {
-      title: cleanFallbackTitle,
-      slug: fallbackSlug,
-      summary: fallbackSummary,
-      content: fallbackContent,
-      category: fallbackCategory,
-      cover_image: storedCoverImage,
-      city_slug: resolvedCitySlug,
-      source_name: detectedSiteName || null,
-      word_count: countWords(fallbackContent),
-    };
   }
 }

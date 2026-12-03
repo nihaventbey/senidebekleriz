@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser, unauthorizedResponse } from "@/lib/auth/admin";
 import { uploadImageBuffer, uploadImageFromUrl } from "@/lib/storage/upload-image-from-url";
+import { validateNormalizedCrop } from "@/lib/media/crop-math";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -29,10 +30,11 @@ export async function POST(req: NextRequest) {
       const body = await req.json();
       const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
       const folderRaw = typeof body.folder === "string" ? body.folder : "uploads";
-      const folder = (["news", "events", "articles", "places", "columns", "authors", "uploads"].includes(folderRaw)
+      const folder = (["news", "events", "articles", "places", "cities", "columns", "authors", "uploads"].includes(folderRaw)
         ? folderRaw
-        : "uploads") as "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
+        : "uploads") as "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
       const slugHint = typeof body.slugHint === "string" ? body.slugHint : "kapak";
+      const crop = validateNormalizedCrop(body.crop);
 
       if (!imageUrl || (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://"))) {
         return NextResponse.json(
@@ -45,6 +47,7 @@ export async function POST(req: NextRequest) {
         folder,
         slugHint,
         forceReprocess: true,
+        crop,
       });
 
       if (!publicUrl) {
@@ -65,10 +68,19 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get("file");
     const folderRaw = (formData.get("folder") as string) || "uploads";
-    const folder = (["news", "events", "articles", "places", "columns", "authors", "uploads"].includes(folderRaw)
+    const folder = (["news", "events", "articles", "places", "cities", "columns", "authors", "uploads"].includes(folderRaw)
       ? folderRaw
-      : "uploads") as "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
+      : "uploads") as "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
     const slugHint = (formData.get("slugHint") as string) || "";
+    const cropRaw = formData.get("crop");
+    let crop = null;
+    if (typeof cropRaw === "string" && cropRaw.trim()) {
+      try {
+        crop = validateNormalizedCrop(JSON.parse(cropRaw));
+      } catch {
+        crop = null;
+      }
+    }
 
     if (!file || !(file instanceof File)) {
       return NextResponse.json({ error: "Dosya bulunamadı." }, { status: 400 });
@@ -94,6 +106,7 @@ export async function POST(req: NextRequest) {
     const publicUrl = await uploadImageBuffer(buffer, file.type, {
       folder,
       slugHint: slugHint || file.name.replace(/\.[^.]+$/, ""),
+      crop,
     });
 
     if (!publicUrl) {

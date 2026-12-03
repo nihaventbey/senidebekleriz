@@ -1,13 +1,20 @@
 import { turkeyCities } from "@/data/turkey-cities";
-import { callGeminiJson } from "@/lib/ai/gemini-client";
+import { callGeminiJson, isGeminiConfigured } from "@/lib/ai/gemini-client";
 import { cleanPublisherText, stripDatelineFromParagraph } from "@/lib/ai/clean-publisher";
 import {
   CORPORATE_STYLE_GUIDE,
+  assessEventDraft,
   buildDateContext,
+  countWords,
+  detectVerbatimCopying,
+  formatIssuesForRevision,
   inferEventYear,
   polishMarkdown,
 } from "@/lib/ai/editorial";
-import type { ExtractedJsonLdEvent } from "@/lib/ai/fetch-url-content";
+import {
+  formatJsonLdEventBlock,
+  type ExtractedJsonLdEvent,
+} from "@/lib/ai/fetch-url-content";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import {
   formatSeoDescription,
@@ -215,10 +222,11 @@ Kurallar:
    - ticket_url: Yalnızca gerçek bir online bilet satış bağlantısı (Biletix, Passo, Biletinial, Mobilet, Bubilet vb.) varsa yaz; haber sitesi linkini ASLA ticket_url yapma.
    - is_free: Etkinlik ücretsiz / halka açık ise true, biletli ise false.
 
-5. Kurumsal Metin ve SEO Alanları:
-   - title: 20 - 60 karakter arası resmi, temiz etkinlik adı (sanatçı/topluluk + eser veya etkinlik türü). "Müjde", "Biletler Satışta", "| Biletix", "biletleri" eklerini ve geçmiş zamanlı haber cümlelerini ("... sahne aldı") kullanma.
-   - summary: 105 - 155 karakter arası, tam cümleyle ve noktayla biten kurumsal Türkçe özet (HTML etiketi içermez, asla "..." ile yarım bırakma).
-   - description: Kaynaktaki somut bilgilere dayanan, 200 - 340 kelime (1.400 - 2.400 karakter) uzunluğunda kurumsal Markdown etkinlik rehberi.
+5. Kurumsal Metin ve SEO Alanları (ÖZGÜN YENİDEN YAZIM ZORUNLUDUR):
+   - KOPYALAMA YASAĞI: Kaynak metindeki cümleleri veya paragrafları kelimesi kelimesine kopyalama! Kaynaktan sadece somut gerçekleri (sanatçı, eser, tarih, saat, mekân, şehir, bilet durumu) al; başlık, özet ve tüm açıklama paragraflarını baştan sona kendi özgün kurumsal Türkçe cümlelerinle yeniden yaz.
+   - title: 20 - 58 karakter arası resmi, temiz etkinlik adı (sanatçı/topluluk + eser veya etkinlik türü). Gazete/ajans başlıklarını ("Bakan Ersoy ... konserinde", "İstanbul'da kültür sanat dolu hafta..."), "Müjde", "Biletler Satışta", "| Biletix", "biletleri", "bileti" eklerini ve sondaki nokta/ünlemleri ASLA kullanma. Kısaltmaları daima büyük harf yaz (AKM, CSO, SSM, IAAF, PSM, CRR, İKSV).
+   - summary: 105 - 155 karakter arası, tam cümleyle ve noktayla biten kurumsal Türkçe özet (HTML etiketi ve tarih/ISO meta satırları içermez, asla "..." ile yarım bırakma).
+   - description: Kaynaktaki somut bilgilere dayanan, 200 - 340 kelime (1.400 - 2.400 karakter) uzunluğunda, sıfırdan kaleme alınmış özgün kurumsal Markdown etkinlik rehberi.
      * Giriş paragrafı ("summary" alanını kelimesi kelimesine kopyalama!)
      * Ardından içeriğe özgü 2 adet "## [Etkinliğe Özgü Alt Başlık]" altında sanatçı/eser/repertuvar içeriği ve sahne/katılım bilgisi (her başlık altında 1-2 doyurucu paragraf).
      * Kaynakta olmayan ulaşım/otobüs hattı veya uydurma bilgi EKLEME.
@@ -475,36 +483,46 @@ export type FullNormalizedEvent = NormalizedEventDraft & {
   description?: string | null;
 };
 
-function cleanEventTitle(rawTitle: string): string {
-  return (
+export function cleanEventTitle(rawTitle: string): string {
+  const cleaned =
     stripSiteBrandSuffix(cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)))
+      .replace(/[.!?:;–—-]+$/g, "")
       .replace(
-        /\s*\|\s*(Biletix|Resmi Biletix.*|Ticketmaster.*|Biletinial.*|Passo.*|Bubilet.*|Mobilet.*)$/i,
+        /\s*[-–|]\s*(?:Resmi\s+)?(?:Biletix|Ticketmaster|Biletinial|Passo|Bubilet|Mobilet)\b.*$/i,
         ""
       )
-      .replace(/\s*biletleri\s*$/i, "")
+      .replace(/\s*(?:biletleri|bileti|bilet\s*al|biletler\s+satışta)\s*$/i, "")
       .replace(/\s*[-–|]\s*[^–|-]{1,35}$/, (suffix) => {
         // Keep genuine subtitles like "- Geleneksel Yıl Sonu Konseri", only strip publisher/platform names
-        if (/(konser|sergi|tiyatro|festival|resital|özel|turne|sahne|gösteri|sezon)/i.test(suffix)) {
+        if (/(konser|sergi|tiyatro|festival|resital|özel|turne|sahne|gösteri|sezon|oyunu|dinleti)/i.test(suffix)) {
           return suffix;
         }
         return "";
       })
-      .replace(/!+$/g, "")
-      .trim() || "Kültür Sanat Etkinliği"
-  );
+      .replace(/[.!?:;–—-]+$/g, "")
+      .trim() || "Kültür Sanat Etkinliği";
+
+  if (cleaned.length > SEO_LIMITS.eventTitle.hardMax) {
+    return (
+      formatSeoTitle(cleaned, SEO_LIMITS.eventTitle.hardMax) || cleaned
+    )
+      .replace(/[.!?:;–—-]+$/g, "")
+      .trim();
+  }
+  return cleaned;
 }
 
 function buildCleanEventDescription(
   rawDescription: string | null | undefined,
-  rawPageText: string,
   cleanTitle: string,
   cleanSummary: string,
   venueName: string | null
 ): string {
-  const rawSource = (rawDescription || rawPageText || "")
+  const rawSource = (rawDescription || "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .trim();
+  if (!rawSource) return "";
+
   const sumNorm = cleanSummary
     .toLocaleLowerCase("tr-TR")
     .replace(/[^a-z0-9çğıöşü]/g, "");
@@ -520,6 +538,9 @@ function buildCleanEventDescription(
           b
         ) ||
         /(?:Resmi Biletix Sitesi|Ticketmaster Türkiye|Aradığın tüm maç biletleri)/i.test(
+          b
+        ) ||
+        /^(?:Tiyatrodan sinemaya|Seçtiğiniz ülkeye göre|Seçtiğiniz şehre özel|Sadece web sitenin dilini değiştirir)/i.test(
           b
         )
       ) {
@@ -544,10 +565,8 @@ function buildCleanEventDescription(
 
   let body = polishMarkdown(cleanedBlocks.join("\n\n"), cleanTitle);
 
-  if (body.length < 180) {
-    const venueClause = venueName ? ` ${venueName} ev sahipliğinde` : "";
-    const fallbackLead = `${cleanTitle},${venueClause} sanatseverlerle buluşuyor.`;
-    body = body ? `${body}\n\n${fallbackLead}` : cleanSummary || fallbackLead;
+  if (body.length > 0 && body.length < 180 && venueName && !body.includes(venueName)) {
+    body = `${body}\n\n${cleanTitle}, ${venueName} ev sahipliğinde sanatseverlerle buluşuyor.`;
   }
 
   return polishMarkdown(body, cleanTitle);
@@ -570,7 +589,13 @@ export function heuristicNormalizeEvent(input: {
   // Determine city from JSON-LD locality or 81 cities word boundaries
   const detectedCity =
     normalizeCitySlug(jEvent?.cityLocality) ||
-    normalizeCitySlug(detectTurkishCityInText(`${cleanTitle} ${text}`));
+    normalizeCitySlug(
+      detectTurkishCityInText(
+        [jEvent?.cityLocality, jEvent?.streetAddress, jEvent?.venueName, cleanTitle, text]
+          .filter(Boolean)
+          .join(" ")
+      )
+    );
 
   // Determine event type (passing cleanTitle as titleHint so concerts never become tiyatro!)
   const eventType = sanitizeEventType(null, text, cleanTitle);
@@ -612,7 +637,6 @@ export function heuristicNormalizeEvent(input: {
     );
 
   const description = buildCleanEventDescription(
-    null,
     rawBody,
     cleanTitle,
     summary,
@@ -652,76 +676,142 @@ export async function normalizeFeedItem(
     `Link: ${item.link}`,
     item.pubDate ? `Yayın tarihi: ${item.pubDate}` : null,
     `İçerik özeti: ${item.description.slice(0, 2000)}`,
+    "GÖREV: Yukarıdaki kaynaktan yalnızca somut gerçekleri (tarih, şehir, mekân, sanatçı, tür) çıkar; başlığı, özeti ve açıklamayı kaynak metinden cümle kopyalamadan tamamen özgün ve kurumsal Türkçe ile yeniden yaz.",
   ]
     .filter(Boolean)
     .join("\n");
 
   try {
-    const parsed = await callGeminiJson<FullNormalizedEvent>({
-      systemPrompt: buildEventSystemPrompt(dateContext),
-      userPrompt,
-      temperature: 0.25,
-      thinking: "minimal",
-      responseSchema: EVENT_RESPONSE_SCHEMA,
-    });
+    const buildFromParsed = (parsed: FullNormalizedEvent) => {
+      const cleanTitle = cleanEventTitle(parsed.title || item.title);
+      const combinedText = `${cleanTitle} ${item.title} ${item.description}`;
+      const fallbackDates = extractTurkishDates(combinedText);
+      const safeEventType = sanitizeEventType(
+        parsed.event_type,
+        combinedText,
+        cleanTitle
+      );
+      const rawStartsAt =
+        sanitizeIsoDate(parsed.starts_at) ||
+        sanitizeIsoDate(fallbackDates.starts_at);
+      const rawEndsAt =
+        sanitizeIsoDate(parsed.ends_at) ||
+        sanitizeIsoDate(fallbackDates.ends_at);
+      const resolvedDates = resolveExhibitionDates(
+        safeEventType,
+        rawStartsAt,
+        rawEndsAt
+      );
+      const resolvedVenue = parsed.venue_name || extractVenueFromText(combinedText);
+      const cleanSummary =
+        formatSeoSummary(
+          stripDatelineFromParagraph(
+            cleanPublisherText(stripHtmlAndBoilerplate(parsed.summary || item.title))
+          ),
+          160
+        ) || cleanTitle;
+      const cleanDescription = buildCleanEventDescription(
+        parsed.description,
+        cleanTitle,
+        cleanSummary,
+        resolvedVenue
+      );
 
-    const cleanTitle = cleanEventTitle(parsed.title || item.title);
-    const combinedText = `${cleanTitle} ${item.title} ${item.description}`;
-    const fallbackDates = extractTurkishDates(combinedText);
-    const safeEventType = sanitizeEventType(
-      parsed.event_type,
-      combinedText,
-      cleanTitle
-    );
-    const rawStartsAt =
-      sanitizeIsoDate(parsed.starts_at) ||
-      sanitizeIsoDate(fallbackDates.starts_at);
-    const rawEndsAt =
-      sanitizeIsoDate(parsed.ends_at) ||
-      sanitizeIsoDate(fallbackDates.ends_at);
-    const resolvedDates = resolveExhibitionDates(
-      safeEventType,
-      rawStartsAt,
-      rawEndsAt
-    );
-    const cleanSummary = formatSeoSummary(
-      stripDatelineFromParagraph(
-        cleanPublisherText(stripHtmlAndBoilerplate(parsed.summary || item.title))
-      ),
-      160
-    );
-
-    return {
-      ...parsed,
-      title: cleanTitle,
-      summary: cleanSummary || cleanTitle,
-      event_type: safeEventType,
-      city_slug:
-        normalizeCitySlug(parsed.city_slug) ||
-        normalizeCitySlug(detectTurkishCityInText(combinedText)),
-      venue_name: parsed.venue_name || extractVenueFromText(combinedText),
-      starts_at: resolvedDates.starts_at,
-      ends_at: resolvedDates.ends_at,
-      meta_title: formatSeoTitle(
-        parsed.meta_title || cleanTitle,
-        SEO_LIMITS.metaTitle.max
-      ),
-      meta_description: formatSeoDescription(
-        parsed.meta_description || cleanSummary || cleanTitle,
-        SEO_LIMITS.metaDescription.max
-      ),
-      is_cultural_event: parsed.is_cultural_event ?? true,
+      return {
+        parsed,
+        draft: {
+          ...parsed,
+          title: cleanTitle,
+          summary: cleanSummary,
+          description: cleanDescription || cleanSummary,
+          event_type: safeEventType,
+          city_slug:
+            normalizeCitySlug(parsed.city_slug) ||
+            normalizeCitySlug(detectTurkishCityInText(combinedText)),
+          venue_name: resolvedVenue,
+          starts_at: resolvedDates.starts_at,
+          ends_at: resolvedDates.ends_at,
+          meta_title: formatSeoTitle(
+            parsed.meta_title || cleanTitle,
+            SEO_LIMITS.metaTitle.max
+          ),
+          meta_description: formatSeoDescription(
+            parsed.meta_description || cleanSummary || cleanTitle,
+            SEO_LIMITS.metaDescription.max
+          ),
+          is_cultural_event: parsed.is_cultural_event ?? true,
+        },
+        cleanDescription,
+      };
     };
-  } catch (error) {
-    console.warn(
-      "normalizeFeedItem AI fallback triggered:",
-      error instanceof Error ? error.message : error
+
+    let current = buildFromParsed(
+      await callGeminiJson<FullNormalizedEvent>({
+        systemPrompt: buildEventSystemPrompt(dateContext),
+        userPrompt,
+        temperature: 0.3,
+        thinking: "minimal",
+        responseSchema: EVENT_RESPONSE_SCHEMA,
+      })
     );
-    return heuristicNormalizeEvent({
-      url: item.link,
-      pageTitle: item.title,
-      pageText: item.description,
-    });
+
+    const hasSubstantialSource = countWords(item.description) >= 35;
+    if (hasSubstantialSource && current.draft.is_cultural_event) {
+      const copyCheck = detectVerbatimCopying(
+        current.cleanDescription || current.draft.summary,
+        item.description
+      );
+      if (copyCheck.isCopied || !current.cleanDescription) {
+        try {
+          const revisedParsed = await callGeminiJson<FullNormalizedEvent>({
+            systemPrompt: buildEventSystemPrompt(dateContext),
+            userPrompt: `${userPrompt}\n\nKRİTİK UYARI: Önceki taslak kaynak metne aşırı benzediği veya açıklaması boş kaldığı için reddedildi. Başlığı, özeti ve açıklamayı kaynak cümlelerini kopyalamadan sıfırdan yeniden yaz.`,
+            temperature: 0.5,
+            thinking: "low",
+            timeoutMs: 25_000,
+            responseSchema: EVENT_RESPONSE_SCHEMA,
+          });
+          const revised = buildFromParsed(revisedParsed);
+          const revCopy = detectVerbatimCopying(
+            revised.cleanDescription || revised.draft.summary,
+            item.description
+          );
+          if (
+            revised.cleanDescription &&
+            (revCopy.copyRatio < copyCheck.copyRatio ||
+              revCopy.longestRun < copyCheck.longestRun ||
+              !current.cleanDescription)
+          ) {
+            current = revised;
+          }
+        } catch (revErr) {
+          console.warn(
+            "[normalizeFeedItem] revision skipped:",
+            revErr instanceof Error ? revErr.message : revErr
+          );
+        }
+      }
+
+      const finalCopy = detectVerbatimCopying(
+        current.cleanDescription || current.draft.summary,
+        item.description
+      );
+      if (finalCopy.copyRatio > 0.32 || finalCopy.longestRun >= 18) {
+        throw new Error(
+          `AI çıktısı RSS kaynak metnini kopyaladığı için reddedildi (%${Math.round(
+            finalCopy.copyRatio * 100
+          )} örtüşme).`
+        );
+      }
+    }
+
+    return current.draft;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error("[normalizeFeedItem] AI üretimi başarısız:", reason);
+    throw new Error(
+      `AI etkinlik özeti üretilemedi (ham kaynak metin kopyalanmadı): ${reason}`
+    );
   }
 }
 
@@ -733,23 +823,18 @@ export async function normalizeUrlContent(input: {
   jsonLdEvent?: ExtractedJsonLdEvent;
 }): Promise<FullNormalizedEvent> {
   const dateContext = buildDateContext({ sourcePublishedAt: input.publishedAt });
+  const jsonLdBlock = formatJsonLdEventBlock(input.jsonLdEvent);
   const userPrompt = [
     `Kaynak URL: ${input.url}`,
-    input.pageTitle ? `Sayfa Başlığı: ${input.pageTitle}` : null,
-    `Sayfa Metni:\n${input.pageText.slice(0, 7000)}`,
+    input.pageTitle ? `Orijinal Sayfa Başlığı: ${input.pageTitle}` : null,
+    jsonLdBlock ? `Yapılandırılmış Etkinlik Verisi (JSON-LD):\n${jsonLdBlock}` : null,
+    `Kaynak Sayfa Metni (sadece gerçekleri almak için referans; cümleleri KOPYALAMA):\n${input.pageText.slice(0, 7000)}`,
+    `GÖREV: Kaynaktaki tüm somut bilgileri (sanatçı, eser, tarih, saat, şehir, mekân, bilet durumu) koruyarak; başlığı 20-58 karakter arası temiz bir etkinlik başlığına dönüştür, summary ve description alanlarını kendi özgün kurumsal Türkçe cümlelerinle sıfırdan yaz.`,
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  try {
-    const parsed = await callGeminiJson<FullNormalizedEvent>({
-      systemPrompt: buildEventSystemPrompt(dateContext),
-      userPrompt,
-      temperature: 0.3,
-      thinking: "low",
-      responseSchema: EVENT_RESPONSE_SCHEMA,
-    });
-
+  const sanitizeAndAssess = (parsed: FullNormalizedEvent) => {
     const jEvent = input.jsonLdEvent;
     const cleanTitle = cleanEventTitle(
       parsed.title || jEvent?.name || input.pageTitle || "Kültür Etkinliği"
@@ -781,14 +866,15 @@ export async function normalizeUrlContent(input: {
       cleanTicketUrl(jEvent?.ticketUrl, input.url) ||
       cleanTicketUrl(input.url, "");
 
-    const cleanSummary = formatSeoSummary(
-      stripDatelineFromParagraph(
-        cleanPublisherText(
-          stripHtmlAndBoilerplate(parsed.summary || input.pageTitle || cleanTitle)
-        )
-      ),
-      160
-    );
+    const cleanSummary =
+      formatSeoSummary(
+        stripDatelineFromParagraph(
+          cleanPublisherText(
+            stripHtmlAndBoilerplate(parsed.summary || cleanTitle)
+          )
+        ),
+        160
+      ) || cleanTitle;
 
     const resolvedVenue =
       (parsed.venue_name ? String(parsed.venue_name).trim() : null) ||
@@ -797,7 +883,6 @@ export async function normalizeUrlContent(input: {
 
     const cleanDescription = buildCleanEventDescription(
       parsed.description,
-      input.pageText,
       cleanTitle,
       cleanSummary,
       resolvedVenue
@@ -811,16 +896,29 @@ export async function normalizeUrlContent(input: {
             combinedText
           );
 
-    return {
+    const citySlug =
+      normalizeCitySlug(parsed.city_slug) ||
+      normalizeCitySlug(jEvent?.cityLocality) ||
+      normalizeCitySlug(
+        detectTurkishCityInText(
+          [
+            jEvent?.cityLocality,
+            jEvent?.streetAddress,
+            resolvedVenue,
+            combinedText,
+          ]
+            .filter(Boolean)
+            .join(" ")
+        )
+      );
+
+    const draft: FullNormalizedEvent = {
       ...parsed,
       title: cleanTitle,
       summary: cleanSummary,
       description: cleanDescription,
       event_type: safeEventType,
-      city_slug:
-        normalizeCitySlug(parsed.city_slug) ||
-        normalizeCitySlug(jEvent?.cityLocality) ||
-        normalizeCitySlug(detectTurkishCityInText(combinedText)),
+      city_slug: citySlug,
       venue_name: resolvedVenue,
       starts_at: resolvedDates.starts_at,
       ends_at: resolvedDates.ends_at,
@@ -836,11 +934,120 @@ export async function normalizeUrlContent(input: {
       ),
       is_cultural_event: parsed.is_cultural_event ?? true,
     };
-  } catch (error) {
-    console.warn(
-      "normalizeUrlContent AI fallback triggered:",
-      error instanceof Error ? error.message : error
+
+    const copyCheck = detectVerbatimCopying(cleanDescription, input.pageText);
+    const report = assessEventDraft(
+      {
+        title: draft.title,
+        summary: draft.summary,
+        description: draft.description,
+        starts_at: draft.starts_at,
+        ends_at: draft.ends_at,
+        city_slug: draft.city_slug,
+      },
+      { sourceText: input.pageText }
     );
-    return heuristicNormalizeEvent(input);
+
+    return { draft, copyCheck, report };
+  };
+
+  try {
+    let current = sanitizeAndAssess(
+      await callGeminiJson<FullNormalizedEvent>({
+        systemPrompt: buildEventSystemPrompt(dateContext),
+        userPrompt,
+        temperature: 0.35,
+        thinking: "low",
+        responseSchema: EVENT_RESPONSE_SCHEMA,
+      })
+    );
+
+    const editorialIssues = current.report.issues.filter(
+      (i) => i.code !== "no_date" && i.code !== "past_event" && i.code !== "no_city"
+    );
+    const needsRevision =
+      current.copyCheck.isBorderline ||
+      (current.draft.description || "").length < 180 ||
+      current.draft.title.length < 12 ||
+      editorialIssues.length > 0;
+
+    if (needsRevision && isGeminiConfigured()) {
+      try {
+        const revisionPrompt = [
+          userPrompt,
+          current.copyCheck.isBorderline
+            ? `KRİTİK UYARI: Önceki taslak kaynak metinden cümleler kopyaladığı için reddedildi (%${Math.round(
+                current.copyCheck.copyRatio * 100
+              )} örtüşme, en uzun ardışık ${
+                current.copyCheck.longestRun
+              } kelime). Başlığı, özeti ve açıklamayı kaynak cümlelerini aktarmadan sıfırdan yaz.`
+            : null,
+          editorialIssues.length > 0
+            ? `TESPİT EDİLEN EDİTÖRYAL SORUNLAR:\n${formatIssuesForRevision({
+                ...current.report,
+                issues: editorialIssues,
+              })}`
+            : null,
+          `Önceki Başlık: ${current.draft.title}\nÖnceki Özet: ${current.draft.summary}\nÖnceki Açıklama:\n${current.draft.description}`,
+          `GÖREV: Yukarıdaki sorunları gidererek başlığı 20-58 karakterlik temiz bir etkinlik adına dönüştür; summary (105-155 kr) ve description (200-340 kelime, 2 adet konuya özgü ## alt başlık) alanlarını kaynak metinden kopyalamadan tamamen özgün cümlelerle yeniden yaz.`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+
+        const revised = sanitizeAndAssess(
+          await callGeminiJson<FullNormalizedEvent>({
+            systemPrompt: buildEventSystemPrompt(dateContext),
+            userPrompt: revisionPrompt,
+            temperature: current.copyCheck.isBorderline ? 0.55 : 0.35,
+            thinking: "low",
+            timeoutMs: 25_000,
+            responseSchema: EVENT_RESPONSE_SCHEMA,
+          })
+        );
+
+        const shouldAdopt = current.copyCheck.isBorderline
+          ? (revised.draft.description || "").length >= 100 &&
+            (revised.copyCheck.copyRatio < current.copyCheck.copyRatio ||
+              revised.copyCheck.longestRun < current.copyCheck.longestRun ||
+              (!revised.copyCheck.isCopied && current.copyCheck.isCopied))
+          : (revised.draft.description || "").length >=
+              (current.draft.description || "").length &&
+            revised.report.score >= current.report.score;
+
+        if (shouldAdopt) {
+          current = revised;
+        }
+      } catch (revErr) {
+        console.warn(
+          "[normalizeUrlContent] revision pass skipped:",
+          revErr instanceof Error ? revErr.message : revErr
+        );
+      }
+    }
+
+    if ((current.draft.description || "").length < 100) {
+      throw new Error(
+        "AI etkinlik açıklaması üretilemedi veya çok kısa kaldı (ham metin kopyalanmadı)."
+      );
+    }
+
+    if (
+      countWords(input.pageText) >= 35 &&
+      (current.copyCheck.copyRatio > 0.32 || current.copyCheck.longestRun >= 18)
+    ) {
+      throw new Error(
+        `AI etkinlik metni kaynak metinden yeterince ayrışmadığı için reddedildi (%${Math.round(
+          current.copyCheck.copyRatio * 100
+        )} örtüşme, ${current.copyCheck.longestRun} kelime).`
+      );
+    }
+
+    return current.draft;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error("[normalizeUrlContent] AI üretimi başarısız:", reason);
+    throw new Error(
+      `AI etkinlik üretimi başarısız oldu (ham kaynak metin kopyalanmadı): ${reason}`
+    );
   }
 }

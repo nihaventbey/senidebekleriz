@@ -185,6 +185,81 @@ export function measureCopyRatio(content: string, source: string, n = 6): number
 }
 
 /**
+ * İçerikte (tırnak içi doğrudan alıntılar hariç) kaynak metinle ardışık birebir
+ * örtüşen en uzun kelime dizisinin uzunluğunu döndürür.
+ */
+export function findLongestVerbatimRun(content: string, source: string): number {
+  const withoutQuotes = (content || "").replace(/[“"][^”"]{0,400}[”"]/g, " ");
+  const c = normalizeForShingles(withoutQuotes);
+  const s = normalizeForShingles(source);
+  if (c.length === 0 || s.length === 0) return 0;
+
+  const positions = new Map<string, number[]>();
+  for (let j = 0; j < s.length; j++) {
+    const word = s[j];
+    const list = positions.get(word);
+    if (list) list.push(j);
+    else positions.set(word, [j]);
+  }
+
+  let best = 0;
+  let active = new Map<number, number>();
+  for (let i = 0; i < c.length; i++) {
+    const word = c[i];
+    const idxList = positions.get(word);
+    if (!idxList) {
+      active = new Map();
+      continue;
+    }
+    const next = new Map<number, number>();
+    for (const j of idxList) {
+      const len = (active.get(j - 1) || 0) + 1;
+      next.set(j, len);
+      if (len > best) best = len;
+    }
+    active = next;
+  }
+
+  return best;
+}
+
+export type VerbatimCopyCheck = {
+  copyRatio: number;
+  longestRun: number;
+  isCopied: boolean;
+  isBorderline: boolean;
+};
+
+/**
+ * Üretilen metnin kaynak metinden birebir kopyalanıp kopyalanmadığını denetler.
+ * Kısa özet/başlık (<25 kelime) girdilerinde yanlış pozitif üretmez.
+ */
+export function detectVerbatimCopying(
+  content: string,
+  source?: string
+): VerbatimCopyCheck {
+  if (!source) {
+    return { copyRatio: 0, longestRun: 0, isCopied: false, isBorderline: false };
+  }
+  const cWords = normalizeForShingles(content);
+  const sWords = normalizeForShingles(source);
+  if (cWords.length < 18 || sWords.length < 18) {
+    return { copyRatio: 0, longestRun: 0, isCopied: false, isBorderline: false };
+  }
+
+  const copyRatio = measureCopyRatio(content, source, 6);
+  const longestRun = findLongestVerbatimRun(content, source);
+  const isCopied = copyRatio > 0.25 || longestRun >= 14;
+  const isBorderline = isCopied || copyRatio > 0.16 || longestRun >= 10;
+  return {
+    copyRatio: Math.round(copyRatio * 100) / 100,
+    longestRun,
+    isCopied,
+    isBorderline,
+  };
+}
+
+/**
  * Kaynak metnin zenginliğine göre Google SEO ve Türk okuru için hedef uzunluk.
  * Kaynak kısa olsa bile taban hedef en az 360 kelime (~2.600 karakter) tutulur.
  */
@@ -282,6 +357,13 @@ export function polishMarkdown(
   const unique: string[] = [];
 
   for (const b of blocks) {
+    if (
+      /^(?:Etkinlik Adı|Başlangıç Tarihi \(ISO\)|Bitiş Tarihi \(ISO\)|Mekân \/ Sahne|Şehir \/ Konum|Bilet Bağlantısı):/i.test(
+        b
+      )
+    ) {
+      continue;
+    }
     const hMatch = b.match(/^(#{2,3})\s+(.+)$/);
     if (hMatch) {
       const level = hMatch[1];
@@ -407,18 +489,19 @@ function commonTextIssues(content: string, sourceText: string | undefined): {
     issues.push({ code: "exclamation", severity: "minor", message: "Ünlem işareti kullanılmış (reklam dili)" });
   }
 
-  const copyRatio = sourceText ? measureCopyRatio(content, sourceText) : 0;
-  if (copyRatio > 0.45) {
+  const copyCheck = detectVerbatimCopying(content, sourceText);
+  const copyRatio = copyCheck.copyRatio;
+  if (copyCheck.isCopied) {
     issues.push({
       code: "copied",
       severity: "critical",
-      message: `Metnin %${Math.round(copyRatio * 100)}'i kaynaktan birebir kopya`,
+      message: `Metin kaynaktan birebir kopya (%${Math.round(copyRatio * 100)} örtüşme, en uzun ardışık ${copyCheck.longestRun} kelime)`,
     });
-  } else if (copyRatio > 0.25) {
+  } else if (copyCheck.isBorderline) {
     issues.push({
       code: "copied",
       severity: "minor",
-      message: `Metnin %${Math.round(copyRatio * 100)}'i kaynakla birebir örtüşüyor`,
+      message: `Metin kaynakla fazla örtüşüyor (%${Math.round(copyRatio * 100)}, en uzun ardışık ${copyCheck.longestRun} kelime)`,
     });
   }
 
@@ -493,10 +576,40 @@ export function assessEventDraft(
   },
   opts: { sourceText?: string; now?: Date } = {}
 ): QualityReport {
+  const title = (draft.title || "").trim();
   const description = draft.description || "";
   const wordCount = countWords(description);
   const { issues, copyRatio } = commonTextIssues(description, opts.sourceText);
   const now = (opts.now || new Date()).getTime();
+
+  if (title.length < 15 || title.length > 68) {
+    issues.push({
+      code: "title_length",
+      severity: "minor",
+      message: `Etkinlik başlığı ${title.length} karakter (hedef 20-60)`,
+    });
+  }
+  if (/[.!?]\s*$/.test(title)) {
+    issues.push({
+      code: "title_punct",
+      severity: "minor",
+      message: "Etkinlik başlığı nokta/ünlem/soru işareti ile bitmemelidir",
+    });
+  }
+  if (AGENCY_IN_TITLE.test(title)) {
+    issues.push({
+      code: "title_agency",
+      severity: "critical",
+      message: "Etkinlik başlığında ajans/yayın adı var",
+    });
+  }
+  if (/\s+(?:biletleri|bileti|bilet\s*al)\s*$/i.test(title)) {
+    issues.push({
+      code: "title_ticket_suffix",
+      severity: "minor",
+      message: "Etkinlik başlığında bilet satış eki var",
+    });
+  }
 
   if (!draft.starts_at && !draft.ends_at) {
     issues.push({ code: "no_date", severity: "critical", message: "Etkinlik tarihi tespit edilemedi" });

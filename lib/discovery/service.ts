@@ -3,6 +3,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { importEventFromUrl } from "@/lib/ai/import-event-from-url";
 import {
+  cleanEventTitle,
   resolveExhibitionDates,
   sanitizeEventType,
 } from "@/lib/ai/normalize-event";
@@ -138,40 +139,18 @@ export async function importDiscoveryAsEvent(
     return { slug: existingEvent.slug };
   }
 
-  let imported: any;
-  try {
-    imported = await importEventFromUrl(publisherUrl, {
-      fallbackTitle: item.title,
-      fallbackText: item.snippet,
-    });
-  } catch (err) {
-    console.warn("importEventFromUrl fallback in action:", err);
-    imported = {
-      title: item.title,
-      summary: (item.snippet || item.title).trim(),
-      description: item.snippet || null,
-      event_type: "duyuru",
-      city_slug: item.city_slug,
-      venue_name: null,
-      starts_at: null,
-      ends_at: null,
-      cover_image: item.cover_image || null,
-      image_urls: item.cover_image ? [item.cover_image] : [],
-      ticket_url: null,
-    };
-  }
+  const imported = await importEventFromUrl(publisherUrl, {
+    fallbackTitle: item.title,
+    fallbackText: item.snippet,
+  });
 
   const resolvedCity = normalizeCitySlug(imported.city_slug || item.city_slug);
-  const slug = await allocateUniqueEventSlug(
-    imported.title || item.title || "etkinlik",
-    { citySlug: resolvedCity }
-  );
-
-  const safeTitle = cleanPublisherText(
+  const safeTitle = cleanEventTitle(
     imported.title || item.title || "Kültür Etkinliği"
-  )
-    .replace(/!+$/g, "")
-    .trim();
+  );
+  const slug = await allocateUniqueEventSlug(safeTitle || "etkinlik", {
+    citySlug: resolvedCity,
+  });
 
   if (isNonEventTitle(safeTitle)) {
     throw new Error(
@@ -217,7 +196,7 @@ export async function importDiscoveryAsEvent(
 
   const cleanSummary = formatSeoSummary(
     cleanPublisherText(
-      stripHtmlAndBoilerplate(imported.summary || item.snippet || safeTitle)
+      stripHtmlAndBoilerplate(imported.summary || safeTitle)
     ),
     160
   );
@@ -228,7 +207,7 @@ export async function importDiscoveryAsEvent(
       title: safeTitle,
       slug,
       summary: cleanSummary || safeTitle,
-      description: imported.description || item.snippet || null,
+      description: imported.description || null,
       event_type: safeEventType,
       status: publish ? "published" : "pending_review",
       published_at: publish ? new Date().toISOString() : null,

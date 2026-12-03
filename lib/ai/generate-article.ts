@@ -1,9 +1,10 @@
-import { callGeminiJson } from "@/lib/ai/gemini-client";
+import { callGeminiJson, isGeminiConfigured } from "@/lib/ai/gemini-client";
 import { cleanPublisherText, stripDatelineFromParagraph } from "@/lib/ai/clean-publisher";
 import {
   CORPORATE_STYLE_GUIDE,
   buildDateContext,
   countWords,
+  detectVerbatimCopying,
   polishMarkdown,
 } from "@/lib/ai/editorial";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
@@ -155,6 +156,7 @@ export async function generateArticleDraft(
 ): Promise<GeneratedArticle> {
   let topic = cleanPublisherText(input.topic.trim());
   let sourceBlock: string | null = null;
+  let rawPageText = "";
   let fetchedImages: string[] = [];
   let slugHint = slugify(topic || "draft");
 
@@ -171,12 +173,13 @@ export async function generateArticleDraft(
       }
 
       slugHint = slugify(topic);
+      rawPageText = fetched.pageText || "";
       fetchedImages = await filterImageCandidatesBySize(fetched.imageUrls);
 
       sourceBlock = [
         `Kaynak URL: ${fetched.url}`,
         fetched.pageTitle ? `Sayfa başlığı: ${cleanPublisherText(fetched.pageTitle)}` : null,
-        `Sayfa metni (referans): ${fetched.pageText}`,
+        `Sayfa metni (referans; cümleleri KOPYALAMA): ${fetched.pageText}`,
       ]
         .filter(Boolean)
         .join("\n");
@@ -190,6 +193,7 @@ export async function generateArticleDraft(
         throw new Error("Sayfadan yeterli metin çıkarılamadı");
       }
 
+      rawPageText = fallback;
       sourceBlock = [
         `Kaynak URL: ${input.sourceUrl.trim()}`,
         topic ? `Başlık: ${topic}` : null,
@@ -198,6 +202,8 @@ export async function generateArticleDraft(
         .filter(Boolean)
         .join("\n");
     }
+  } else if (input.fallbackText) {
+    rawPageText = stripDatelineFromParagraph(input.fallbackText.trim());
   }
 
   if (!topic) {
@@ -222,13 +228,14 @@ export async function generateArticleDraft(
 
   const requestedDepth: ArticleDepth = input.depth || "deep";
   const systemPrompt = buildArticleSystemPrompt(requestedDepth);
+  const effectiveSystem = sourceBlock
+    ? `${systemPrompt}\n${URL_SYSTEM_APPEND}`
+    : systemPrompt;
 
   let parsed: Omit<GeneratedArticle, "cover_image" | "uploaded_images">;
   try {
     parsed = await callGeminiJson<Omit<GeneratedArticle, "cover_image" | "uploaded_images">>({
-      systemPrompt: sourceBlock
-        ? `${systemPrompt}\n${URL_SYSTEM_APPEND}`
-        : systemPrompt,
+      systemPrompt: effectiveSystem,
       userPrompt,
       temperature: sourceBlock ? 0.4 : 0.55,
       maxOutputTokens: 8192,
@@ -236,34 +243,74 @@ export async function generateArticleDraft(
       responseSchema: ARTICLE_RESPONSE_SCHEMA,
     });
   } catch (error) {
-    console.warn(
-      "generateArticleDraft AI fallback triggered:",
-      error instanceof Error ? error.message : error
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error("[generateArticleDraft] AI üretimi başarısız:", reason);
+    throw new Error(
+      `AI kültür yazısı üretilemedi (ham kaynak metin kopyalanmadı): ${reason}`
     );
-    const cleanFallbackBody = stripDatelineFromParagraph(
-      input.fallbackText || `${topic}, Türkiye'nin öne çıkan kültür ve miras durakları arasında yer almaktadır.`
-    );
-    parsed = {
-      title: topic,
-      meta_title: formatSeoTitle(topic, SEO_LIMITS.metaTitle.max),
-      excerpt: formatSeoSummary(cleanFallbackBody, 160),
-      meta_description: formatSeoDescription(
-        `${topic} hakkında kültür, tarih ve ziyaret bilgileri.`,
-        SEO_LIMITS.metaDescription.max
-      ),
-      content: [
-        cleanFallbackBody,
-        "",
-        `## ${topic} ve Kültürel Miras Değeri`,
-        "Mekânın tarihsel gelişimi, mimari dokusu ve güncel ziyaret koşulları resmi kültür envanteri verileri doğrultusunda değerlendirilmektedir.",
-      ].join("\n"),
-    };
+  }
+
+  let cleanTitle =
+    cleanPublisherText(stripHtmlAndBoilerplate(parsed.title || topic))
+      .replace(/[.!?:;–—-]+$/g, "")
+      .trim() || topic;
+  let polishedContent = polishMarkdown(parsed.content, cleanTitle);
+
+  if (countWords(rawPageText) >= 35) {
+    const copyCheck = detectVerbatimCopying(polishedContent, rawPageText);
+    if (copyCheck.isBorderline && isGeminiConfigured()) {
+      try {
+        const revised = await callGeminiJson<
+          Omit<GeneratedArticle, "cover_image" | "uploaded_images">
+        >({
+          systemPrompt: effectiveSystem,
+          userPrompt: [
+            userPrompt,
+            `KRİTİK UYARI: Önceki taslak kaynak metinden cümleler kopyaladığı için reddedildi (%${Math.round(
+              copyCheck.copyRatio * 100
+            )} örtüşme). Başlığı, özeti ve rehber metnini kaynaktaki cümleleri aktarmadan, tamamen özgün kurumsal Türkçe ile sıfırdan yaz.`,
+            `Önceki Metin:\n${polishedContent}`,
+          ].join("\n\n"),
+          temperature: 0.55,
+          maxOutputTokens: 8192,
+          thinking: "low",
+          timeoutMs: 25_000,
+          responseSchema: ARTICLE_RESPONSE_SCHEMA,
+        });
+        const revTitle =
+          cleanPublisherText(stripHtmlAndBoilerplate(revised.title || topic))
+            .replace(/[.!?:;–—-]+$/g, "")
+            .trim() || cleanTitle;
+        const revContent = polishMarkdown(revised.content, revTitle);
+        const revCopy = detectVerbatimCopying(revContent, rawPageText);
+        if (
+          revContent.length >= 200 &&
+          (revCopy.copyRatio < copyCheck.copyRatio ||
+            revCopy.longestRun < copyCheck.longestRun)
+        ) {
+          parsed = revised;
+          cleanTitle = revTitle;
+          polishedContent = revContent;
+        }
+      } catch (revErr) {
+        console.warn(
+          "[generateArticleDraft] anti-copy revision skipped:",
+          revErr instanceof Error ? revErr.message : revErr
+        );
+      }
+    }
+
+    const finalCopy = detectVerbatimCopying(polishedContent, rawPageText);
+    if (finalCopy.copyRatio > 0.35 || finalCopy.longestRun >= 18) {
+      throw new Error(
+        `AI kültür yazısı kaynak metne aşırı benzediği için reddedildi (%${Math.round(
+          finalCopy.copyRatio * 100
+        )} örtüşme).`
+      );
+    }
   }
 
   const media = await mediaPromise;
-  const cleanTitle =
-    cleanPublisherText(stripHtmlAndBoilerplate(parsed.title || topic)) || topic;
-  const polishedContent = polishMarkdown(parsed.content, cleanTitle);
 
   const contentWithMappedUrls = replaceSourceImageUrls(
     polishedContent,

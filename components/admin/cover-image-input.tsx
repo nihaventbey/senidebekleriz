@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CloudUpload,
   CheckCircle2,
+  Crop,
   Image as ImageIcon,
   Loader2,
   Upload,
@@ -20,21 +21,31 @@ import {
 import { toast } from "@/lib/toast";
 import { AiImageModal } from "@/components/admin/ai-image-modal";
 import {
+  ImageCropModal,
+  type CropConfirmResult,
+} from "@/components/admin/image-crop-modal";
+import {
   parseCoverImage,
   formatCoverImageUrl,
   DEFAULT_FOCAL_X,
   DEFAULT_FOCAL_Y,
 } from "@/lib/media/cover-position";
+import {
+  isVerticalImage,
+  probeImageDimensions,
+  type CropRect,
+} from "@/lib/media/crop-math";
 
 type CoverImageInputProps = {
   value: string;
   onChange: (newUrl: string) => void;
-  folder: "news" | "events" | "articles" | "places" | "columns" | "authors" | "uploads";
+  folder: "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
   slugHint?: string;
   label?: string;
   name?: string;
   onOpenAiModal?: () => void;
   compact?: boolean;
+  variant?: "cover" | "avatar";
 };
 
 function checkIsStoredWebp(url: string): boolean {
@@ -53,6 +64,13 @@ const FOCAL_PRESETS = [
   { label: "⬇️ Alt Odak", x: 50, y: 80 },
 ] as const;
 
+type PendingCropState = {
+  sourceSrc: string;
+  sourceFile?: File | null;
+  objectUrlToRevoke?: string | null;
+  isVertical: boolean;
+};
+
 export function CoverImageInput({
   value,
   onChange,
@@ -62,13 +80,21 @@ export function CoverImageInput({
   name = "cover_image",
   onOpenAiModal,
   compact = false,
+  variant,
 }: CoverImageInputProps) {
+  const cropMode = variant ?? (folder === "authors" ? "avatar" : "cover");
+  const isAvatar = cropMode === "avatar";
+
   const fileInputId = useId();
   const [transferring, setTransferring] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [cropSaving, setCropSaving] = useState(false);
+  const [pendingCrop, setPendingCrop] = useState<PendingCropState | null>(null);
   const [previewVersion, setPreviewVersion] = useState<number>(0);
   const [isInternalAiModalOpen, setIsInternalAiModalOpen] = useState(false);
-  const [previewRatio, setPreviewRatio] = useState<"16/9" | "21/9">("16/9");
+  const [previewRatio, setPreviewRatio] = useState<"16/9" | "21/9" | "1/1">(
+    isAvatar ? "1/1" : "16/9"
+  );
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{
     clientX: number;
@@ -77,6 +103,26 @@ export function CoverImageInput({
     startY: number;
   } | null>(null);
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const revokeUrlRef = useRef<string | null>(null);
+  useEffect(() => {
+    revokeUrlRef.current = pendingCrop?.objectUrlToRevoke || null;
+  }, [pendingCrop]);
+
+  useEffect(() => {
+    return () => {
+      if (revokeUrlRef.current) {
+        URL.revokeObjectURL(revokeUrlRef.current);
+      }
+    };
+  }, []);
+
+  function closeCropModal() {
+    if (pendingCrop?.objectUrlToRevoke) {
+      URL.revokeObjectURL(pendingCrop.objectUrlToRevoke);
+    }
+    setPendingCrop(null);
+  }
 
   const parsed = parseCoverImage(value);
   const trimmed = parsed.src;
@@ -171,38 +217,154 @@ export function CoverImageInput({
     }
   }
 
+  async function uploadBinaryToServer(
+    fileOrBlob: File | Blob,
+    fileNameHint: string,
+    crop?: CropRect
+  ) {
+    const formData = new FormData();
+    formData.append("file", fileOrBlob, fileNameHint);
+    formData.append("folder", folder);
+    formData.append("slugHint", slugHint || fileNameHint.replace(/\.[^.]+$/, ""));
+    if (crop) {
+      formData.append("crop", JSON.stringify(crop));
+    }
+
+    const res = await fetch("/api/admin/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Dosya yüklenemedi.");
+    }
+    return data.url as string;
+  }
+
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    setUploadingFile(true);
+    const objectUrl = URL.createObjectURL(file);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", folder);
-      formData.append("slugHint", slugHint || file.name.replace(/\.[^.]+$/, ""));
+      const dims = await probeImageDimensions(objectUrl);
+      const vertical = dims ? isVerticalImage(dims.width, dims.height) : false;
 
-      const res = await fetch("/api/admin/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Dosya yüklenemedi.");
+      if (isAvatar || vertical) {
+        setPendingCrop({
+          sourceSrc: objectUrl,
+          sourceFile: file,
+          objectUrlToRevoke: objectUrl,
+          isVertical: vertical,
+        });
+        return;
       }
 
-      onChange(data.url);
+      URL.revokeObjectURL(objectUrl);
+      setUploadingFile(true);
+      const url = await uploadBinaryToServer(file, file.name);
+      onChange(url);
       setPreviewVersion(Date.now());
       toast.success("Dosya başlık slug'ına göre WebP formatında (EXIF temiz) yüklendi!");
     } catch (err) {
+      URL.revokeObjectURL(objectUrl);
       toast.error(
         "Görsel yüklenemedi",
         err instanceof Error ? err.message : undefined
       );
     } finally {
       setUploadingFile(false);
-      e.target.value = "";
     }
+  }
+
+  async function handleCropConfirm(result: CropConfirmResult) {
+    if (!pendingCrop) return;
+    setCropSaving(true);
+    try {
+      if (pendingCrop.sourceFile) {
+        let uploadedUrl: string;
+        if (result.croppedBlob) {
+          const ext = result.croppedBlob.type === "image/png" ? "png" : "webp";
+          const safeSlug = slugHint || pendingCrop.sourceFile.name.replace(/\.[^.]+$/, "");
+          uploadedUrl = await uploadBinaryToServer(
+            result.croppedBlob,
+            `${safeSlug}.${ext}`
+          );
+        } else {
+          uploadedUrl = await uploadBinaryToServer(
+            pendingCrop.sourceFile,
+            pendingCrop.sourceFile.name,
+            result.crop
+          );
+        }
+        onChange(uploadedUrl);
+        setPreviewVersion(Date.now());
+        closeCropModal();
+        toast.success("Görsel kırpılarak WebP formatında yüklendi!");
+        return;
+      }
+
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageUrl: pendingCrop.sourceSrc,
+          folder,
+          slugHint: slugHint || "kapak",
+          crop: result.crop,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Görsel kırpılamadı.");
+      }
+
+      onChange(data.url);
+      setPreviewVersion(Date.now());
+      closeCropModal();
+      toast.success("Görsel kırpılarak WebP formatında güncellendi!");
+    } catch (err) {
+      toast.error(
+        "Kırpma kaydedilemedi",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setCropSaving(false);
+    }
+  }
+
+  async function handleUploadOriginalWithoutCrop() {
+    if (!pendingCrop?.sourceFile) return;
+    setCropSaving(true);
+    try {
+      const url = await uploadBinaryToServer(
+        pendingCrop.sourceFile,
+        pendingCrop.sourceFile.name
+      );
+      onChange(url);
+      setPreviewVersion(Date.now());
+      closeCropModal();
+      toast.success("Dosya orijinal oranıyla WebP formatında yüklendi!");
+    } catch (err) {
+      toast.error(
+        "Görsel yüklenemedi",
+        err instanceof Error ? err.message : undefined
+      );
+    } finally {
+      setCropSaving(false);
+    }
+  }
+
+  async function openCropForExistingUrl() {
+    if (!trimmed) return;
+    const dims = await probeImageDimensions(trimmed);
+    setPendingCrop({
+      sourceSrc: trimmed,
+      sourceFile: null,
+      objectUrlToRevoke: null,
+      isVertical: dims ? isVerticalImage(dims.width, dims.height) : false,
+    });
   }
 
   const previewSrc =
@@ -217,6 +379,19 @@ export function CoverImageInput({
           Kafa veya konuyu ortalamak için sürükleyin:
         </span>
         <div className="flex items-center gap-1">
+          {isAvatar && (
+            <button
+              type="button"
+              onClick={() => setPreviewRatio("1/1")}
+              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                previewRatio === "1/1"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Profil (1:1)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPreviewRatio("16/9")}
@@ -251,9 +426,18 @@ export function CoverImageInput({
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             style={{
-              aspectRatio: previewRatio === "21/9" ? "21 / 9" : "16 / 9",
+              aspectRatio:
+                previewRatio === "1/1"
+                  ? "1 / 1"
+                  : previewRatio === "21/9"
+                  ? "21 / 9"
+                  : "16 / 9",
+              maxWidth: previewRatio === "1/1" ? "220px" : undefined,
+              marginInline: previewRatio === "1/1" ? "auto" : undefined,
             }}
-            className={`group relative w-full overflow-hidden rounded-xl border border-border bg-black/40 select-none touch-none ${
+            className={`group relative w-full overflow-hidden border border-border bg-black/40 select-none touch-none ${
+              previewRatio === "1/1" ? "rounded-full" : "rounded-xl"
+            } ${
               isDragging ? "cursor-grabbing ring-2 ring-primary" : "cursor-grab"
             }`}
             title="Fotoğrafı basılı tutup sürükleyerek yukarı/aşağı veya sağa/sola kaydırabilirsiniz"
@@ -394,6 +578,21 @@ export function CoverImageInput({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {trimmed && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={uploadingFile || transferring || cropSaving}
+              onClick={openCropForExistingUrl}
+              className="h-8 text-xs font-semibold gap-1"
+              title="Görseli dilediğiniz oranda kırpın ve kaydedin"
+            >
+              <Crop className="h-3.5 w-3.5" aria-hidden="true" />
+              Kırp
+            </Button>
+          )}
+
           <Button
             type="button"
             variant="outline"
@@ -424,7 +623,7 @@ export function CoverImageInput({
               type="file"
               accept="image/*"
               className="sr-only"
-              disabled={uploadingFile}
+              disabled={uploadingFile || cropSaving}
               onChange={handleFileUpload}
             />
           </label>
@@ -436,21 +635,38 @@ export function CoverImageInput({
 
       {compact && (
         trimmed ? (
-          <div className="aspect-video w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-            <img
-              src={previewSrc}
-              alt="Kapak görseli önizleme"
-              style={{ objectPosition: parsed.objectPosition }}
-              className="h-full w-full object-cover"
-              loading="lazy"
-              referrerPolicy="no-referrer"
-            />
-          </div>
+          isAvatar ? (
+            <div className="flex justify-center py-2">
+              <div className="relative h-28 w-28 overflow-hidden rounded-full border-2 border-border/80 bg-muted/40 shadow-xs">
+                <img
+                  src={previewSrc}
+                  alt="Profil fotoğrafı önizleme"
+                  style={{ objectPosition: parsed.objectPosition }}
+                  className="h-full w-full object-cover"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="aspect-video w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
+              <img
+                src={previewSrc}
+                alt="Kapak görseli önizleme"
+                style={{ objectPosition: parsed.objectPosition }}
+                className="h-full w-full object-cover"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+          )
         ) : (
           <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-muted/20 px-4 py-5 text-center">
             <ImageIcon className="h-5 w-5 text-muted-foreground/70" aria-hidden="true" />
             <p className="text-[11px] text-muted-foreground">
-              Dosya seçin, AI ile görsel üretin veya görsel bağlantısı yapıştırın.
+              {isAvatar
+                ? "Yazar fotoğrafı seçin (otomatik kırpma açılır) veya bağlantı yapıştırın."
+                : "Dosya seçin, AI ile görsel üretin veya görsel bağlantısı yapıştırın."}
             </p>
           </div>
         )
@@ -533,6 +749,20 @@ export function CoverImageInput({
           initialTitle={slugHint?.replace(/[-_]/g, " ")}
         />
       )}
+
+      <ImageCropModal
+        isOpen={Boolean(pendingCrop)}
+        sourceSrc={pendingCrop?.sourceSrc || null}
+        sourceFile={pendingCrop?.sourceFile || null}
+        mode={cropMode}
+        isVerticalSource={pendingCrop?.isVertical}
+        busy={cropSaving}
+        onClose={closeCropModal}
+        onConfirmCrop={handleCropConfirm}
+        onUploadOriginal={
+          pendingCrop?.sourceFile ? handleUploadOriginalWithoutCrop : undefined
+        }
+      />
     </div>
   );
 }

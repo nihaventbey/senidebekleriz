@@ -7,6 +7,7 @@ import { generateArticleDraft } from "@/lib/ai/generate-article";
 import { importEventFromUrl } from "@/lib/ai/import-event-from-url";
 import { resolveFallbackCulturalImage } from "@/lib/ai/extract-page-images";
 import {
+  cleanEventTitle,
   resolveExhibitionDates,
   sanitizeEventType,
 } from "@/lib/ai/normalize-event";
@@ -32,6 +33,7 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
 export async function POST(request: NextRequest) {
   const user = await getAdminUser();
@@ -99,11 +101,10 @@ export async function POST(request: NextRequest) {
       });
 
       const resolvedCity = normalizeCitySlug(imported.city_slug || detectedCitySlug);
-      const slug = await allocateUniqueEventSlug(
-        imported.title || title || "etkinlik",
-        { citySlug: resolvedCity }
-      );
-      const safeTitle = cleanPublisherText(imported.title || title).replace(/!+$/g, "").trim();
+      const safeTitle = cleanEventTitle(imported.title || title);
+      const slug = await allocateUniqueEventSlug(safeTitle || "etkinlik", {
+        citySlug: resolvedCity,
+      });
       const safeEventType = sanitizeEventType(
         imported.event_type,
         `${safeTitle} ${snippet}`,
@@ -140,7 +141,7 @@ export async function POST(request: NextRequest) {
 
       const cleanSummary = formatSeoSummary(
         cleanPublisherText(
-          stripHtmlAndBoilerplate(imported.summary || snippet || safeTitle)
+          stripHtmlAndBoilerplate(imported.summary || safeTitle)
         ),
         160
       );
@@ -151,7 +152,7 @@ export async function POST(request: NextRequest) {
           title: safeTitle,
           slug,
           summary: cleanSummary || safeTitle,
-          description: imported.description || snippet || null,
+          description: imported.description || null,
           event_type: safeEventType,
           status: "pending_review",
           source_name: sourceName,

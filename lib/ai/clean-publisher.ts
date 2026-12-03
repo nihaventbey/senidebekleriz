@@ -188,6 +188,47 @@ export const KNOWN_ACRONYMS = new Set([
   "DJ",
   "LP",
   "CD",
+  "SSM",
+  "IAAF",
+  "PSM",
+  "CRR",
+  "İDSO",
+  "İDT",
+  "ADT",
+  "BDT",
+  "İBŞT",
+  "İBBŞT",
+  "KTB",
+  "TÜYAP",
+  "MİAM",
+  "SALT",
+  "OMM",
+  "EKAV",
+  "MOMA",
+  "ISO",
+  "İSO",
+  "İTO",
+  "ATO",
+  "TSO",
+  "ASO",
+  "MEB",
+  "TSK",
+  "DMM",
+  "CHP",
+  "AKP",
+  "MHP",
+  "AI",
+  "VR",
+  "AR",
+  "NFT",
+  "HTML",
+  "PDF",
+  "QR",
+  "3D",
+  "4K",
+  "HD",
+  "EP",
+  "MC",
 ]);
 
 const ROMAN_NUMERAL_REGEX = /^(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII|XIII|XIV|XV|XX)$/;
@@ -265,8 +306,11 @@ export function normalizeAllCapsWords(text: string): string {
       if (KNOWN_ACRONYMS.has(root) || ROMAN_NUMERAL_REGEX.test(root)) {
         return `${prefix}${root}${cleanSuffix}`;
       }
-      // Keep mixed-digit codes like B2B or M1 unless followed by uppercase Turkish suffix
-      if (/\d/.test(root)) {
+      // Keep mixed-digit codes like B2B or M1 and 2-5 letter consonant-only acronyms (SSM, PSM, CRR, KTB)
+      if (
+        /\d/.test(root) ||
+        (root.length >= 2 && root.length <= 5 && !/[AEIİOÖUÜ]/.test(root))
+      ) {
         return `${prefix}${root}${cleanSuffix}`;
       }
       const lowerRoot = root.toLocaleLowerCase("tr-TR");
