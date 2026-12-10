@@ -7,8 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -401,6 +401,7 @@
     --reader-muted: var(--muted-foreground);
     --reader-border: var(--border);
     --reader-accent: var(--primary);
+    --reader-accent-fg: var(--primary-foreground);
     --reader-quote-bg: oklch(0.975 0.012 80 / 0.75);
     background-color: var(--reader-bg);
     color: var(--reader-fg);
@@ -409,6 +410,7 @@
 
   .dark .literary-reader-root {
     --reader-surface: oklch(0.165 0.006 80);
+    --reader-accent-fg: var(--primary-foreground);
     --reader-quote-bg: oklch(0.185 0.008 80 / 0.75);
   }
 
@@ -420,6 +422,7 @@
     --reader-muted: #665442;
     --reader-border: #d9c7a8;
     --reader-accent: #8c3f19;
+    --reader-accent-fg: #fffaf0;
     --reader-quote-bg: #efe4cd;
     background-color: #f7f1e3;
     color: #2b2118;
@@ -434,6 +437,7 @@
     --reader-muted: #a1a8b5;
     --reader-border: #2c313c;
     --reader-accent: #e5a95c;
+    --reader-accent-fg: #111317;
     --reader-quote-bg: #181b21;
     background-color: #111317;
     color: #e8e5df;
@@ -448,6 +452,7 @@
     --reader-muted: #e5e5e5;
     --reader-border: #ffffff;
     --reader-accent: #ffe14d;
+    --reader-accent-fg: #000000;
     --reader-quote-bg: #0d0d0d;
     background-color: #000000;
     color: #ffffff;
@@ -459,8 +464,26 @@
     outline-offset: 3px;
   }
 
+  .literary-reader-root[data-reader-font="sans"] .editorial-prose .font-serif,
+  .literary-reader-root[data-reader-font="sans"] .literary-prose .markdown-content h2,
+  .literary-reader-root[data-reader-font="sans"] .literary-prose .markdown-content h3,
+  .literary-reader-root[data-reader-font="sans"] .literary-prose .markdown-content blockquote {
+    font-family: var(--font-jakarta), system-ui, sans-serif;
+  }
+
+  .literary-reader-root[data-reader-font="dyslexia"] .editorial-prose .font-serif,
+  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose,
+  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose .markdown-content h2,
+  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose .markdown-content h3,
+  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose .markdown-content blockquote {
+    font-family: Verdana, var(--font-jakarta), Arial, sans-serif;
+    font-style: normal;
+    letter-spacing: var(--reader-letter, 0.08em);
+    word-spacing: var(--reader-word, 0.24em);
+  }
+
   .literary-prose {
-    font-family: var(--reader-font, var(--font-serif), Georgia, serif);
+    font-family: var(--reader-font, var(--font-newsreader), Georgia, serif);
     font-size: var(--reader-size, 1.125rem);
     line-height: var(--reader-lh, 1.85);
     letter-spacing: var(--reader-letter, 0em);
@@ -474,11 +497,13 @@
     font-family: inherit;
     font-size: inherit;
     line-height: inherit;
+    letter-spacing: inherit;
+    word-spacing: inherit;
   }
 
   .literary-prose .markdown-content h2,
   .literary-prose .markdown-content h3 {
-    font-family: var(--font-serif), Georgia, serif;
+    font-family: var(--font-newsreader), Georgia, serif;
     color: var(--reader-fg);
     text-wrap: balance;
     letter-spacing: -0.01em;
@@ -487,7 +512,14 @@
   .literary-prose .markdown-content p,
   .literary-prose .markdown-content li {
     color: var(--reader-fg);
+    line-height: inherit;
+    letter-spacing: inherit;
+    word-spacing: inherit;
     text-wrap: pretty;
+  }
+
+  .literary-prose .markdown-content p {
+    margin-block: var(--reader-para-gap, 1.35em);
   }
 
   .literary-prose .markdown-content a {
@@ -501,15 +533,16 @@
     border-left: 3px solid var(--reader-accent);
     border-radius: 0.75rem;
     background-color: var(--reader-quote-bg);
-    font-family: var(--font-serif), Georgia, serif;
+    font-family: var(--font-newsreader), Georgia, serif;
     font-style: italic;
+    line-height: inherit;
     color: var(--reader-fg);
     text-wrap: pretty;
   }
 
   .literary-prose[data-dropcap="true"] .markdown-content > p:first-of-type::first-letter {
     float: left;
-    font-family: var(--font-serif), Georgia, serif;
+    font-family: var(--font-newsreader), Georgia, serif;
     font-size: 3.4em;
     font-weight: 700;
     line-height: 0.84;

@@ -17,12 +17,12 @@ import { AdPlacementsProvider } from "@/components/ads/ad-placements-provider";
 import { getSiteUrl } from "@/lib/agents/site";
 
 const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-sans",
+  variable: "--font-jakarta",
   subsets: ["latin", "latin-ext"],
 });
 
 const newsreader = Newsreader({
-  variable: "--font-serif",
+  variable: "--font-newsreader",
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600", "700"],
   style: ["normal", "italic"],
