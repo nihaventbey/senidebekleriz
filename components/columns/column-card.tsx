@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, ArrowRight } from "lucide-react";
+import { Clock, ArrowRight, Feather } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
 import {
@@ -36,7 +36,9 @@ export function ColumnCard({ column, variant = "default" }: ColumnCardProps) {
   return (
     <article
       className={cn(
-        "column-card group flex flex-col overflow-hidden rounded-3xl border border-border/70 bg-card shadow-xs transition-all duration-300 hover:border-primary/40 hover:shadow-lg",
+        "column-card group flex flex-col overflow-hidden rounded-3xl border border-border/70 bg-card shadow-xs transition-all duration-300 hover:border-amber-600/40 dark:hover:border-amber-400/40 hover:shadow-lg",
+        isFeatured &&
+          "bg-gradient-to-br from-amber-500/[0.05] via-card to-card",
         isFeatured &&
           cover.src &&
           "lg:grid lg:grid-cols-12 lg:items-stretch"
@@ -65,6 +67,12 @@ export function ColumnCard({ column, variant = "default" }: ColumnCardProps) {
       >
         <div className="space-y-3">
           <header className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {isFeatured && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                <Feather className="h-3 w-3" aria-hidden="true" />
+                Başyazı
+              </span>
+            )}
             <Badge
               variant="outline"
               className={cn(
@@ -82,9 +90,9 @@ export function ColumnCard({ column, variant = "default" }: ColumnCardProps) {
 
           <h3
             className={cn(
-              "font-extrabold tracking-tight text-foreground transition-colors group-hover:text-primary leading-snug",
+              "font-serif font-bold tracking-tight text-foreground transition-colors group-hover:text-primary leading-snug",
               isFeatured
-                ? "text-xl sm:text-2xl md:text-3xl"
+                ? "text-2xl sm:text-3xl md:text-[2rem] leading-[1.16]"
                 : "text-lg sm:text-xl line-clamp-2"
             )}
           >
@@ -96,7 +104,9 @@ export function ColumnCard({ column, variant = "default" }: ColumnCardProps) {
           <p
             className={cn(
               "text-sm leading-relaxed text-muted-foreground",
-              isFeatured ? "line-clamp-3 sm:text-base" : "line-clamp-3"
+              isFeatured
+                ? "line-clamp-3 border-l-2 border-amber-600/40 pl-3 font-serif italic sm:text-base"
+                : "line-clamp-3"
             )}
           >
             {column.summary}

@@ -285,3 +285,70 @@ export async function getColumnSlugs(): Promise<
     updatedAt: row.updated_at,
   }));
 }
+
+export type AdjacentColumn = {
+  title: string;
+  slug: string;
+  publishedAt: string;
+  authorName: string | null;
+};
+
+type AdjacentRow = {
+  title: string;
+  slug: string;
+  published_at: string | null;
+  created_at: string;
+  authors?: { name: string } | Array<{ name: string }> | null;
+};
+
+export async function getAdjacentColumns(
+  publishedAt: string,
+  currentSlug: string
+): Promise<{ prev: AdjacentColumn | null; next: AdjacentColumn | null }> {
+  const selectFields = "title, slug, published_at, created_at, authors(name)";
+
+  const [{ data: prevRow, error: prevErr }, { data: nextRow, error: nextErr }] =
+    await Promise.all([
+      supabaseAdmin
+        .from("editorial_columns")
+        .select(selectFields)
+        .eq("is_published", true)
+        .neq("slug", currentSlug)
+        .lt("published_at", publishedAt)
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle(),
+      supabaseAdmin
+        .from("editorial_columns")
+        .select(selectFields)
+        .eq("is_published", true)
+        .neq("slug", currentSlug)
+        .gt("published_at", publishedAt)
+        .order("published_at", { ascending: true, nullsFirst: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+  if (prevErr && !isMissingRelationError(prevErr)) {
+    console.error("getAdjacentColumns prev error:", prevErr.message);
+  }
+  if (nextErr && !isMissingRelationError(nextErr)) {
+    console.error("getAdjacentColumns next error:", nextErr.message);
+  }
+
+  function mapAdj(row: AdjacentRow | null): AdjacentColumn | null {
+    if (!row) return null;
+    const rawAuthor = Array.isArray(row.authors) ? row.authors[0] : row.authors;
+    return {
+      title: row.title,
+      slug: row.slug,
+      publishedAt: row.published_at || row.created_at,
+      authorName: rawAuthor?.name || null,
+    };
+  }
+
+  return {
+    prev: mapAdj((prevRow as unknown as AdjacentRow) || null),
+    next: mapAdj((nextRow as unknown as AdjacentRow) || null),
+  };
+}

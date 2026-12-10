@@ -18,6 +18,7 @@ import {
   Newspaper,
   Award,
   Ticket,
+  Feather,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 
@@ -31,7 +32,7 @@ export default function BookmarksPage() {
     bucketlistCount,
   } = useBookmarks();
 
-  const [activeTab, setActiveTab] = useState<"all" | "events" | "news" | "attended" | "saved">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "events" | "news" | "columns" | "attended" | "saved">("all");
 
   if (!isLoaded) {
     return (
@@ -67,11 +68,13 @@ export default function BookmarksPage() {
     if (activeTab === "saved") return item.status !== "visited";
     if (activeTab === "events") return item.type === "event";
     if (activeTab === "news") return item.type === "news" || item.type === "article";
+    if (activeTab === "columns") return item.type === "column";
     return true;
   });
 
   function getDetailUrl(item: BookmarkItem) {
     if (item.type === "event") return `/etkinlik/${item.slug}`;
+    if (item.type === "column") return `/kose/${item.slug}`;
     if (item.type === "news") return `/haber/${item.slug}`;
     if (item.type === "article") return `/haber/${item.slug}`;
     return `/etkinlikler`;
@@ -181,6 +184,15 @@ export default function BookmarksPage() {
             Kültür Haberleri
           </Button>
           <Button
+            variant={activeTab === "columns" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("columns")}
+            className="gap-1.5"
+          >
+            <Feather className="h-3.5 w-3.5" />
+            Köşe Yazıları
+          </Button>
+          <Button
             variant={activeTab === "saved" ? "default" : "outline"}
             size="sm"
             onClick={() => setActiveTab("saved")}
@@ -246,7 +258,11 @@ export default function BookmarksPage() {
                         variant="secondary"
                         className="bg-background/90 text-xs font-semibold backdrop-blur-xs"
                       >
-                        {item.type === "event" ? "🎭 Etkinlik" : "📰 Kültür Haberi"}
+                        {item.type === "event"
+                          ? "🎭 Etkinlik"
+                          : item.type === "column"
+                          ? "✒️ Köşe Yazısı"
+                          : "📰 Kültür Haberi"}
                       </Badge>
                     </div>
 

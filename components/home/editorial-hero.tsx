@@ -13,9 +13,14 @@ import {
   ChevronRight,
   Ticket,
   Newspaper,
+  Feather,
+  Clock,
 } from "lucide-react";
 import type { PublicNewsArticle } from "@/lib/data/news";
 import type { PublicEvent } from "@/lib/data/events";
+import type { PublicColumn } from "@/lib/data/columns";
+import { AuthorAvatar } from "@/components/columns/author-avatar";
+import { COLUMN_CATEGORY_LABELS } from "@/lib/columns/categories";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 
@@ -24,6 +29,7 @@ type Props = {
   featuredEvents?: PublicEvent[];
   latestEvents: PublicEvent[];
   headlineNews?: PublicNewsArticle[];
+  featuredColumns?: PublicColumn[];
 };
 
 export type VitrinSlideItem = {
@@ -125,6 +131,7 @@ export function EditorialHero({
   featuredEvents = [],
   latestEvents,
   headlineNews = [],
+  featuredColumns = [],
 }: Props) {
   const vitrinSlides = useMemo(
     () => buildVitrinSlides(featuredNews, featuredEvents, latestEvents),
@@ -612,6 +619,73 @@ export function EditorialHero({
             <p className="text-sm mt-1 max-w-md mx-auto">
               Türkiye genelinde sergiler, tiyatro oyunları ve güncel kültür haberleri burada listelenir.
             </p>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* KÖŞE & İNCELEME SEÇKİSİ (Hero İçi Edebi Yazı Şeridi)          */}
+        {/* ============================================================ */}
+        {featuredColumns.length > 0 && (
+          <div className="mt-7 rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/[0.05] via-card to-card p-4 sm:p-5">
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                  <Feather className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                  Köşe &amp; Dergi · Yazarlardan Seçmeler
+                </h2>
+              </div>
+              <Link
+                href="/kose"
+                className="group inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              >
+                <span>Tüm Köşe &amp; Dergi</span>
+                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              {featuredColumns.slice(0, 3).map((col) => {
+                const catLabel = COLUMN_CATEGORY_LABELS[col.category] || "Köşe";
+                return (
+                  <Link
+                    key={col.id}
+                    href={`/kose/${col.slug}`}
+                    className="group flex flex-col justify-between gap-2.5 rounded-xl border border-border/60 bg-background/80 p-3.5 transition-all hover:border-amber-600/40 hover:bg-card hover:shadow-sm"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-amber-800 dark:text-amber-300">
+                          {catLabel}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {col.readingMinutes} dk
+                        </span>
+                      </div>
+                      <h3 className="line-clamp-2 font-serif text-base font-bold leading-snug text-foreground group-hover:text-primary transition-colors">
+                        {col.title}
+                      </h3>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+                      <AuthorAvatar
+                        name={col.author?.name || "Seni de Bekleriz"}
+                        avatarUrl={col.author?.avatarUrl || null}
+                        size="sm"
+                      />
+                      <span className="truncate font-semibold text-foreground">
+                        {col.author?.name || "Seni de Bekleriz Editörü"}
+                      </span>
+                      <span className="ml-auto shrink-0 text-[11px] font-medium text-muted-foreground">
+                        {formatDate(col.publishedAt)}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         )}
 

@@ -1,20 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
+  COLUMN_CATEGORY_LABELS,
   estimateColumnReadingMinutes,
   getAuthorInitials,
   isValidColumnCategory,
   normalizeSocialHandle,
   sanitizeAuthorWebsite,
 } from "@/lib/columns/categories";
+import {
+  buildColumnSlugBase,
+  formatColumnSlugDate,
+} from "@/lib/columns/slug";
 
 describe("editorial columns & authors helpers", () => {
   it("validates column categories cleanly", () => {
+    expect(isValidColumnCategory("oyku")).toBe(true);
+    expect(isValidColumnCategory("gezi")).toBe(true);
+    expect(isValidColumnCategory("deneme")).toBe(true);
     expect(isValidColumnCategory("edebiyat")).toBe(true);
     expect(isValidColumnCategory("sinema")).toBe(true);
     expect(isValidColumnCategory("tiyatro")).toBe(true);
     expect(isValidColumnCategory("sanat")).toBe(true);
     expect(isValidColumnCategory("muzik")).toBe(true);
-    expect(isValidColumnCategory("deneme")).toBe(true);
+    expect(COLUMN_CATEGORY_LABELS.oyku).toBe("Öykü");
+    expect(COLUMN_CATEGORY_LABELS.gezi).toBe("Gezi Yazısı");
     expect(isValidColumnCategory("arkeoloji")).toBe(false);
     expect(isValidColumnCategory("")).toBe(false);
     expect(isValidColumnCategory(null)).toBe(false);
@@ -66,5 +75,49 @@ describe("editorial columns & authors helpers", () => {
     expect(sanitizeAuthorWebsite("javascript:alert(1)")).toBeNull();
     expect(sanitizeAuthorWebsite("data:text/html,xss")).toBeNull();
     expect(sanitizeAuthorWebsite("")).toBeNull();
+  });
+
+  it("formats Turkish Istanbul column slug dates as DD-MM-YYYY", () => {
+    // 2026-12-10T22:15:00Z -> 2026-12-11 01:15 TRT (+03:00)
+    expect(formatColumnSlugDate("2026-12-10T22:15:00Z")).toBe("11-12-2026");
+    expect(formatColumnSlugDate(new Date("2026-12-10T12:00:00+03:00"))).toBe(
+      "10-12-2026"
+    );
+  });
+
+  it("builds rich column slugs with author, DD-MM-YYYY date, and title", () => {
+    expect(
+      buildColumnSlugBase({
+        title: "Zamana Direnen Taşra Sineması",
+        authorName: "Resul Yılmaz",
+        date: "2026-12-10T14:00:00+03:00",
+      })
+    ).toBe("resul-yilmaz-10-12-2026-zamana-direnen-tasra-sinemasi");
+
+    expect(
+      buildColumnSlugBase({
+        title: "İstanbul'un Işığı ve Sabahın Sessizliği",
+        authorName: "Şebnem Öztürk",
+        date: "2026-04-05T10:00:00+03:00",
+      })
+    ).toBe("sebnem-ozturk-05-04-2026-istanbulun-isigi-ve-sabahin-sessizligi");
+
+    expect(
+      buildColumnSlugBase({
+        title: "İsimsiz Editör Denemesi",
+        authorName: null,
+        date: "2026-12-10T10:00:00+03:00",
+      })
+    ).toBe("10-12-2026-isimsiz-editor-denemesi");
+
+    const longSlug = buildColumnSlugBase({
+      title:
+        "Cumhuriyet Dönemi Anadolu Romanında Mekân Hafızası Taşra Kasabaları Ve Melankolik Karakterlerin Uzun Çözümlemesi",
+      authorName: "Gökçen Ateş",
+      date: "2026-12-10T10:00:00+03:00",
+      maxLength: 85,
+    });
+    expect(longSlug.startsWith("gokcen-ates-10-12-2026-")).toBe(true);
+    expect(longSlug.length).toBeLessThanOrEqual(85);
   });
 });

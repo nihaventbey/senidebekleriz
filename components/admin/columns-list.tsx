@@ -243,8 +243,8 @@ export function AdminColumnsList({
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Köşe Yazıları"
-        description="Edebiyat, sinema, sahne sanatları ve kültür denemelerini yönetin."
+        title="Köşe & Dergi Yazıları"
+        description="Öykü, kişisel gezi yazısı, deneme, edebiyat, sinema ve sahne yazılarını yönetin."
         actions={
           <>
             <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs">
@@ -427,7 +427,7 @@ export function AdminColumnsList({
             </h2>
             <p className="mx-auto max-w-md text-xs text-muted-foreground sm:text-sm">
               {columns.length === 0
-                ? "Edebiyat, sinema veya tiyatro üzerine ilk yazıyı oluşturarak Köşe & İnceleme vitrinini başlatın."
+                ? "İlk öykü, kişisel gezi yazısı, deneme veya kültür eleştirinizi oluşturarak Köşe & Dergi vitrinini başlatın."
                 : "Arama veya kategori filtresini değiştirmeyi deneyin."}
             </p>
           </div>

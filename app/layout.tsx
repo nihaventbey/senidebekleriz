@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -18,7 +18,15 @@ import { getSiteUrl } from "@/lib/agents/site";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-sans",
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"],
+});
+
+const newsreader = Newsreader({
+  variable: "--font-serif",
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
+  style: ["normal", "italic"],
+  display: "swap",
 });
 
 const siteUrl = getSiteUrl();
@@ -91,7 +99,7 @@ export default async function RootLayout({
   return (
     <html
       lang="tr"
-      className={`${jakarta.variable} h-full antialiased`}
+      className={`${jakarta.variable} ${newsreader.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

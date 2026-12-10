@@ -8,6 +8,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -356,5 +357,169 @@
   dialog::backdrop {
     overflow: hidden;
     overscroll-behavior: contain;
+  }
+
+  /* ================================================================
+     Köşe & İnceleme: Edebi Dergi Okuma Yüzeyi, Temalar & İlerleme
+     ================================================================ */
+  @keyframes literary-grow-progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  .literary-scroll-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+    width: 100%;
+    height: 3px;
+    background: var(--reader-accent, var(--primary));
+    transform-origin: 0 50%;
+    transform: scaleX(var(--scroll-progress, 0));
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .literary-scroll-progress {
+        transform: scaleX(0);
+        animation: literary-grow-progress auto linear;
+        animation-timeline: scroll(root block);
+      }
+    }
+  }
+
+  .literary-reader-root {
+    --reader-bg: var(--background);
+    --reader-surface: oklch(0.985 0.008 80);
+    --reader-fg: var(--foreground);
+    --reader-muted: var(--muted-foreground);
+    --reader-border: var(--border);
+    --reader-accent: var(--primary);
+    --reader-quote-bg: oklch(0.975 0.012 80 / 0.75);
+    background-color: var(--reader-bg);
+    color: var(--reader-fg);
+    accent-color: var(--reader-accent);
+  }
+
+  .dark .literary-reader-root {
+    --reader-surface: oklch(0.165 0.006 80);
+    --reader-quote-bg: oklch(0.185 0.008 80 / 0.75);
+  }
+
+  .literary-reader-root[data-reader-theme="sepia"] {
+    color-scheme: only light;
+    --reader-bg: #f7f1e3;
+    --reader-surface: #efe5cf;
+    --reader-fg: #2b2118;
+    --reader-muted: #665442;
+    --reader-border: #d9c7a8;
+    --reader-accent: #8c3f19;
+    --reader-quote-bg: #efe4cd;
+    background-color: #f7f1e3;
+    color: #2b2118;
+    accent-color: #8c3f19;
+  }
+
+  .literary-reader-root[data-reader-theme="night"] {
+    color-scheme: only dark;
+    --reader-bg: #111317;
+    --reader-surface: #1a1d23;
+    --reader-fg: #e8e5df;
+    --reader-muted: #a1a8b5;
+    --reader-border: #2c313c;
+    --reader-accent: #e5a95c;
+    --reader-quote-bg: #181b21;
+    background-color: #111317;
+    color: #e8e5df;
+    accent-color: #e5a95c;
+  }
+
+  .literary-reader-root[data-reader-theme="contrast"] {
+    color-scheme: only dark;
+    --reader-bg: #000000;
+    --reader-surface: #0d0d0d;
+    --reader-fg: #ffffff;
+    --reader-muted: #e5e5e5;
+    --reader-border: #ffffff;
+    --reader-accent: #ffe14d;
+    --reader-quote-bg: #0d0d0d;
+    background-color: #000000;
+    color: #ffffff;
+    accent-color: #ffe14d;
+  }
+
+  .literary-reader-root[data-reader-theme="contrast"] :where(a:any-link, button, summary, [tabindex]):focus-visible {
+    outline: 3px solid #ffe14d;
+    outline-offset: 3px;
+  }
+
+  .literary-prose {
+    font-family: var(--reader-font, var(--font-serif), Georgia, serif);
+    font-size: var(--reader-size, 1.125rem);
+    line-height: var(--reader-lh, 1.85);
+    letter-spacing: var(--reader-letter, 0em);
+    word-spacing: var(--reader-word, 0em);
+    color: var(--reader-fg);
+    overflow-wrap: break-word;
+  }
+
+  .literary-prose .markdown-content {
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .literary-prose .markdown-content h2,
+  .literary-prose .markdown-content h3 {
+    font-family: var(--font-serif), Georgia, serif;
+    color: var(--reader-fg);
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  .literary-prose .markdown-content p,
+  .literary-prose .markdown-content li {
+    color: var(--reader-fg);
+    text-wrap: pretty;
+  }
+
+  .literary-prose .markdown-content a {
+    color: var(--reader-accent);
+  }
+
+  .literary-prose .markdown-content blockquote {
+    position: relative;
+    margin-block: 1.75em;
+    padding: 1.15em 1.35em 2.5em 1.35em;
+    border-left: 3px solid var(--reader-accent);
+    border-radius: 0.75rem;
+    background-color: var(--reader-quote-bg);
+    font-family: var(--font-serif), Georgia, serif;
+    font-style: italic;
+    color: var(--reader-fg);
+    text-wrap: pretty;
+  }
+
+  .literary-prose[data-dropcap="true"] .markdown-content > p:first-of-type::first-letter {
+    float: left;
+    font-family: var(--font-serif), Georgia, serif;
+    font-size: 3.4em;
+    font-weight: 700;
+    line-height: 0.84;
+    padding-top: 0.08em;
+    padding-right: 0.14em;
+    color: var(--reader-accent);
+  }
+
+  html[data-kose-focus="true"] body > header,
+  html[data-kose-focus="true"] body > footer {
+    display: none;
   }
 }

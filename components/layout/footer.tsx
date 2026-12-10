@@ -44,7 +44,7 @@ export function Footer({ brand }: FooterProps) {
               </li>
               <li>
                 <Link href="/kose" className="transition-colors hover:text-foreground">
-                  Köşe &amp; İnceleme
+                  Köşe &amp; Dergi
                 </Link>
               </li>
               <li>

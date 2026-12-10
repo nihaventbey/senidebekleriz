@@ -15,6 +15,7 @@ import {
 } from "@/lib/seo/metadata";
 import { formatSeoSummary } from "@/lib/utils";
 import { allocateUniqueColumnSlug } from "@/lib/slug/unique-slug";
+import { buildColumnSlugBase } from "@/lib/columns/slug";
 import {
   isValidColumnCategory,
   type ColumnCategory,
@@ -47,17 +48,30 @@ function formatColumnDbError(message: string): string {
   ) {
     return "Veritabanında 'editorial_columns' tablosu eksik. Lütfen Supabase SQL Editor'da 'supabase/migrations/019_columns_and_authors.sql' dosyasını çalıştırın.";
   }
+  if (
+    message.includes("editorial_columns_category_check") ||
+    (message.includes("editorial_columns") && message.includes("category"))
+  ) {
+    return "Yeni yazı kategorisi ('oyku' / 'gezi') için veritabanı kısıtı güncel değil. Lütfen Supabase SQL Editor'da 'supabase/migrations/021_expand_column_categories.sql' dosyasını çalıştırın.";
+  }
   return message;
 }
 
-async function resolveAuthorSlug(authorId: string | null): Promise<string | null> {
+async function resolveAuthorInfo(
+  authorId: string | null
+): Promise<{ slug: string; name: string } | null> {
   if (!authorId) return null;
   const { data } = await supabaseAdmin
     .from("authors")
-    .select("slug")
+    .select("slug, name")
     .eq("id", authorId)
     .maybeSingle();
-  return data?.slug || null;
+  return data ? { slug: data.slug, name: data.name } : null;
+}
+
+async function resolveAuthorSlug(authorId: string | null): Promise<string | null> {
+  const info = await resolveAuthorInfo(authorId);
+  return info?.slug || null;
 }
 
 export async function createColumn(
@@ -102,7 +116,14 @@ export async function createColumn(
   const authorId =
     rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
 
-  const slug = await allocateUniqueColumnSlug(rawSlug || cleanTitle);
+  const authorInfo = await resolveAuthorInfo(authorId);
+  const now = new Date();
+  const richSlugBase = buildColumnSlugBase({
+    title: cleanTitle,
+    authorName: authorInfo?.name || null,
+    date: now,
+  });
+  const slug = await allocateUniqueColumnSlug(rawSlug || richSlugBase);
   const coverImage = await ensureStoredCoverImage(
     coverImageRaw,
     "columns",
@@ -156,7 +177,7 @@ export async function createColumn(
     return { success: false, error: formatColumnDbError(error.message) };
   }
 
-  const authorSlug = await resolveAuthorSlug(authorId);
+  const authorSlug = authorInfo?.slug || null;
   revalidateColumnPaths(data.slug, authorSlug);
   return { success: true, slug: data.slug };
 }

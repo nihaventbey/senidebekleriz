@@ -78,6 +78,7 @@ export default async function HomePage() {
         featuredEvents={featuredEvents}
         headlineNews={mansetNews}
         latestEvents={upcomingEvents}
+        featuredColumns={featuredColumns}
       />
 
       {/* Reklam - Manşet Altı Banner (Reklam pasifken sıfır boşluk) */}

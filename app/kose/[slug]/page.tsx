@@ -17,12 +17,14 @@ import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { ColumnArticleJsonLd } from "@/components/seo/column-jsonld";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
 import { ColumnCard } from "@/components/columns/column-card";
+import { ColumnReaderShell } from "@/components/columns/column-reader-shell";
 import {
   COLUMN_CATEGORY_BADGE_STYLES,
   COLUMN_CATEGORY_LABELS,
   normalizeSocialHandle,
 } from "@/lib/columns/categories";
 import {
+  getAdjacentColumns,
   getColumnBySlug,
   getColumnSlugs,
   getRelatedColumns,
@@ -103,15 +105,15 @@ export default async function ColumnDetailPage({ params }: Props) {
     notFound();
   }
 
-  const relatedColumns = await getRelatedColumns(
-    column.slug,
-    column.category,
-    3
-  );
+  const [relatedColumns, adjacent] = await Promise.all([
+    getRelatedColumns(column.slug, column.category, 3),
+    getAdjacentColumns(column.publishedAt, column.slug),
+  ]);
   const categoryLabel = COLUMN_CATEGORY_LABELS[column.category] || "Köşe";
   const badgeStyle = COLUMN_CATEGORY_BADGE_STYLES[column.category];
   const dateStr = formatDate(column.publishedAt);
   const cover = parseCoverImage(column.coverImage);
+  const articleHtml = renderMarkdown(column.content);
 
   const ig = column.author
     ? normalizeSocialHandle(column.author.instagramHandle, "instagram")
@@ -121,215 +123,266 @@ export default async function ColumnDetailPage({ params }: Props) {
     : null;
 
   return (
-    <div className="container mx-auto px-4 py-8 md:py-12">
+    <>
       <BreadcrumbsJsonLd
         items={[
           { name: "Ana Sayfa", path: "/" },
-          { name: "Köşe & İnceleme", path: "/kose" },
+          { name: "Köşe & Dergi", path: "/kose" },
           { name: column.title, path: `/kose/${column.slug}` },
         ]}
       />
       <ColumnArticleJsonLd column={column} />
 
-      <div className="mx-auto max-w-[68ch] mb-6">
-        <Button
-          variant="ghost"
-          size="sm"
-          asChild
-          className="gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
-        >
-          <Link href="/kose">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Köşe &amp; İnceleme Sayfasına Dön
-          </Link>
-        </Button>
-      </div>
-
-      <article className="editorial-prose mx-auto max-w-[68ch] space-y-8">
-        <header className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
-            <Badge
-              variant="outline"
-              className={cn("px-3 py-1 text-xs font-semibold", badgeStyle)}
+      <ColumnReaderShell
+        column={{
+          id: column.id,
+          title: column.title,
+          slug: column.slug,
+          coverImage: column.coverImage,
+          readingMinutes: column.readingMinutes,
+          publishedAt: column.publishedAt,
+          authorName: column.author?.name || null,
+          categoryLabel,
+        }}
+        articleHtml={articleHtml}
+        adjacent={adjacent}
+        topBreadcrumbSlot={
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className="gap-1.5 px-2 text-xs hover:opacity-80"
+          >
+            <Link href="/kose">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Köşe &amp; Dergi Sayfasına Dön
+            </Link>
+          </Button>
+        }
+        headerSlot={
+          <header className="space-y-5">
+            <div
+              className="flex flex-wrap items-center gap-2.5 text-xs"
+              style={{ color: "var(--reader-muted)" }}
             >
-              <Feather className="mr-1.5 h-3 w-3" aria-hidden="true" />
-              {categoryLabel}
-            </Badge>
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              {dateStr}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              {column.readingMinutes} dk okuma
-            </span>
-          </div>
-
-          <h1 className="text-3xl font-extrabold tracking-tight text-foreground leading-[1.15] sm:text-4xl md:text-[2.65rem]">
-            {column.title}
-          </h1>
-
-          {(column.subtitle || column.summary) && (
-            <p className="border-l-4 border-primary/70 pl-4 py-1 text-base font-medium leading-relaxed text-muted-foreground sm:text-lg md:text-xl">
-              {column.subtitle || column.summary}
-            </p>
-          )}
-
-          {/* Author Byline */}
-          {column.author && (
-            <div className="flex items-center gap-3 border-y border-border/60 py-3.5">
-              <AuthorAvatar
-                name={column.author.name}
-                avatarUrl={column.author.avatarUrl}
-                size="md"
-              />
-              <div className="min-w-0 flex-1">
-                {column.author.isActive ? (
-                  <Link
-                    href={`/kose/yazar/${column.author.slug}`}
-                    className="text-sm font-bold text-foreground hover:text-primary hover:underline"
-                  >
-                    {column.author.name}
-                  </Link>
-                ) : (
-                  <p className="text-sm font-bold text-foreground">
-                    {column.author.name}
-                  </p>
-                )}
-                <p className="truncate text-xs text-muted-foreground">
-                  {column.author.roleTitle}
-                  {column.author.specialty ? ` · ${column.author.specialty}` : ""}
-                </p>
-              </div>
-              {column.author.isActive && (
-                <Button variant="outline" size="sm" asChild className="text-xs shrink-0">
-                  <Link href={`/kose/yazar/${column.author.slug}`}>
-                    Tüm Yazıları
-                  </Link>
-                </Button>
-              )}
+              <Badge
+                variant="outline"
+                className={cn("px-3 py-1 text-xs font-semibold", badgeStyle)}
+              >
+                <Feather className="mr-1.5 h-3 w-3" aria-hidden="true" />
+                {categoryLabel}
+              </Badge>
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                {dateStr}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                {column.readingMinutes} dk okuma
+              </span>
             </div>
-          )}
-        </header>
 
-        {cover.src && (
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-3xl border border-border/60 bg-muted shadow-md">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={cover.src}
-              alt={column.title}
-              style={{ objectPosition: cover.objectPosition }}
-              className="h-full w-full object-cover"
-              fetchPriority="high"
-              decoding="async"
-            />
-          </div>
-        )}
+            <h1 className="font-serif text-3xl font-bold tracking-tight leading-[1.14] sm:text-4xl md:text-[2.75rem]">
+              {column.title}
+            </h1>
 
-        <div className="prose prose-lg dark:prose-invert max-w-none leading-[1.8]">
-          <MarkdownContent html={renderMarkdown(column.content)} />
-        </div>
+            {(column.subtitle || column.summary) && (
+              <p
+                className="border-l-4 pl-4 py-1 font-serif text-base italic leading-relaxed sm:text-lg md:text-xl"
+                style={{
+                  borderColor: "var(--reader-accent)",
+                  color: "var(--reader-muted)",
+                }}
+              >
+                {column.subtitle || column.summary}
+              </p>
+            )}
 
-        {/* Bottom Author Card */}
-        {column.author && (
-          <aside className="rounded-3xl border border-border/70 bg-muted/25 p-5 sm:p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-              <AuthorAvatar
-                name={column.author.name}
-                avatarUrl={column.author.avatarUrl}
-                size="lg"
-              />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                    Yazar Hakkında
+            {/* Author Byline */}
+            {column.author && (
+              <div
+                className="flex items-center gap-3 border-y py-3.5"
+                style={{ borderColor: "var(--reader-border)" }}
+              >
+                <AuthorAvatar
+                  name={column.author.name}
+                  avatarUrl={column.author.avatarUrl}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
+                  {column.author.isActive ? (
+                    <Link
+                      href={`/kose/yazar/${column.author.slug}`}
+                      className="text-sm font-bold hover:underline"
+                      style={{ color: "var(--reader-fg)" }}
+                    >
+                      {column.author.name}
+                    </Link>
+                  ) : (
+                    <p
+                      className="text-sm font-bold"
+                      style={{ color: "var(--reader-fg)" }}
+                    >
+                      {column.author.name}
+                    </p>
+                  )}
+                  <p
+                    className="truncate text-xs"
+                    style={{ color: "var(--reader-muted)" }}
+                  >
+                    {column.author.roleTitle}
+                    {column.author.specialty ? ` · ${column.author.specialty}` : ""}
                   </p>
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <h2 className="text-lg font-extrabold text-foreground">
-                      {column.author.isActive ? (
-                        <Link
-                          href={`/kose/yazar/${column.author.slug}`}
-                          className="hover:text-primary hover:underline"
-                        >
-                          {column.author.name}
+                </div>
+                {column.author.isActive && (
+                  <Button variant="outline" size="sm" asChild className="text-xs shrink-0">
+                    <Link href={`/kose/yazar/${column.author.slug}`}>
+                      Tüm Yazıları
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </header>
+        }
+        coverSlot={
+          cover.src ? (
+            <div
+              className="relative aspect-[16/9] w-full overflow-hidden rounded-3xl border shadow-md"
+              style={{ borderColor: "var(--reader-border)" }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={cover.src}
+                alt={column.title}
+                style={{ objectPosition: cover.objectPosition }}
+                className="h-full w-full object-cover"
+                fetchPriority="high"
+                decoding="async"
+              />
+            </div>
+          ) : undefined
+        }
+        footerSlot={
+          column.author ? (
+            <aside
+              className="rounded-3xl border p-5 sm:p-6"
+              style={{
+                borderColor: "var(--reader-border)",
+                backgroundColor: "var(--reader-surface)",
+              }}
+            >
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <AuthorAvatar
+                  name={column.author.name}
+                  avatarUrl={column.author.avatarUrl}
+                  size="lg"
+                />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div>
+                    <p
+                      className="text-[11px] font-bold uppercase tracking-wider"
+                      style={{ color: "var(--reader-accent)" }}
+                    >
+                      Yazar Hakkında
+                    </p>
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h2 className="font-serif text-xl font-bold">
+                        {column.author.isActive ? (
+                          <Link
+                            href={`/kose/yazar/${column.author.slug}`}
+                            className="hover:underline"
+                          >
+                            {column.author.name}
+                          </Link>
+                        ) : (
+                          column.author.name
+                        )}
+                      </h2>
+                      <span
+                        className="text-xs"
+                        style={{ color: "var(--reader-muted)" }}
+                      >
+                        {column.author.roleTitle}
+                      </span>
+                    </div>
+                  </div>
+
+                  {column.author.bio && (
+                    <p
+                      className="text-sm leading-relaxed"
+                      style={{ color: "var(--reader-muted)" }}
+                    >
+                      {column.author.bio}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {column.author.isActive && (
+                      <Button variant="secondary" size="sm" asChild className="h-8 text-xs">
+                        <Link href={`/kose/yazar/${column.author.slug}`}>
+                          Yazarın Tüm Yazıları
                         </Link>
-                      ) : (
-                        column.author.name
-                      )}
-                    </h2>
-                    <span className="text-xs text-muted-foreground">
-                      {column.author.roleTitle}
-                    </span>
+                      </Button>
+                    )}
+                    {column.author.websiteUrl && (
+                      <Button variant="outline" size="sm" asChild className="h-8 gap-1 text-xs">
+                        <a
+                          href={column.author.websiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                          Web Sitesi
+                        </a>
+                      </Button>
+                    )}
+                    {ig && (
+                      <Button variant="outline" size="sm" asChild className="h-8 gap-1 text-xs">
+                        <a href={ig.url} target="_blank" rel="noopener noreferrer">
+                          Instagram
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </Button>
+                    )}
+                    {xSoc && (
+                      <Button variant="outline" size="sm" asChild className="h-8 gap-1 text-xs">
+                        <a href={xSoc.url} target="_blank" rel="noopener noreferrer">
+                          X
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </Button>
+                    )}
                   </div>
                 </div>
-
-                {column.author.bio && (
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {column.author.bio}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {column.author.isActive && (
-                    <Button variant="secondary" size="sm" asChild className="h-8 text-xs">
-                      <Link href={`/kose/yazar/${column.author.slug}`}>
-                        Yazarın Tüm Yazıları
-                      </Link>
-                    </Button>
-                  )}
-                  {column.author.websiteUrl && (
-                    <Button variant="outline" size="sm" asChild className="h-8 gap-1 text-xs">
-                      <a
-                        href={column.author.websiteUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                        Web Sitesi
-                      </a>
-                    </Button>
-                  )}
-                  {ig && (
-                    <Button variant="outline" size="sm" asChild className="h-8 gap-1 text-xs">
-                      <a href={ig.url} target="_blank" rel="noopener noreferrer">
-                        Instagram
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    </Button>
-                  )}
-                  {xSoc && (
-                    <Button variant="outline" size="sm" asChild className="h-8 gap-1 text-xs">
-                      <a href={xSoc.url} target="_blank" rel="noopener noreferrer">
-                        X
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    </Button>
-                  )}
-                </div>
               </div>
-            </div>
-          </aside>
-        )}
-      </article>
-
-      {relatedColumns.length > 0 && (
-        <section className="mx-auto mt-16 max-w-6xl border-t border-border/60 pt-12 space-y-6">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-              Diğer Köşe &amp; İnceleme Yazıları
-            </h2>
-            <Button variant="ghost" size="sm" asChild className="text-xs font-semibold">
-              <Link href="/kose">Tümünü Gör →</Link>
-            </Button>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {relatedColumns.map((item) => (
-              <ColumnCard key={item.id} column={item} />
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
+            </aside>
+          ) : null
+        }
+        relatedSlot={
+          relatedColumns.length > 0 ? (
+            <section
+              className="mx-auto mt-16 max-w-6xl border-t pt-12 space-y-6"
+              style={{ borderColor: "var(--reader-border)" }}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
+                  Diğer Köşe &amp; Dergi Yazıları
+                </h2>
+                <Button variant="ghost" size="sm" asChild className="text-xs font-semibold">
+                  <Link href="/kose">Tümünü Gör →</Link>
+                </Button>
+              </div>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {relatedColumns.map((item) => (
+                  <ColumnCard key={item.id} column={item} />
+                ))}
+              </div>
+            </section>
+          ) : null
+        }
+      />
+    </>
   );
 }

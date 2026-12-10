@@ -191,12 +191,12 @@ export function ColumnsExplorer({
           <Feather className="mx-auto h-9 w-9 text-muted-foreground" aria-hidden="true" />
           <h2 className="text-lg font-bold text-foreground">
             {initialColumns.length === 0
-              ? "Köşe & İnceleme bölümü yakında ilk yazılarıyla açılıyor"
+              ? "Köşe & Dergi bölümü yakında ilk yazılarıyla açılıyor"
               : "Seçilen filtrelere uygun yazı bulunamadı"}
           </h2>
           <p className="mx-auto max-w-md text-sm text-muted-foreground">
             {initialColumns.length === 0
-              ? "Edebiyat, sinema, sahne sanatları ve kültür denemeleri çok yakında bu alanda yayınlanacak."
+              ? "Özgün öyküler, kişisel gezi yazıları, denemeler ile edebiyat, sinema ve kültür yazıları çok yakında bu alanda yayınlanacak."
               : "Farklı bir kategori veya arama kelimesi deneyebilirsiniz."}
           </p>
           {initialColumns.length > 0 && (

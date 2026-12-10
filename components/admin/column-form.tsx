@@ -22,6 +22,7 @@ import { MetaFields } from "@/components/admin/meta-fields";
 import { DisclosureSection } from "@/components/admin/editorial/disclosure-section";
 import { EditorialShell } from "@/components/admin/editorial/editorial-shell";
 import { COLUMN_CATEGORIES } from "@/lib/columns/categories";
+import { buildColumnSlugBase } from "@/lib/columns/slug";
 import type { ColumnActionResult } from "@/lib/actions/columns";
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import { slugify } from "@/lib/slugify";
@@ -77,13 +78,28 @@ export function ColumnForm({
 
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(
+    Boolean(currentSlug || defaultValues.slug)
+  );
   const [savePending, startSaveTransition] = useTransition();
   const [deletePending, startDeleteTransition] = useTransition();
 
+  function computeRichSlug(nextTitle: string, nextAuthorId: string): string {
+    const selectedAuthor =
+      nextAuthorId && nextAuthorId !== "none"
+        ? authors.find((a) => a.id === nextAuthorId)
+        : undefined;
+    return buildColumnSlugBase({
+      title: nextTitle,
+      authorName: selectedAuthor?.name || null,
+      date: new Date(),
+    });
+  }
+
   function handleTitleChange(nextTitle: string) {
     setTitle(nextTitle);
-    if (!currentSlug && !defaultValues.slug) {
-      setSlug(slugify(nextTitle));
+    if (!currentSlug && !defaultValues.slug && !slugManuallyEdited) {
+      setSlug(computeRichSlug(nextTitle, authorId));
     }
   }
 
@@ -116,7 +132,8 @@ export function ColumnForm({
     }
 
     setIsPublished(publishState);
-    const finalSlug = slugify(slug.trim() || cleanTitle) || "kose-yazisi";
+    const finalSlug =
+      slugify(slug.trim()) || computeRichSlug(cleanTitle, authorId);
     const formData = formRef.current
       ? new FormData(formRef.current)
       : new FormData();
@@ -290,7 +307,7 @@ export function ColumnForm({
             <div className="border-t border-border/60 pt-4">
               <EditorialMarkdownEditor
                 id="content-editor"
-                label="Köşe Yazısı Metni"
+                label="Yazı Metni"
                 value={content}
                 onChange={setContent}
                 title={title}
@@ -301,7 +318,7 @@ export function ColumnForm({
                 targetMaxChars={6000}
                 required
                 invalid={attemptedSubmit && !content.trim()}
-                placeholder="Dergi üslubunda giriş paragrafıyla başlayın. Alt başlıklar (## ...) ekleyerek değerlendirmenizi derinleştirin..."
+                placeholder="Öykünüzü, kişisel gezi notunuzu veya kültür yazınızı yazın. Uzun metinlerde ## Alt Başlıklar kullanabilirsiniz..."
               />
             </div>
           </section>
@@ -328,7 +345,17 @@ export function ColumnForm({
                 </div>
                 <Select
                   value={authorId}
-                  onValueChange={(val) => setAuthorId(val || "none")}
+                  onValueChange={(val) => {
+                    const nextAuthor = val || "none";
+                    setAuthorId(nextAuthor);
+                    if (
+                      !currentSlug &&
+                      !defaultValues.slug &&
+                      !slugManuallyEdited
+                    ) {
+                      setSlug(computeRichSlug(title, nextAuthor));
+                    }
+                  }}
                 >
                   <SelectTrigger id="author_id" className="h-9 text-xs">
                     <SelectValue placeholder="Yazar seçin" />
@@ -408,7 +435,10 @@ export function ColumnForm({
                   </Label>
                   <button
                     type="button"
-                    onClick={() => setSlug(slugify(title))}
+                    onClick={() => {
+                      setSlug(computeRichSlug(title, authorId));
+                      setSlugManuallyEdited(false);
+                    }}
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                   >
                     <RotateCw className="h-3 w-3" aria-hidden="true" />
@@ -419,8 +449,11 @@ export function ColumnForm({
                   id="slug"
                   name="slug"
                   value={slug}
-                  onChange={(e) => setSlug(e.target.value)}
-                  placeholder="yazi-basligi"
+                  onChange={(e) => {
+                    setSlug(e.target.value);
+                    setSlugManuallyEdited(true);
+                  }}
+                  placeholder="yazar-adi-10-12-2026-yazi-basligi"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}

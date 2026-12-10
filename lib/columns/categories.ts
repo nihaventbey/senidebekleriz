@@ -1,10 +1,12 @@
 export type ColumnCategory =
+  | "oyku"
+  | "gezi"
+  | "deneme"
   | "edebiyat"
   | "sinema"
   | "tiyatro"
   | "sanat"
-  | "muzik"
-  | "deneme";
+  | "muzik";
 
 export const COLUMN_CATEGORIES: ReadonlyArray<{
   key: ColumnCategory;
@@ -12,62 +14,78 @@ export const COLUMN_CATEGORIES: ReadonlyArray<{
   description: string;
 }> = [
   {
+    key: "oyku",
+    label: "Öykü",
+    description: "Yazarlarımızdan özgün kısa öyküler, anlatılar ve kurgu metinler",
+  },
+  {
+    key: "gezi",
+    label: "Gezi Yazısı",
+    description: "Kişisel yolculuk notları, şehir gözlemleri ve edebi seyahat izlenimleri",
+  },
+  {
+    key: "deneme",
+    label: "Deneme & Köşe",
+    description: "Hayata, şehir hafızasına ve kültüre dair kişisel denemeler ve köşe yazıları",
+  },
+  {
     key: "edebiyat",
-    label: "Edebiyat",
-    description: "Roman okumaları, şiir, yazar portreleri ve kitap incelemeleri",
+    label: "Edebiyat & Şiir",
+    description: "Kitap okumaları, şiir, yazar portreleri ve edebi çözümlemeler",
   },
   {
     key: "sinema",
     label: "Sinema",
-    description: "Film eleştirileri, yönetmen dosyaları ve festival notları",
+    description: "Film yazıları, yönetmen dosyaları ve festival izlenimleri",
   },
   {
     key: "tiyatro",
     label: "Sahne & Tiyatro",
-    description: "Oyun değerlendirmeleri, sahne sanatları ve reji okumaları",
+    description: "Oyun izlenimleri, sahne sanatları ve reji notları",
   },
   {
     key: "sanat",
     label: "Sergi & Sanat",
-    description: "Sergi kritikleri, plastik sanatlar ve küratoryal bakış",
+    description: "Sergi notları, plastik sanatlar ve görsel kültür yazıları",
   },
   {
     key: "muzik",
     label: "Müzik",
-    description: "Konser izlenimleri, albüm incelemeleri ve müzik tarihi",
-  },
-  {
-    key: "deneme",
-    label: "Kültür Denemeleri",
-    description: "Şehir hafızası, kültür politikaları ve düşünsel yazılar",
+    description: "Konser izlenimleri, albüm notları ve müzik kültürü",
   },
 ];
 
 export const COLUMN_CATEGORY_LABELS: Record<ColumnCategory, string> = {
-  edebiyat: "Edebiyat",
+  oyku: "Öykü",
+  gezi: "Gezi Yazısı",
+  deneme: "Deneme & Köşe",
+  edebiyat: "Edebiyat & Şiir",
   sinema: "Sinema",
   tiyatro: "Sahne & Tiyatro",
   sanat: "Sergi & Sanat",
   muzik: "Müzik",
-  deneme: "Kültür Denemeleri",
 };
 
 export const COLUMN_CATEGORY_DESCRIPTIONS: Record<ColumnCategory, string> = {
-  edebiyat: "Roman okumaları, şiir, yazar portreleri ve kitap incelemeleri",
-  sinema: "Film eleştirileri, yönetmen dosyaları ve festival notları",
-  tiyatro: "Oyun değerlendirmeleri, sahne sanatları ve reji okumaları",
-  sanat: "Sergi kritikleri, plastik sanatlar ve küratoryal bakış",
-  muzik: "Konser izlenimleri, albüm incelemeleri ve müzik tarihi",
-  deneme: "Şehir hafızası, kültür politikaları ve düşünsel yazılar",
+  oyku: "Yazarlarımızdan özgün kısa öyküler, anlatılar ve kurgu metinler",
+  gezi: "Kişisel yolculuk notları, şehir gözlemleri ve edebi seyahat izlenimleri",
+  deneme: "Hayata, şehir hafızasına ve kültüre dair kişisel denemeler ve köşe yazıları",
+  edebiyat: "Kitap okumaları, şiir, yazar portreleri ve edebi çözümlemeler",
+  sinema: "Film yazıları, yönetmen dosyaları ve festival izlenimleri",
+  tiyatro: "Oyun izlenimleri, sahne sanatları ve reji notları",
+  sanat: "Sergi notları, plastik sanatlar ve görsel kültür yazıları",
+  muzik: "Konser izlenimleri, albüm notları ve müzik kültürü",
 };
 
 export const COLUMN_CATEGORY_BADGE_STYLES: Record<ColumnCategory, string> = {
+  oyku: "bg-orange-600/12 text-orange-800 dark:text-orange-300 border-orange-500/25",
+  gezi: "bg-teal-600/12 text-teal-800 dark:text-teal-300 border-teal-500/25",
+  deneme: "bg-slate-600/12 text-slate-800 dark:text-slate-300 border-slate-500/25",
   edebiyat: "bg-amber-600/12 text-amber-800 dark:text-amber-300 border-amber-500/25",
   sinema: "bg-rose-600/12 text-rose-800 dark:text-rose-300 border-rose-500/25",
   tiyatro: "bg-violet-600/12 text-violet-800 dark:text-violet-300 border-violet-500/25",
   sanat: "bg-emerald-600/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/25",
   muzik: "bg-sky-600/12 text-sky-800 dark:text-sky-300 border-sky-500/25",
-  deneme: "bg-slate-600/12 text-slate-800 dark:text-slate-300 border-slate-500/25",
 };
 
 const VALID_CATEGORY_SET = new Set<string>(COLUMN_CATEGORIES.map((c) => c.key));

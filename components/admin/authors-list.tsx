@@ -84,7 +84,7 @@ export function AdminAuthorsList({ authors, missingTable = false }: Props) {
     <div className="space-y-6">
       <AdminPageHeader
         title="Yazar Ekibi"
-        description="Köşe & İnceleme alanında yazan editörleri, eleştirmenleri ve konuk yazarları yönetin."
+        description="Köşe & Dergi alanında öykü, gezi yazısı, deneme ve inceleme yazan yazarları yönetin."
         badge={
           <Badge variant="secondary" className="text-xs font-semibold">
             {activeCount} / 10 Aktif Yazar
@@ -131,7 +131,7 @@ export function AdminAuthorsList({ authors, missingTable = false }: Props) {
               Henüz yazar profili eklenmemiş
             </h2>
             <p className="mx-auto max-w-md text-xs text-muted-foreground sm:text-sm">
-              Edebiyat, sinema, tiyatro veya sergi değerlendirmeleri yazacak ilk
+              Öykü, kişisel gezi yazısı, deneme veya kültür-sanat incelemeleri yazacak ilk
               yazar profilini oluşturun.
             </p>
           </div>

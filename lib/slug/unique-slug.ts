@@ -254,8 +254,8 @@ export async function allocateUniqueColumnSlug(
 ): Promise<string> {
   const existingSlug = options.existingSlug?.trim();
   const cleanStem =
-    truncateAtWordBoundary(slugify(rawTitleOrSlug || ""), 90) ||
-    (existingSlug ? truncateAtWordBoundary(slugify(existingSlug), 90) : "") ||
+    truncateAtWordBoundary(slugify(rawTitleOrSlug || ""), 120) ||
+    (existingSlug ? truncateAtWordBoundary(slugify(existingSlug), 120) : "") ||
     "kose-yazisi";
 
   if (options.preserveExisting && existingSlug) {

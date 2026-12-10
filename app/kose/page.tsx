@@ -10,16 +10,16 @@ import { getSiteUrl } from "@/lib/agents/site";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "Köşe & İnceleme",
+  title: "Köşe & Dergi",
   description:
-    "Edebiyat, sinema, tiyatro, sergi ve kültür dünyasından özgün köşe yazıları, eleştiriler ve denemeler.",
+    "Özgün öyküler, kişisel gezi yazıları, denemeler, edebiyat, sinema ve kültür-sanat yazıları.",
   alternates: {
     canonical: "/kose",
   },
   openGraph: {
-    title: "Köşe & İnceleme | Seni de Bekleriz",
+    title: "Köşe & Dergi | Seni de Bekleriz",
     description:
-      "Edebiyat, sinema, sahne sanatları ve kültür dünyasından seçkin köşe yazıları ve derinlikli incelemeler.",
+      "Yazarlarımızın kaleminden özgün öyküler, kişisel gezi yazıları, denemeler, edebiyat ve kültür-sanat yazıları.",
     type: "website",
     url: `${getSiteUrl()}/kose`,
   },
@@ -36,22 +36,29 @@ export default async function ColumnsPage() {
       <BreadcrumbsJsonLd
         items={[
           { name: "Ana Sayfa", path: "/" },
-          { name: "Köşe & İnceleme", path: "/kose" },
+          { name: "Köşe & Dergi", path: "/kose" },
         ]}
       />
       <ColumnListJsonLd columns={columns} />
 
-      <header className="mb-10 space-y-3 border-b border-border/60 pb-8">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
-          <Feather className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Dergi &amp; Eleştiri Masası</span>
+      <header className="mb-10 rounded-3xl border border-border/70 bg-gradient-to-br from-amber-500/[0.06] via-card to-background px-6 py-8 shadow-xs sm:px-10 sm:py-11">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-600/25 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+              <Feather className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Yazarlar Masası · Öykü, Gezi &amp; Kültür</span>
+            </div>
+            <span className="text-xs font-serif italic text-muted-foreground" aria-hidden="true">
+              ✦ Öyküler, yolculuk notları, denemeler ve kültür yazıları ✦
+            </span>
+          </div>
+          <h1 className="font-serif text-3xl font-bold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
+            Köşe &amp; Dergi
+          </h1>
+          <p className="max-w-3xl font-serif text-base leading-relaxed text-muted-foreground sm:text-lg">
+            Yazarlarımızın kaleminden özgün öyküler, kişisel gezi yazıları, denemeler ile edebiyat, sinema ve sahne dünyasına dair seçkin yazılar.
+          </p>
         </div>
-        <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
-          Köşe &amp; İnceleme
-        </h1>
-        <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-          Edebiyat okumaları, sinema eleştirileri, sahne ve sergi değerlendirmeleri ile kültür hayatına yön veren denemeler.
-        </p>
       </header>
 
       <ColumnsExplorer initialColumns={columns} authors={authors} />

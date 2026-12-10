@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   );
   const seoDescription = formatSeoDescription(
     author.bio ||
-      `${author.name} (${author.roleTitle}) tarafından Seni de Bekleriz için kaleme alınan kültür, sanat, edebiyat ve sinema yazıları.`,
+      `${author.name} (${author.roleTitle}) tarafından Seni de Bekleriz Köşe & Dergi için kaleme alınan öyküler, gezi yazıları, denemeler ve kültür-sanat yazıları.`,
     155
   );
   const avatar = parseCoverImage(author.avatarUrl).src;
@@ -79,7 +79,7 @@ export default async function AuthorProfilePage({ params }: Props) {
       <BreadcrumbsJsonLd
         items={[
           { name: "Ana Sayfa", path: "/" },
-          { name: "Köşe & İnceleme", path: "/kose" },
+          { name: "Köşe & Dergi", path: "/kose" },
           { name: author.name, path: `/kose/yazar/${author.slug}` },
         ]}
       />
@@ -94,12 +94,12 @@ export default async function AuthorProfilePage({ params }: Props) {
         >
           <Link href="/kose">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Köşe &amp; İnceleme
+            Köşe &amp; Dergi
           </Link>
         </Button>
       </div>
 
-      <header className="rounded-3xl border border-border/70 bg-card p-6 shadow-xs sm:p-8">
+      <header className="rounded-3xl border border-border/70 bg-gradient-to-br from-amber-500/[0.05] via-card to-card p-6 shadow-xs sm:p-8">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
           <AuthorAvatar
             name={author.name}
@@ -122,12 +122,12 @@ export default async function AuthorProfilePage({ params }: Props) {
               </span>
             </div>
 
-            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl md:text-4xl">
+            <h1 className="font-serif text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-[2.5rem]">
               {author.name}
             </h1>
 
             {author.bio && (
-              <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+              <p className="max-w-3xl font-serif text-base leading-relaxed text-muted-foreground sm:text-lg">
                 {author.bio}
               </p>
             )}
@@ -169,8 +169,8 @@ export default async function AuthorProfilePage({ params }: Props) {
       </header>
 
       <section className="space-y-6">
-        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-          Yazarın Köşe Yazıları
+        <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
+          Yazarın Yazıları
         </h2>
 
         {columns.length === 0 ? (

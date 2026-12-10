@@ -6,7 +6,7 @@ export type BookmarkItem = {
   id: string;
   title: string;
   slug: string;
-  type: "article" | "place" | "city" | "event" | "news";
+  type: "article" | "place" | "city" | "event" | "news" | "column";
   coverImage?: string | null;
   cityName?: string | null;
   status?: "visited" | "bucketlist"; // "Gezdim" vs "Hedefim"
