@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser, unauthorizedResponse } from "@/lib/auth/admin";
-import { generateArticleDraft } from "@/lib/ai/generate-article";
+import {
+  generateArticleDraft,
+  type ArticleDepth,
+  type ArticleType,
+} from "@/lib/ai/generate-article";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
+
+const VALID_TYPES = new Set<ArticleType>(["guide", "heritage", "list", "tips"]);
+const VALID_DEPTHS = new Set<ArticleDepth>(["standard", "deep", "comprehensive"]);
 
 export async function POST(request: NextRequest) {
   const user = await getAdminUser();
@@ -13,7 +20,8 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       topic?: string;
       cityName?: string;
-      type?: "guide" | "list" | "tips";
+      type?: ArticleType;
+      depth?: ArticleDepth;
       sourceUrl?: string;
     };
 
@@ -38,10 +46,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const type: ArticleType =
+      body.type && VALID_TYPES.has(body.type) ? body.type : "guide";
+    const depth: ArticleDepth =
+      body.depth && VALID_DEPTHS.has(body.depth) ? body.depth : "deep";
+
     const draft = await generateArticleDraft({
       topic,
       cityName: body.cityName?.trim(),
-      type: body.type,
+      type,
+      depth,
       sourceUrl: sourceUrl || undefined,
     });
 

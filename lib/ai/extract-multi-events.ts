@@ -22,6 +22,10 @@ import {
 } from "@/lib/ai/normalize-event";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
+import {
+  isEventTypeCheckError,
+  withEventTypeCheckFallback,
+} from "@/lib/events/event-payload";
 import { uniqueEventSlug } from "@/lib/events/slug";
 import { allocateUniqueEventSlug } from "@/lib/slug/unique-slug";
 import { cleanTicketUrl } from "@/lib/events/ticket-url";
@@ -76,7 +80,7 @@ const MULTI_EVENT_SCHEMA: Record<string, unknown> = {
           description: { type: "string" },
           event_type: {
             type: "string",
-            enum: ["tiyatro", "konser", "sergi", "festival", "duyuru", "diger"],
+            enum: ["tiyatro", "konser", "sergi", "festival", "edebiyat", "duyuru", "diger"],
           },
           city_slug: { type: ["string", "null"] },
           venue_name: { type: ["string", "null"] },
@@ -126,10 +130,11 @@ Kurallar:
 1. KOPYALAMA YASAĞI: Bülten metnindeki cümleleri kelimesi kelimesine kopyalamak YASAKTIR. Her etkinliğin title, summary ve description alanlarını kendi özgün kurumsal Türkçe cümlelerinle yeniden yaz. Kısaltmaları daima büyük harf yaz (AKM, CSO, SSM, IAAF, PSM, CRR, İKSV).
 2. Metinde birden fazla etkinlik varsa her bir farklı etkinliği ayrı bir obje olarak çıkar (en fazla 12 adet). Metinde tek bir etkinlik veya festival haberi bile olsa onu 1 elemanlı dizi olarak çıkar; ASLA boş dizi döndürme.
 3. Şehir (city_slug): Metindeki Türkiye şehrini tespit et. Şu slug'lardan biri olmalıdır: ${CITY_SLUGS} (veya null).
-4. event_type: "tiyatro" | "konser" | "sergi" | "festival" | "duyuru" | "diger"
+4. event_type: "tiyatro" | "konser" | "sergi" | "festival" | "edebiyat" | "duyuru" | "diger"
    - Dikkat: Konser ve müzik etkinliklerinde metinde "sahne alacak" geçse bile event_type MUTLAKA "konser" olmalıdır!
+   - Yazar imza günü, kitap fuarı, yazar söyleşisi, kitap lansmanı ve şiir dinletileri MUTLAKA "edebiyat" olmalıdır.
 5. starts_at & ends_at: ISO 8601 (YYYY-MM-DDTHH:mm:ss+03:00) formatında olmalıdır.
-   - Saat yoksa tiyatro/konser için 20:00, sergi/müze için 10:00, festival için 12:00 varsay.
+   - Saat yoksa tiyatro/konser için 20:00, sergi/müze için 10:00, festival için 12:00, imza günü/söyleşi ("edebiyat") için 14:00 varsay.
    - ÇOK ÖNEMLİ (SERGİLER): Sergiler 1 günde bitmez. Kapanış tarihi hiç verilmemişse açılış tarihinden en az 45 gün sonrasını ends_at yap.
 6. venue_name: Etkinliğin gerçekleştiği sahne, kültür merkezi, müze veya konser mekanının tam adı (Örn: "Harbiye Cemil Topuzlu Açıkhava Tiyatrosu", "AKM Türk Telekom Opera Salonu", "CSO Ada Ankara").
 7. ticket_url: YALNIZCA o spesifik etkinliğin bilet satış linki (Biletix, Passo, Biletinial, Bubilet, Mobilet vb.) varsa yaz; yoksa null yap.
@@ -363,44 +368,56 @@ export async function extractEventsFromBulletin(input: {
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const insertRow = {
+      title: cleanItemTitle,
+      slug,
+      summary: cleanSummary,
+      description: cleanDescription || null,
+      event_type: safeEventType,
+      status: "pending_review",
+      source_name: input.sourceName || "Kültür Bülteni",
+      source_url: subSourceUrl,
+      ticket_url: cleanedTicket,
+      city_slug: resolvedCity,
+      venue_name:
+        item.venue_name ||
+        extractVenueFromText(`${cleanItemTitle} ${item.description || ""}`) ||
+        null,
+      starts_at: resolvedDates.starts_at,
+      ends_at: resolvedDates.ends_at,
+      cover_image: storedCover,
+      meta_title: formatSeoTitle(
+        item.meta_title || cleanItemTitle,
+        SEO_LIMITS.metaTitle.max
+      ),
+      meta_description: formatSeoDescription(
+        item.meta_description || cleanSummary || cleanItemTitle,
+        SEO_LIMITS.metaDescription.max
+      ),
+      raw_payload: {
+        extracted_from_bulletin: true,
+        bulletin_url: input.url,
+        original_sub_index: i + 1,
+        is_free: Boolean(item.is_free),
+      },
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data, error } = await supabaseAdmin
       .from("cultural_events")
-      .insert({
-        title: cleanItemTitle,
-        slug,
-        summary: cleanSummary,
-        description: cleanDescription || null,
-        event_type: safeEventType,
-        status: "pending_review",
-        source_name: input.sourceName || "Kültür Bülteni",
-        source_url: subSourceUrl,
-        ticket_url: cleanedTicket,
-        city_slug: resolvedCity,
-        venue_name:
-          item.venue_name ||
-          extractVenueFromText(`${cleanItemTitle} ${item.description || ""}`) ||
-          null,
-        starts_at: resolvedDates.starts_at,
-        ends_at: resolvedDates.ends_at,
-        cover_image: storedCover,
-        meta_title: formatSeoTitle(
-          item.meta_title || cleanItemTitle,
-          SEO_LIMITS.metaTitle.max
-        ),
-        meta_description: formatSeoDescription(
-          item.meta_description || cleanSummary || cleanItemTitle,
-          SEO_LIMITS.metaDescription.max
-        ),
-        raw_payload: {
-          extracted_from_bulletin: true,
-          bulletin_url: input.url,
-          original_sub_index: i + 1,
-          is_free: Boolean(item.is_free),
-        },
-        updated_at: new Date().toISOString(),
-      })
+      .insert(insertRow)
       .select("id, title, slug, starts_at")
       .single();
+
+    if (error && isEventTypeCheckError(error)) {
+      const retryRes = await supabaseAdmin
+        .from("cultural_events")
+        .insert(withEventTypeCheckFallback(insertRow))
+        .select("id, title, slug, starts_at")
+        .single();
+      data = retryRes.data;
+      error = retryRes.error;
+    }
 
     if (!error && data) {
       savedEvents.push({

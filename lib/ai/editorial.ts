@@ -622,11 +622,138 @@ export function assessEventDraft(
   if (!draft.city_slug) {
     issues.push({ code: "no_city", severity: "minor", message: "Şehir tespit edilemedi" });
   }
-  if (wordCount < 60) {
-    issues.push({ code: "thin_description", severity: "minor", message: `Açıklama ${wordCount} kelime` });
+  if (wordCount < 55) {
+    issues.push({
+      code: "too_short",
+      severity: "critical",
+      message: `Etkinlik açıklaması ${wordCount} kelime (en az 95 kelime olmalı)`,
+    });
+  } else if (wordCount < 95) {
+    issues.push({
+      code: "thin_description",
+      severity: "minor",
+      message: `Etkinlik açıklaması ${wordCount} kelime (hedef 180-300 kelime)`,
+    });
   }
   if (!draft.summary || draft.summary.trim().length < 50) {
     issues.push({ code: "summary_short", severity: "minor", message: "Özet çok kısa" });
+  }
+
+  return buildReport(issues, wordCount, copyRatio);
+}
+
+export function assessArticleDraft(
+  draft: { title: string; excerpt: string; content: string },
+  opts: {
+    sourceText?: string;
+    minWords: number;
+    minChars: number;
+    minHeadings?: number;
+  }
+): QualityReport {
+  const title = (draft.title || "").trim();
+  const excerpt = (draft.excerpt || "").trim();
+  const content = draft.content || "";
+  const wordCount = countWords(content);
+  const { issues, copyRatio } = commonTextIssues(content, opts.sourceText);
+  const minHeadings = opts.minHeadings ?? 3;
+
+  if (title.length < 35 || title.length > 72) {
+    issues.push({
+      code: "title_length",
+      severity: "minor",
+      message: `Rehber başlığı ${title.length} karakter (hedef 35-65)`,
+    });
+  }
+  if (AGENCY_IN_TITLE.test(title)) {
+    issues.push({
+      code: "title_agency",
+      severity: "critical",
+      message: "Rehber başlığında ajans/yayın adı var",
+    });
+  }
+  if (/[?!.]\s*$/.test(title)) {
+    issues.push({
+      code: "title_clickbait",
+      severity: "minor",
+      message: "Rehber başlığı soru/ünlem/nokta ile bitmemelidir",
+    });
+  }
+  if (excerpt.length < 100) {
+    issues.push({
+      code: "excerpt_short",
+      severity: "minor",
+      message: `Özet ${excerpt.length} karakter (hedef 115-160)`,
+    });
+  } else if (excerpt.length > 175) {
+    issues.push({
+      code: "excerpt_long",
+      severity: "minor",
+      message: `Özet ${excerpt.length} karakter (hedef 115-160)`,
+    });
+  }
+  if (excerpt && !/[.…]$/.test(excerpt)) {
+    issues.push({
+      code: "excerpt_punct",
+      severity: "minor",
+      message: "Özet nokta ile bitmiyor",
+    });
+  }
+
+  if (wordCount < Math.round(opts.minWords * 0.7)) {
+    issues.push({
+      code: "too_short",
+      severity: "critical",
+      message: `Rehber metni ${wordCount} kelime (en az ${opts.minWords} kelime hedefleniyor)`,
+    });
+  } else if (wordCount < opts.minWords) {
+    issues.push({
+      code: "short",
+      severity: "minor",
+      message: `Rehber metni ${wordCount} kelime (hedef en az ${opts.minWords} kelime)`,
+    });
+  }
+  if (content.length < opts.minChars) {
+    issues.push({
+      code: "chars_too_short",
+      severity:
+        content.length < Math.round(opts.minChars * 0.75) ? "critical" : "minor",
+      message: `Rehber metni ${content.length} karakter (hedef en az ${opts.minChars} karakter)`,
+    });
+  }
+
+  const headings = headingTexts(content);
+  if (headings.length < minHeadings) {
+    issues.push({
+      code: "few_headings",
+      severity: headings.length < 2 ? "critical" : "minor",
+      message: `Yalnızca ${headings.length} alt başlık var (en az ${minHeadings} konuya özgü ## başlık olmalı)`,
+    });
+  }
+  if (/^#{1,3}\s/.test(content.trim())) {
+    issues.push({
+      code: "no_lead",
+      severity: "critical",
+      message: "Rehber metni giriş paragrafı yerine başlıkla başlıyor",
+    });
+  }
+  if (excerpt && content.includes(excerpt.slice(0, 110)) && excerpt.length > 75) {
+    issues.push({
+      code: "lead_equals_excerpt",
+      severity: "minor",
+      message: "Giriş paragrafı özetin birebir kopyası",
+    });
+  }
+  if (
+    !/(müze|antik|mimari|tarih|rota|ziyaret|müzekart|saat|mahalle|sanat|kültür)/i.test(
+      content
+    )
+  ) {
+    issues.push({
+      code: "thin_cultural_depth",
+      severity: "minor",
+      message: "Rehberde somut tarihsel, mimari veya pratik ziyaret bağlamı zayıf",
+    });
   }
 
   return buildReport(issues, wordCount, copyRatio);

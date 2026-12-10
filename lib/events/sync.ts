@@ -5,6 +5,10 @@ import {
   type FullNormalizedEvent,
 } from "@/lib/ai/normalize-event";
 import {
+  isEventTypeCheckError,
+  withEventTypeCheckFallback,
+} from "@/lib/events/event-payload";
+import {
   eventSourceUrlExists,
   rejectedSourceUrlExists,
 } from "@/lib/events/dedupe";
@@ -51,11 +55,20 @@ async function insertPendingEvent(input: {
   meta_description?: string | null;
   raw_payload: Record<string, unknown>;
 }) {
-  const { error } = await supabaseAdmin.from("cultural_events").insert({
+  const row = {
     ...input,
     status: "pending_review",
     updated_at: new Date().toISOString(),
-  });
+  };
+
+  let { error } = await supabaseAdmin.from("cultural_events").insert(row);
+
+  if (error && isEventTypeCheckError(error)) {
+    const retryRes = await supabaseAdmin
+      .from("cultural_events")
+      .insert(withEventTypeCheckFallback(row));
+    error = retryRes.error;
+  }
 
   if (error) {
     if (error.code === "23505") return false;

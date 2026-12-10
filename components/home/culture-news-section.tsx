@@ -9,6 +9,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   restorasyon: "Tarihi Miras & Restorasyon",
   muze_sergi: "Müze & Sergi",
   sinema: "Sinema & Görsel Sanatlar",
+  edebiyat: "Edebiyat & Kitap",
   kultur_sanat: "Kültür & Sanat",
   festival_haberleri: "Festival Gündemi",
   genel: "Genel Kültür",

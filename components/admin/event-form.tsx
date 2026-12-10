@@ -50,6 +50,7 @@ const EVENT_TYPES: Array<{ value: EventType; label: string }> = [
   { value: "konser", label: "Konser" },
   { value: "sergi", label: "Sergi" },
   { value: "festival", label: "Festival" },
+  { value: "edebiyat", label: "İmza Günü & Söyleşi" },
   { value: "duyuru", label: "Duyuru" },
   { value: "diger", label: "Diğer Kültür" },
 ];

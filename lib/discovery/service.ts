@@ -26,6 +26,10 @@ import {
   allocateUniqueNewsSlug,
 } from "@/lib/slug/unique-slug";
 import { extractEventsFromBulletin } from "@/lib/ai/extract-multi-events";
+import {
+  isEventTypeCheckError,
+  withEventTypeCheckFallback,
+} from "@/lib/events/event-payload";
 import { isNonEventTitle } from "@/lib/events/artist-matcher";
 import { resolveArtistOrEventCover } from "@/lib/events/artist-image-resolver";
 import {
@@ -201,46 +205,58 @@ export async function importDiscoveryAsEvent(
     160
   );
 
-  const { data, error } = await supabaseAdmin
+  const insertRow = {
+    title: safeTitle,
+    slug,
+    summary: cleanSummary || safeTitle,
+    description: imported.description || null,
+    event_type: safeEventType,
+    status: publish ? "published" : "pending_review",
+    published_at: publish ? new Date().toISOString() : null,
+    source_name: item.source_name,
+    source_url: publisherUrl,
+    ticket_url: imported.ticket_url || null,
+    city_slug: resolvedCity,
+    venue_name: imported.venue_name || null,
+    starts_at: resolvedDates.starts_at,
+    ends_at: resolvedDates.ends_at,
+    cover_image: finalCoverImage,
+    meta_title: formatSeoTitle(
+      imported.meta_title || safeTitle,
+      SEO_LIMITS.metaTitle.max
+    ),
+    meta_description: formatSeoDescription(
+      imported.meta_description || cleanSummary || safeTitle,
+      SEO_LIMITS.metaDescription.max
+    ),
+    raw_payload: {
+      discovery_id: item.id,
+      image_urls: imported.image_urls,
+      google_news_url: item.raw_payload?.google_news_url,
+      is_free: Boolean(imported.is_free),
+    },
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("cultural_events")
-    .insert({
-      title: safeTitle,
-      slug,
-      summary: cleanSummary || safeTitle,
-      description: imported.description || null,
-      event_type: safeEventType,
-      status: publish ? "published" : "pending_review",
-      published_at: publish ? new Date().toISOString() : null,
-      source_name: item.source_name,
-      source_url: publisherUrl,
-      ticket_url: imported.ticket_url || null,
-      city_slug: resolvedCity,
-      venue_name: imported.venue_name || null,
-      starts_at: resolvedDates.starts_at,
-      ends_at: resolvedDates.ends_at,
-      cover_image: finalCoverImage,
-      meta_title: formatSeoTitle(
-        imported.meta_title || safeTitle,
-        SEO_LIMITS.metaTitle.max
-      ),
-      meta_description: formatSeoDescription(
-        imported.meta_description || cleanSummary || safeTitle,
-        SEO_LIMITS.metaDescription.max
-      ),
-      raw_payload: {
-        discovery_id: item.id,
-        image_urls: imported.image_urls,
-        google_news_url: item.raw_payload?.google_news_url,
-        is_free: Boolean(imported.is_free),
-      },
-      updated_at: new Date().toISOString(),
-    })
+    .insert(insertRow)
     .select("id, slug")
     .single();
 
-  if (error) {
+  if (error && isEventTypeCheckError(error)) {
+    const retryRes = await supabaseAdmin
+      .from("cultural_events")
+      .insert(withEventTypeCheckFallback(insertRow))
+      .select("id, slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
+
+  if (error || !data) {
     console.error("importDiscoveryAsEvent insert error:", error);
-    throw new Error(`Etkinlik kaydedilemedi: ${error.message}`);
+    throw new Error(`Etkinlik kaydedilemedi: ${error?.message || "Bilinmeyen hata"}`);
   }
 
   await markDiscoveryImported(id, "cultural_events", data.id);

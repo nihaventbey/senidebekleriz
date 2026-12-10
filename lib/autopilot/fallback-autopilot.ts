@@ -42,10 +42,10 @@ type DiscoveryCandidate = {
 };
 
 const CORE_CULTURAL_TITLE_REGEX =
-  /(antik kent|kazı|arkeoloji|restorasyon|müze|sergi|kültür yolu|festival|senfoni|opera|bale|devlet tiyatro|tiyatro|konser|bienal|kültürel miras|tarihi eser)/i;
+  /(antik kent|kazı|arkeoloji|restorasyon|müze|sergi|kültür yolu|festival|senfoni|opera|bale|devlet tiyatro|tiyatro|konser|bienal|kültürel miras|tarihi eser|imza günü|imza ve söyleşi|kitap fuarı|yazar söyleşisi|kitap lansmanı|edebiyat ödülü|yeni kitap|edebiyat|yayınevi|roman ödülü)/i;
 
 const TRUSTED_CULTURAL_SOURCE_REGEX =
-  /(kültür|trt|anadolu ajansı|\baa\b|cumhuriyet|milliyet sanat|arkeofili|arkitera|biletinial|belediyesi|valiliği|sinema|gazete oksijen)/i;
+  /(kültür|trt|anadolu ajansı|\baa\b|cumhuriyet|milliyet sanat|arkeofili|arkitera|biletinial|belediyesi|valiliği|sinema|gazete oksijen|edebiyat haber|kayıp rıhtım|parşömen|tüyap)/i;
 
 export function scoreDiscoveryCandidate(
   candidate: DiscoveryCandidate,

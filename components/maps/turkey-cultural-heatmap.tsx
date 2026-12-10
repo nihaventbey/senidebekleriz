@@ -201,6 +201,7 @@ export function TurkeyCulturalHeatmap({
               { id: "tiyatro", label: "🎭 Tiyatro" },
               { id: "sergi", label: "🖼️ Sergi" },
               { id: "festival", label: "🎪 Festival" },
+              { id: "edebiyat", label: "📚 İmza & Söyleşi" },
             ].map((f) => (
               <button
                 key={f.id}

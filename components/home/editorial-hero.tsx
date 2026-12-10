@@ -55,6 +55,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   restorasyon: "Tarihi Miras & Restorasyon",
   muze_sergi: "Müze & Sergi",
   sinema: "Sinema & Görsel Sanatlar",
+  edebiyat: "Edebiyat & Kitap",
   kultur_sanat: "Kültür & Sanat",
   festival_haberleri: "Festival Gündemi",
   genel: "Genel Kültür",
@@ -65,6 +66,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   konser: "Konser",
   sergi: "Sergi",
   festival: "Festival",
+  edebiyat: "İmza Günü & Söyleşi",
   duyuru: "Kültür Duyurusu",
   diger: "Kültür Etkinliği",
 };

@@ -87,13 +87,53 @@ export const EVENT_CATEGORY_META: Record<
     heading: "Festivaller & Şenlikler",
     badge: "🎪 Festival",
   },
+  edebiyat: {
+    title: "Yazar İmza Günleri, Söyleşiler & Kitap Fuarları",
+    description:
+      "Türkiye genelindeki yazar imza günleri, kitap lansmanları, edebiyat söyleşileri ve kitap fuarları takvimi.",
+    typeSlug: "edebiyat",
+    heading: "İmza Günleri & Edebiyat Buluşmaları",
+    badge: "📚 İmza & Söyleşi",
+  },
+  "imza-gunleri": {
+    title: "Yazar İmza Günleri Takvimi",
+    description:
+      "Türkiye genelindeki güncel yazar imza günleri, kitap fuarı buluşmaları ve okur etkinlikleri.",
+    typeSlug: "edebiyat",
+    heading: "Yazar İmza Günleri",
+    badge: "📚 İmza Günü",
+  },
+  "imza-gunu": {
+    title: "Yazar İmza Günleri Takvimi",
+    description:
+      "Türkiye genelindeki güncel yazar imza günleri, kitap fuarı buluşmaları ve okur etkinlikleri.",
+    typeSlug: "edebiyat",
+    heading: "Yazar İmza Günleri",
+    badge: "📚 İmza Günü",
+  },
+  soylesi: {
+    title: "Edebiyat Söyleşileri & Kitap Lansmanları",
+    description:
+      "Yazar söyleşileri, imza etkinlikleri, okuma günleri ve yeni kitap tanıtım buluşmaları.",
+    typeSlug: "edebiyat",
+    heading: "Edebiyat Söyleşileri & Lansmanlar",
+    badge: "📚 Söyleşi",
+  },
+  "kitap-fuari": {
+    title: "Kitap Fuarları & İmza Günleri Takvimi",
+    description:
+      "Türkiye'deki kitap fuarları, yayınevi stant programları ve yazar imza saatleri.",
+    typeSlug: "edebiyat",
+    heading: "Kitap Fuarları & İmza Takvimi",
+    badge: "📚 Kitap Fuarı",
+  },
 };
 
 type Props = {
   params: Promise<{ kategori: string }>;
 };
 
-const CANONICAL_EVENT_CATEGORY_SLUGS = ["sergi", "tiyatro", "konser", "festival"] as const;
+const CANONICAL_EVENT_CATEGORY_SLUGS = ["sergi", "tiyatro", "konser", "festival", "edebiyat"] as const;
 
 export async function generateStaticParams() {
   const categorySlugs = CANONICAL_EVENT_CATEGORY_SLUGS.map((kategori) => ({

@@ -32,3 +32,30 @@ export function buildEventRawPayload(
 
   return payload;
 }
+
+export function isEventTypeCheckError(
+  error: { code?: string | null; message?: string | null } | null | undefined
+): boolean {
+  if (!error) return false;
+  return (
+    error.code === "23514" &&
+    (!error.message || /event_type|check/i.test(error.message))
+  );
+}
+
+export function withEventTypeCheckFallback<
+  T extends { event_type: string; raw_payload?: Record<string, unknown> | null },
+>(row: T): T {
+  const raw =
+    row.raw_payload && typeof row.raw_payload === "object"
+      ? { ...row.raw_payload }
+      : {};
+  return {
+    ...row,
+    event_type: "diger",
+    raw_payload: {
+      ...raw,
+      inferred_event_type: row.event_type,
+    },
+  };
+}

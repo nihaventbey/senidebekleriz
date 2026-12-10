@@ -7,6 +7,7 @@ export type NewsCategory =
   | "restorasyon"
   | "muze_sergi"
   | "sinema"
+  | "edebiyat"
   | "kultur_sanat"
   | "festival_haberleri"
   | "genel";

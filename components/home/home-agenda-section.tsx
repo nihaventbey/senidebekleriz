@@ -14,6 +14,7 @@ const TYPE_FILTERS = [
   { key: "sergi", label: "Sergi", emoji: "🎨" },
   { key: "konser", label: "Konser", emoji: "🎵" },
   { key: "festival", label: "Festival", emoji: "🎪" },
+  { key: "edebiyat", label: "İmza & Söyleşi", emoji: "📚" },
 ] as const;
 
 const POPULAR_CITIES = [

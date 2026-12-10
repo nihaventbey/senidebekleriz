@@ -33,6 +33,7 @@ const VALID_EVENT_TYPES = new Set<EventType>([
   "konser",
   "sergi",
   "festival",
+  "edebiyat",
   "duyuru",
   "diger",
 ]);
@@ -82,6 +83,13 @@ export function sanitizeEventType(
     ) {
       return "tiyatro";
     }
+    if (
+      /(imza günü|imza günleri|kitap fuarı|kitap fuari|yazar söyleşisi|edebiyat söyleşisi|okur buluşması|kitap lansmanı|şiir dinletisi|okuma günü)/.test(
+        titleLower
+      )
+    ) {
+      return "edebiyat";
+    }
   }
 
   // 2. Explicit valid event_type from AI / caller
@@ -102,7 +110,10 @@ export function sanitizeEventType(
     if (/(tiyatro|oyun|opera|bale|müzikal|muzikal|stand-up|standup|gösteri|gosteri)/i.test(lower)) {
       return "tiyatro";
     }
-    if (/(atölye|atolye|söyleşi|soylesi|panel|sinema|film|gösterim)/i.test(lower)) {
+    if (/(edebiyat|imza|kitap|yazar|söyleşi|soylesi|şiir|siir|okur)/i.test(lower)) {
+      return "edebiyat";
+    }
+    if (/(atölye|atolye|panel|sinema|film|gösterim)/i.test(lower)) {
       return "diger";
     }
   }
@@ -110,6 +121,13 @@ export function sanitizeEventType(
   // 3. Body text fallback (checking konser/sergi/festival before tiyatro, and never matching bare "sahne")
   if (fallbackText) {
     const t = normalizeTurkishLower(fallbackText);
+    if (
+      /(imza günü|imza günleri|kitap fuarı|yazar söyleşisi|edebiyat söyleşisi|okur buluşması|kitap lansmanı|şiir dinletisi)/.test(
+        t
+      )
+    ) {
+      return "edebiyat";
+    }
     if (/(sergi|sergisi|bienal|retrospektif|küratör)/.test(t)) return "sergi";
     if (/(konser|konseri|resital|resitali|orkestra|senfoni|filarmoni|dinleti)/.test(t)) {
       return "konser";
@@ -156,7 +174,7 @@ const EVENT_RESPONSE_SCHEMA: Record<string, unknown> = {
     description: { type: "string" },
     event_type: {
       type: "string",
-      enum: ["tiyatro", "konser", "sergi", "festival", "duyuru", "diger"],
+      enum: ["tiyatro", "konser", "sergi", "festival", "edebiyat", "duyuru", "diger"],
     },
     city_slug: { type: ["string", "null"] },
     venue_name: { type: ["string", "null"] },
@@ -201,35 +219,37 @@ ${CORPORATE_STYLE_GUIDE}
 
 Kurallar:
 1. Etkinlik Filtresi (is_cultural_event):
-   - Yalnızca Türkiye'de gerçekleşen somut bir kültür, sanat, tiyatro, konser, sergi, festival, opera, bale, atölye veya söyleşi etkinliği ise is_cultural_event: true yap.
-   - Genel bilet sitesi ana sayfaları ("Maç Biletleri, Konser Biletleri"), siyasi demeçler, restoran reklamları, köşe yazıları veya geçmiş etkinliklerin kapanış haberleri için is_cultural_event: false yap.
+   - Yalnızca Türkiye'de gerçekleşen somut bir kültür, sanat, tiyatro, konser, sergi, festival, opera, bale, atölye, yazar imza günü, kitap fuarı veya edebiyat söyleşisi etkinliği ise is_cultural_event: true yap.
+   - Genel bilet sitesi veya online kitap mağazası ürün/sepet sayfaları ("Maç Biletleri, Konser Biletleri", tekil kitap satış ilanı), siyasi demeçler, restoran reklamları, köşe yazıları veya geçmiş etkinliklerin kapanış haberleri için is_cultural_event: false yap.
 
 2. Şehir ve Tür:
    - city_slug yalnızca şu 81 il slug'ından biri olabilir veya tespit edilemezse null: ${CITY_SLUGS}
-   - event_type: "tiyatro" | "konser" | "sergi" | "festival" | "duyuru" | "diger"
+   - event_type: "tiyatro" | "konser" | "sergi" | "festival" | "edebiyat" | "duyuru" | "diger"
      * Dikkat: Konser ve müzik etkinliklerinde metinde "sahne alacak" geçse bile event_type MUTLAKA "konser" olmalıdır!
+     * Yazar imza günü, kitap fuarı, yazar söyleşisi, kitap lansmanı ve şiir dinletileri MUTLAKA "edebiyat" olmalıdır.
 
 3. Tarih ve Saat Algılama (starts_at & ends_at):
    - Metindeki etkinlik başlangıç ve bitiş tarihlerini eksiksiz tespit et.
    - Çıktı MUTLAKA geçerli ISO 8601 (YYYY-MM-DDTHH:mm:ss+03:00) biçiminde olmalıdır.
-   - Saat belirtilmemişse: Tiyatro/konser için "20:00:00", sergi/müze için "10:00:00", festival için "12:00:00" varsay.
+   - Saat belirtilmemişse: Tiyatro/konser için "20:00:00", sergi/müze için "10:00:00", festival için "12:00:00", imza günü/söyleşi ("edebiyat") için "14:00:00" varsay.
    - Tarih aralığı varsa ("15 Ekim - 30 Kasım 2026" veya "20 ve 21 Kasım"): starts_at ve ends_at alanlarını doldur.
    - ÇOK ÖNEMLİ (SERGİLER): Sergiler günübirlik değildir; kapanış tarihi açıkça yazmıyorsa ends_at alanını açılış tarihinden 45 gün sonrası olarak belirle.
    - Metinde hiçbir tarih geçmiyorsa starts_at ve ends_at null olmalıdır.
 
 4. Mekân (venue_name) ve Biletleme (ticket_url, is_free):
-   - venue_name: Etkinliğin gerçekleştiği sahne, kültür merkezi, müze veya salonun resmi adı (Örn: "AKM Türk Telekom Opera Salonu", "CSO Ada Ankara", "Harbiye Cemil Topuzlu Açıkhava Tiyatrosu"). Yoksa null.
+   - venue_name: Etkinliğin gerçekleştiği sahne, kültür merkezi, müze, kitapçı veya fuar alanının resmi adı (Örn: "AKM Türk Telekom Opera Salonu", "CSO Ada Ankara", "TÜYAP Fuar ve Kongre Merkezi"). Yoksa null.
    - ticket_url: Yalnızca gerçek bir online bilet satış bağlantısı (Biletix, Passo, Biletinial, Mobilet, Bubilet vb.) varsa yaz; haber sitesi linkini ASLA ticket_url yapma.
    - is_free: Etkinlik ücretsiz / halka açık ise true, biletli ise false.
 
-5. Kurumsal Metin ve SEO Alanları (ÖZGÜN YENİDEN YAZIM ZORUNLUDUR):
-   - KOPYALAMA YASAĞI: Kaynak metindeki cümleleri veya paragrafları kelimesi kelimesine kopyalama! Kaynaktan sadece somut gerçekleri (sanatçı, eser, tarih, saat, mekân, şehir, bilet durumu) al; başlık, özet ve tüm açıklama paragraflarını baştan sona kendi özgün kurumsal Türkçe cümlelerinle yeniden yaz.
-   - title: 20 - 58 karakter arası resmi, temiz etkinlik adı (sanatçı/topluluk + eser veya etkinlik türü). Gazete/ajans başlıklarını ("Bakan Ersoy ... konserinde", "İstanbul'da kültür sanat dolu hafta..."), "Müjde", "Biletler Satışta", "| Biletix", "biletleri", "bileti" eklerini ve sondaki nokta/ünlemleri ASLA kullanma. Kısaltmaları daima büyük harf yaz (AKM, CSO, SSM, IAAF, PSM, CRR, İKSV).
+5. Kurumsal Metin ve SEO Alanları (KISA, NET VE ÖZGÜN YENİDEN YAZIM):
+   - KOPYALAMA YASAĞI: Kaynak metindeki cümleleri veya paragrafları kelimesi kelimesine kopyalama! Kaynaktan sadece somut gerçekleri (sanatçı/yazar, eser/kitap, tarih, saat, mekân, şehir, bilet durumu) al; başlık, özet ve tüm açıklama paragraflarını baştan sona kendi özgün kurumsal Türkçe cümlelerinle yeniden yaz.
+   - title: 20 - 58 karakter arası resmi, temiz etkinlik adı (sanatçı/yazar/topluluk + eser veya etkinlik türü). Gazete/ajans başlıklarını ("Bakan Ersoy ... konserinde", "İstanbul'da kültür sanat dolu hafta..."), "Müjde", "Biletler Satışta", "| Biletix", "biletleri", "bileti" eklerini ve sondaki nokta/ünlemleri ASLA kullanma. Kısaltmaları daima büyük harf yaz (AKM, CSO, SSM, IAAF, PSM, CRR, İKSV, TÜYAP).
    - summary: 105 - 155 karakter arası, tam cümleyle ve noktayla biten kurumsal Türkçe özet (HTML etiketi ve tarih/ISO meta satırları içermez, asla "..." ile yarım bırakma).
-   - description: Kaynaktaki somut bilgilere dayanan, 200 - 340 kelime (1.400 - 2.400 karakter) uzunluğunda, sıfırdan kaleme alınmış özgün kurumsal Markdown etkinlik rehberi.
+   - description: Kısa, özlü ama editoryal değeri yüksek 180 - 300 kelime (1.200 - 2.200 karakter) uzunluğunda özgün Markdown etkinlik rehberi.
+     * Gereksiz uzatma ve tekrar YAPMA; her cümle net bilgi taşısın.
      * Giriş paragrafı ("summary" alanını kelimesi kelimesine kopyalama!)
-     * Ardından içeriğe özgü 2 adet "## [Etkinliğe Özgü Alt Başlık]" altında sanatçı/eser/repertuvar içeriği ve sahne/katılım bilgisi (her başlık altında 1-2 doyurucu paragraf).
-     * Kaynakta olmayan ulaşım/otobüs hattı veya uydurma bilgi EKLEME.
+     * Ardından içeriğe özgü 2 adet "## [Etkinliğe Özgü Alt Başlık]" altında: (1) sanatçının/yazarın veya eserin doğrulanmış sanatsal/edebi arka planı (kısa bilet/duyuru metinlerinde uydurma fiyat/saat eklemeden doğrulanmış kariyer ve eser bağlamıyla güçlendir) ve (2) sahne/mekân ile katılım bilgisi.
+     * Kaynakta olmayan ulaşım/otobüs hattı veya uydurma fiyat/saat bilgisi EKLEME.
      * Şablon başlıklar ("## Detaylar", "## Program ve Katılım Bilgileri", "## Etkinlik ve Sahne Detayları") ve metin sonunda kaynak/yayıncı/bilet sitesi imzası ("Kaynak:", "Biletix | Resmi Biletix Sitesi") KESİNLİKLE kullanma.
    - meta_title: 35 - 55 karakter arası SEO başlığı; şehir veya mekân ipucu içerebilir. Sonuna site veya takvim adı ("| Seni de Bekleriz", "| Etkinlik Takvimi") KESİNLİKLE EKLEME (şablon otomatik ekler).
    - meta_description: 125 - 155 karakter arası, şehir, tarih ve mekân bilgisini içeren tam cümle arama motoru açıklaması.`;

@@ -12,6 +12,10 @@ import {
   sanitizeEventType,
 } from "@/lib/ai/normalize-event";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
+import {
+  isEventTypeCheckError,
+  withEventTypeCheckFallback,
+} from "@/lib/events/event-payload";
 import { isNonEventTitle } from "@/lib/events/artist-matcher";
 import { resolveArtistOrEventCover } from "@/lib/events/artist-image-resolver";
 import { slugify } from "@/lib/slugify";
@@ -146,42 +150,54 @@ export async function POST(request: NextRequest) {
         160
       );
 
-      const { data, error } = await supabaseAdmin
-        .from("cultural_events")
-        .insert({
-          title: safeTitle,
-          slug,
-          summary: cleanSummary || safeTitle,
-          description: imported.description || null,
-          event_type: safeEventType,
-          status: "pending_review",
-          source_name: sourceName,
+      const insertRow = {
+        title: safeTitle,
+        slug,
+        summary: cleanSummary || safeTitle,
+        description: imported.description || null,
+        event_type: safeEventType,
+        status: "pending_review",
+        source_name: sourceName,
+        source_url: sourceUrl,
+        ticket_url: imported.ticket_url || null,
+        city_slug: resolvedCity,
+        venue_name: imported.venue_name || null,
+        starts_at: resolvedDates.starts_at,
+        ends_at: resolvedDates.ends_at,
+        cover_image: finalCover,
+        meta_title: formatSeoTitle(
+          imported.meta_title || safeTitle,
+          SEO_LIMITS.metaTitle.max
+        ),
+        meta_description: formatSeoDescription(
+          imported.meta_description || cleanSummary || safeTitle,
+          SEO_LIMITS.metaDescription.max
+        ),
+        raw_payload: {
+          image_urls: imported.image_urls,
           source_url: sourceUrl,
-          ticket_url: imported.ticket_url || null,
-          city_slug: resolvedCity,
-          venue_name: imported.venue_name || null,
-          starts_at: resolvedDates.starts_at,
-          ends_at: resolvedDates.ends_at,
-          cover_image: finalCover,
-          meta_title: formatSeoTitle(
-            imported.meta_title || safeTitle,
-            SEO_LIMITS.metaTitle.max
-          ),
-          meta_description: formatSeoDescription(
-            imported.meta_description || cleanSummary || safeTitle,
-            SEO_LIMITS.metaDescription.max
-          ),
-          raw_payload: {
-            image_urls: imported.image_urls,
-            source_url: sourceUrl,
-            is_free: Boolean(imported.is_free),
-          },
-          updated_at: new Date().toISOString(),
-        })
+          is_free: Boolean(imported.is_free),
+        },
+        updated_at: new Date().toISOString(),
+      };
+
+      let { data, error } = await supabaseAdmin
+        .from("cultural_events")
+        .insert(insertRow)
         .select("slug")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (error && isEventTypeCheckError(error)) {
+        const retryRes = await supabaseAdmin
+          .from("cultural_events")
+          .insert(withEventTypeCheckFallback(insertRow))
+          .select("slug")
+          .single();
+        data = retryRes.data;
+        error = retryRes.error;
+      }
+
+      if (error || !data) throw new Error(error?.message || "Etkinlik kaydedilemedi");
 
       return NextResponse.json({
         success: true,

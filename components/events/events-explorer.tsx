@@ -37,6 +37,7 @@ const TYPE_FILTERS = [
   { slug: "konser", label: "Konser", emoji: "🎵" },
   { slug: "sergi", label: "Sergi", emoji: "🎨" },
   { slug: "festival", label: "Festival", emoji: "🎪" },
+  { slug: "edebiyat", label: "İmza & Söyleşi", emoji: "📚" },
   { slug: "duyuru", label: "Gösteri & Duyuru", emoji: "📢" },
 ] as const;
 
@@ -64,6 +65,7 @@ const TYPE_COLORS: Record<string, string> = {
   konser: "bg-blue-600 text-white",
   sergi: "bg-amber-600 text-white",
   festival: "bg-emerald-600 text-white",
+  edebiyat: "bg-indigo-600 text-white",
   duyuru: "bg-rose-600 text-white",
   diger: "bg-slate-700 text-white",
 };
@@ -73,6 +75,7 @@ const TYPE_LABELS: Record<string, string> = {
   konser: "Konser",
   sergi: "Sergi",
   festival: "Festival",
+  edebiyat: "İmza & Söyleşi",
   duyuru: "Duyuru",
   diger: "Kültür",
 };

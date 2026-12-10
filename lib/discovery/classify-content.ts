@@ -111,7 +111,7 @@ export function detectTurkishCityInText(rawText: string): string | null {
 }
 
 const POSITIVE_CULTURAL_DOMAIN_REGEX =
-  /(arkeoloji|arkeolojik|kazı|antik kent|höyük|mozaik|lahit|tümülüs|nekropol|restorasyon|restore|konservasyon|müze|müzesi|müzecilik|sergi|sergisi|bienal|festival|festivali|kültür yolu|tiyatro|tiyatrosu|devlet tiyatroları|opera|bale|senfoni|filarmoni|orkestra|konser|konseri|resital|sinematek|altın portakal|altın koza|film festivali|kültür merkezi|kültürel miras|tarihi eser|kültür ve turizm bakanlığı|unesco|kültür sanat|gezi rehberi|gezilecek yerler)/i;
+  /(arkeoloji|arkeolojik|kazı|antik kent|höyük|mozaik|lahit|tümülüs|nekropol|restorasyon|restore|konservasyon|müze|müzesi|müzecilik|sergi|sergisi|bienal|festival|festivali|kültür yolu|tiyatro|tiyatrosu|devlet tiyatroları|opera|bale|senfoni|filarmoni|orkestra|konser|konseri|resital|sinematek|altın portakal|altın koza|film festivali|kültür merkezi|kültürel miras|tarihi eser|kültür ve turizm bakanlığı|unesco|kültür sanat|edebiyat|kitap|yazar|imza günü|kitap fuarı|yayınevi|yayıncılık|söyleşi|lansman|şiir|öykü|edebiyat ödülü|gezi rehberi|gezilecek yerler)/i;
 
 /**
  * Checks whether an item is commercial artwork marketplace spam, non-Turkey foreign news,
@@ -137,7 +137,7 @@ export function isRejectedNonTurkishOrCommercialContent(input: {
     .replace(/I/g, "ı")
     .toLocaleLowerCase("tr-TR");
 
-  // 1. Commercial art marketplaces, painting sales pages, e-commerce catalogs, YouTube video links
+  // 1. Commercial art marketplaces, painting sales pages, commercial bookstore product pages, e-commerce catalogs, YouTube video links
   if (
     url.includes("artmajeur.com") ||
     url.includes("saatchiart.com") ||
@@ -145,6 +145,13 @@ export function isRejectedNonTurkishOrCommercialContent(input: {
     url.includes("etsy.com") ||
     url.includes("trendyol.com") ||
     url.includes("hepsiburada.com") ||
+    url.includes("kitapyurdu.com") ||
+    url.includes("idefix.com") ||
+    url.includes("bkmkitap.com") ||
+    url.includes("dr.com.tr/kitap") ||
+    url.includes("amazon.com.tr") ||
+    url.includes("kidega.com") ||
+    url.includes("pandora.com.tr/kitap") ||
     url.includes("youtube.com/watch") ||
     url.includes("youtube.com/shorts") ||
     url.includes("youtu.be/") ||
@@ -186,7 +193,7 @@ export function isRejectedNonTurkishOrCommercialContent(input: {
     /(?:^|[\s"'“(])(çocukluk|suçluluk|yalnızlık|büyümek)\s+üzerine$/i.test(
       titleLower
     ) ||
-    /(?:^|[\s"'“(])(iki ciltlik roman|yeni roman[iı]|yeni kitab[iı] çıkt[iı]|kitap incelemesi|roman incelemesi|haftanın (?:diğer )?yeni müzikleri|çalma listesi)(?=$|[\s.,;:!?…"'’”)])/i.test(
+    /(?:^|[\s"'“(])(kitap incelemesi|roman incelemesi|haftanın (?:diğer )?yeni müzikleri|çalma listesi)(?=$|[\s.,;:!?…"'’”)])/i.test(
       combined
     ) ||
     /(?:^|[\s"'“(])(?:yaşa takılanlar|ne dinlesek|ne izlesek)\s*\??:/i.test(
@@ -232,10 +239,10 @@ const SYSTEM_PROMPT = `Sen Türkiye kültür, sanat ve turizm platformu (Seni de
 Haber başlığı, kaynak ve özetine bakarak içeriği en uygun türe sınıflandır.
 
 ÇOK ÖNEMLİ COĞRAFİ VE PROJE BAĞLAMI FİLTRESİ:
-- Platformumuz YALNIZCA TÜRKİYE sınırları içindeki veya doğrudan Türkiye ile bağlantılı kültür, sanat, arkeoloji, müze, sergi, konser, tiyatro, festival ve gezi içeriklerini yayınlar.
+- Platformumuz YALNIZCA TÜRKİYE sınırları içindeki veya doğrudan Türkiye ile bağlantılı kültür, sanat, arkeoloji, müze, sergi, konser, tiyatro, edebiyat, kitap/imza günü, festival ve gezi içeriklerini yayınlar.
 - Bakü, Azerbaycan, ABD, Almanya, İngiltere, Fransa, Finlandiya, Ukrayna, Suriye, Kazakistan vb. yabancı ülkelerdeki yerel etkinlikleri/haberleri (Türkiye ile doğrudan bir bağı yoksa) KESİNLİKLE content_type: "skip" olarak işaretle!
-- Otobiyografi, hatırat, kişisel/felsefi denemeler ("... Üzerine"), tekil kitap/roman/yabancı müzik albüm incelemeleri, çalma listeleri ("Ne dinlesek?"), vefat yıldönümü/biyografi anmaları, soru-cevap söyleşi köşeleri, moda defileleri ve ticari marka PR kutlamalarını KESİNLİKLE content_type: "skip" olarak işaretle!
-- Sanat galerilerinin veya ArtMajeur gibi sitelerin tekil tablo/heykel/ürün satış sayfalarını ("... Tablo ... tarafından") KESİNLİKLE content_type: "skip" olarak işaretle!
+- Otobiyografi, hatırat, kişisel/felsefi denemeler ("... Üzerine"), tekil yabancı müzik albüm incelemeleri, çalma listeleri ("Ne dinlesek?"), vefat yıldönümü/biyografi anmaları, soru-cevap söyleşi köşeleri, moda defileleri ve ticari marka PR kutlamalarını KESİNLİKLE content_type: "skip" olarak işaretle!
+- Online kitap satış/e-ticaret ürün sayfalarını (Kitapyurdu, İdefix, D&R ürün linkleri) ve sanat galerilerinin tekil tablo/heykel/ürün satış sayfalarını ("... Tablo ... tarafından") KESİNLİKLE content_type: "skip" olarak işaretle!
 - Siyaset, seçimler, savaş/çatışma, asayiş, spor ve magazin haberlerini KESİNLİKLE content_type: "skip" olarak işaretle!
 
 Kategori Kuralları:
@@ -244,10 +251,11 @@ Kategori Kuralları:
    - Türkiye'deki restorasyon başlama/tamamlanma haberleri ("restore edildi", "açılışı yapıldı")
    - Kültür ve Turizm Bakanlığı açıklamaları, tescil kararları, ödüller, Türkiye'ye tarihi eser iadesi haberleri
    - Türkiye'deki müze ve kültür merkezi açılışları, yerel kültür politikası haberleri
+   - Türkiye edebiyat dünyasından yeni kitap/yayın haberleri, edebiyat ödülleri ve yayıncılık gelişmeleri
 
 2. 🎭 KÜLTÜR ETKİNLİĞİ (content_type: "event"):
    - Türkiye'de belirli bir gelecek/güncel tarih aralığında sahnelenen tiyatro, konser, opera, bale
-   - Türkiye'deki tarihli festival, sergi açılışı, film festivali, atölye, söyleşi takvimi
+   - Türkiye'deki tarihli festival, sergi açılışı, film festivali, atölye, yazar imza günü, kitap lansmanı, edebiyat söyleşisi ve kitap fuarı takvimi
    - Bilet, mekan, seans veya program içeren canlı performans duyuruları ve aylık/haftalık şehir etkinlik bültenleri
 
 3. 🗺️ GEZİ REHBERİ & DERLEME (content_type: "article"):
@@ -309,9 +317,9 @@ export function heuristicClassify(input: {
     };
   }
 
-  // 2. Clearly news reports (archaeology, restoration, completed/past-tense events, minister statements, awards)
+  // 2. Clearly news reports (archaeology, restoration, completed/past-tense events, minister statements, awards, book releases)
   const isStrongNews =
-    /(kazı|arkeoloji|arkeolojik|antik kent|höyük|restorasyon|restore edildi|konservasyon|gün yüzüne|iade edildi|tescil|ödüller sahiplerini buldu|sona erdi|dolu final|yönetimine devrediliyor|ziyaretçi rekoru|müze ve sergi alanı oluyor|merkezlerine dönüşecek|sahne aldı|gösteri yaptı|hayranlarıyla buluştu|kutladı)/.test(
+    /(kazı|arkeoloji|arkeolojik|antik kent|höyük|restorasyon|restore edildi|konservasyon|gün yüzüne|iade edildi|tescil|ödüller sahiplerini buldu|edebiyat ödülü|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|nobel edebiyat|yayımlandı|raflarda|sona erdi|dolu final|yönetimine devrediliyor|ziyaretçi rekoru|müze ve sergi alanı oluyor|merkezlerine dönüşecek|sahne aldı|gösteri yaptı|hayranlarıyla buluştu|kutladı)/.test(
       titleLower
     ) || /^bakan\s+[a-zçğıöşü]+\s*:/.test(titleLower);
 
@@ -323,10 +331,10 @@ export function heuristicClassify(input: {
     };
   }
 
-  // 3. Concrete upcoming/active cultural events or exhibitions (must appear in title and pass isNonEventTitle)
+  // 3. Concrete upcoming/active cultural events, exhibitions, or author signings (must appear in title and pass isNonEventTitle)
   const isTitleEvent =
     !isNonEventTitle(input.title) &&
-    /(sergi|sergisi|sergileri|konser|konseri|konserleri|festival|festivali|tiyatro|tiyatrosu|bale|opera|resital|resitali|prömiyer|etkinlik takvimi|etkinlik programı|etkinlik ajandası|turnesi|şenlik)/.test(
+    /(sergi|sergisi|sergileri|konser|konseri|konserleri|festival|festivali|tiyatro|tiyatrosu|bale|opera|resital|resitali|prömiyer|etkinlik takvimi|etkinlik programı|etkinlik ajandası|turnesi|şenlik|imza günü|imza ve söyleşi|imza programı|kitap fuarı|yazar söyleşisi|kitap lansmanı)/.test(
       titleLower
     );
 

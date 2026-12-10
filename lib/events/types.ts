@@ -3,6 +3,7 @@ export type EventType =
   | "konser"
   | "sergi"
   | "festival"
+  | "edebiyat"
   | "duyuru"
   | "diger";
 

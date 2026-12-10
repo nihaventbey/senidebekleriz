@@ -23,6 +23,7 @@ const CATEGORY_TABS = [
   { key: "restorasyon", label: "Tarihi Miras & Restorasyon", emoji: "🏰" },
   { key: "muze_sergi", label: "Müze & Sergi", emoji: "🖼️" },
   { key: "sinema", label: "Sinema & Görsel Sanatlar", emoji: "🎬" },
+  { key: "edebiyat", label: "Edebiyat & Kitap", emoji: "📚" },
   { key: "kultur_sanat", label: "Kültür & Sanat", emoji: "🎨" },
   { key: "festival_haberleri", label: "Festival Gündemi", emoji: "🎪" },
 ] as const;

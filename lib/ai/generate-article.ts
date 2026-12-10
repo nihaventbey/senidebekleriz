@@ -2,13 +2,17 @@ import { callGeminiJson, isGeminiConfigured } from "@/lib/ai/gemini-client";
 import { cleanPublisherText, stripDatelineFromParagraph } from "@/lib/ai/clean-publisher";
 import {
   CORPORATE_STYLE_GUIDE,
+  assessArticleDraft,
   buildDateContext,
   countWords,
   detectVerbatimCopying,
+  formatIssuesForRevision,
   polishMarkdown,
 } from "@/lib/ai/editorial";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
 import { filterImageCandidatesBySize } from "@/lib/ai/extract-page-images";
+import { normalizeCitySlug } from "@/lib/cities/lookup";
+import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import { slugify } from "@/lib/slugify";
 import { uploadArticleImagesFromUrls } from "@/lib/storage/upload-image-from-url";
 import {
@@ -20,11 +24,12 @@ import {
 import { formatSeoSummary } from "@/lib/utils";
 
 export type ArticleDepth = "standard" | "deep" | "comprehensive";
+export type ArticleType = "guide" | "heritage" | "list" | "tips";
 
 type GenerateArticleInput = {
   topic: string;
   cityName?: string;
-  type?: "guide" | "list" | "tips";
+  type?: ArticleType;
   sourceUrl?: string;
   fallbackText?: string;
   depth?: ArticleDepth;
@@ -36,9 +41,42 @@ export type GeneratedArticle = {
   excerpt: string;
   content: string;
   meta_description: string;
+  city_slug?: string | null;
   cover_image?: string | null;
   uploaded_images?: string[];
   word_count?: number;
+};
+
+type DepthTarget = {
+  minWords: number;
+  maxWords: number;
+  minChars: number;
+  maxChars: number;
+  minHeadings: number;
+};
+
+const ARTICLE_DEPTH_TARGETS: Record<ArticleDepth, DepthTarget> = {
+  standard: {
+    minWords: 550,
+    maxWords: 800,
+    minChars: 3500,
+    maxChars: 5000,
+    minHeadings: 3,
+  },
+  deep: {
+    minWords: 850,
+    maxWords: 1300,
+    minChars: 5500,
+    maxChars: 8500,
+    minHeadings: 4,
+  },
+  comprehensive: {
+    minWords: 1300,
+    maxWords: 1850,
+    minChars: 8500,
+    maxChars: 12000,
+    minHeadings: 5,
+  },
 };
 
 const ARTICLE_RESPONSE_SCHEMA: Record<string, unknown> = {
@@ -47,7 +85,7 @@ const ARTICLE_RESPONSE_SCHEMA: Record<string, unknown> = {
     title: {
       type: "string",
       description:
-        "35-65 karakter arası, kurumsal ve açıklayıcı Türkçe kültür/gezi rehberi başlığı",
+        "35-65 karakter arası, merak uyandıran kurumsal Türkçe kültür/gezi rehberi başlığı (sonda nokta/ünlem yok)",
     },
     meta_title: {
       type: "string",
@@ -57,49 +95,77 @@ const ARTICLE_RESPONSE_SCHEMA: Record<string, unknown> = {
     excerpt: {
       type: "string",
       description:
-        "115-160 karakter arası, tam cümle ve noktayla biten özet (HTML yok)",
+        "115-160 karakter arası, tam cümle ve noktayla biten dikkat çekici özet (HTML yok)",
     },
     meta_description: {
       type: "string",
       description:
         "125-155 karakter arası, arama sonuçları için tam cümle SEO açıklaması",
     },
+    city_slug: {
+      type: ["string", "null"],
+    },
     content: { type: "string" },
   },
   required: ["title", "meta_title", "excerpt", "meta_description", "content"],
 };
 
-function buildArticleSystemPrompt(depth: ArticleDepth = "deep"): string {
-  const depthGuide = {
-    standard:
-      "Hedef uzunluk: 500 - 750 kelime. Konuya özgü 3-4 özgün alt başlık ve somut ziyaret/kültür bilgileri.",
-    deep: `Hedef uzunluk: 800 - 1300 kelime.
-İçerikte şu unsurları konuya ve şehre özgü, doğal ve somut alt başlıklar (## ...) altında işle:
-- Giriş ve mekânın/konunun şehir için kültürel ve tarihsel önemi (2 kapsamlı paragraf)
-- Tarihsel arka plan, dönemler ve arkeolojik/tarihî bağlam (2-3 paragraf)
-- Mimari doku, sanatsal özellikler ve öne çıkan bölümler/eserler (2-3 paragraf)
-- Ziyaret deneyimi, çevre kültür durakları ve pratik ziyaretçi bilgileri (2-3 paragraf)`,
-    comprehensive: `Hedef uzunluk: 1300 - 2000 kelime.
-Kapsamlı bir kültür-gezi dosyası niteliğinde; konuya ve mekâna özgü özgün alt başlıklar (## ...) altında tarihsel arka planı, mimari ve sanatsal incelemeyi, adım adım keşif güzergâhını ve ziyaretçi bilgilerini ayrıntılı paragraflarla inşa et.`,
-  };
+function buildTypeBlueprint(type: ArticleType): string {
+  if (type === "heritage") {
+    return `REHBER FORMATI — ANTİK KENT & MÜZE DOSYASI:
+- Giriş (2 dolu paragraf): Mekânı Türkiye ve Anadolu kültür tarihindeki eşsiz konumuyla, okuru atmosferin içine çeken somut detaylarla tanıt.
+- Kuruluş ve Uygarlık Katmanları: Kentin veya yapının hangi uygarlıklara ev sahipliği yaptığını, hangi yüzyıllarda dönüştüğünü akıcı anlatımla kur.
+- Mimari Doku, Öne Çıkan Yapılar ve Eserler: Tiyatro, agora, tapınak, mozaik, koleksiyon salonları veya taş işçiliği gibi somut yapıları ayrı alt başlıklar altında canlandır.
+- Kazı/Koruma Hikâyesi ve Ziyaret Planı: Restorasyon veya kazı geçmişini, yılın hangi dönemlerinde rahat gezilebileceğini, Müzekart uyumluluğunu ve yakın çevredeki tamamlayıcı durakları pratik biçimde aktar.`;
+  }
 
-  return `Sen Türkiye odaklı kıdemli bir kültür araştırmacısı ve gezi editörüsün. "Seni de Bekleriz" (senidebekleriz.com) portalı için kurumsal, somut bilgiye dayalı, derinlikli Türkçe kültür ve gezi rehberleri üretiyorsun.
+  if (type === "list" || type === "tips") {
+    return `REHBER FORMATI — ROTA & GEZİLECEK DURAKLAR REHBERİ:
+- Giriş (2 dolu paragraf): Rotanın kapsamını, kimler için ideal olduğunu ve bölgenin kültürel dokusunu anlatan güçlü bir açılış kur.
+- Durak Durak Keşif Güzergâhı: Her ana durağı veya mahalleyi kendine özgü ve merak uyandıran bir "## ..." alt başlığı altında işle; her durakta mimari özellik, tarihsel arka plan ve görülecek detayı ver.
+- Ritim ve Ziyaret Planlaması: Duraklar arası yürüyüş/ulaşım mantığını, günün saatlerine göre sıralamayı, Müzekart ve çevre kültür duraklarını somut ve uygulanabilir biçimde toparla.`;
+  }
+
+  return `REHBER FORMATI — ŞEHİR & KÜLTÜR REHBERİ:
+- Giriş (2 dolu paragraf): Okuru doğrudan şehrin veya bölgenin kültürel ruhuna ve tarihsel kimliğine sokan, kuru ansiklopedi dilinden uzak güçlü bir editoryal açılış yap.
+- Tarihsel Katmanlar ve Kültürel Kimlik: Bölgeyi şekillendiren dönemleri, zanaatları ve kültür mirasını canlı biçimde anlat.
+- Mimari Doku, Müzeler ve Öne Çıkan Duraklar: Her ana durak kümesini veya mirası kendi özgün "## ..." alt başlığı altında, görsel ve tarihsel ayrıntılarla kur.
+- Sokak Deneyimi, Müzekart ve Ziyaret İpuçları: Semt yürüyüş rotaları, yerel kültür durakları ve ziyaret planlama önerileriyle rehberi pratik ve doyurucu biçimde tamamla.`;
+}
+
+function buildArticleSystemPrompt(
+  depth: ArticleDepth = "deep",
+  type: ArticleType = "guide",
+  thinSource = false
+): string {
+  const target = ARTICLE_DEPTH_TARGETS[depth];
+  const thinNote = thinSource
+    ? `\n- KISA KAYNAK ZENGİNLEŞTİRMESİ: Verilen kaynak metin kısa olduğu için; kaynaktaki tüm somut verileri koruyup uydurma gişe saati, bilet fiyatı veya sahte alıntı EKLEMEDEN, bahsedilen şehrin, antik kentin, müzenin veya yapının doğrulanmış tarihsel, mimari ve coğrafi arka planını işleyerek metni ${target.minChars.toLocaleString("tr-TR")} - ${target.maxChars.toLocaleString("tr-TR")} karakter (${target.minWords} - ${target.maxWords} kelime) bandında dolu ve akıcı biçimde kurgula.`
+    : "";
+
+  return `Sen Türkiye odaklı kıdemli bir kültür araştırmacısı, şehir tarihçisi ve dergi gezi editörüsün. "Seni de Bekleriz" (senidebekleriz.com) portalı için yüksek editoryal değerde, dolu, merak uyandıran ve güvenilir Türkçe kültür-gezi rehberleri yazıyorsun.
 
 ${buildDateContext()}
 
-${depthGuide[depth]}
+HEDEF UZUNLUK VE YAPI:
+- Hedef Uzunluk: ${target.minWords} - ${target.maxWords} kelime (${target.minChars.toLocaleString("tr-TR")} - ${target.maxChars.toLocaleString("tr-TR")} karakter). Kısa geçiştirmeler veya yüzeysel özetler kabul edilmez.
+- En az ${target.minHeadings} adet konuya, semte, döneme veya yapıya özgü özgün "## [Alt Başlık]" kullan. Her alt başlığın altında en az 2 doyurucu paragraf yer alsın.${thinNote}
+
+${buildTypeBlueprint(type)}
 
 ${CORPORATE_STYLE_GUIDE}
 
 EK REHBER KURALLARI:
 - BAŞLIK VE SEO ALANLARI:
-  * title: 35 - 65 karakter arası kurumsal, açıklayıcı rehber başlığı.
+  * title: 35 - 65 karakter arası, merak uyandıran ama abartısız kurumsal rehber başlığı (Örn: "Stratonikeia Antik Kenti: Mermer Sokaklarda İki Bin Yıllık Yolculuk"). Sonda nokta, soru işareti veya ünlem bulunmaz.
   * meta_title: 35 - 55 karakter arası SEO başlığı; sonuna "| Seni de Bekleriz" EKLEME (şablon otomatik ekler).
-  * excerpt: 115 - 160 karakter arası, tam cümleyle ve noktayla biten özet.
-  * meta_description: 125 - 155 karakter arası Google arama açıklaması.
-- Markdown formatında yaz (giriş paragrafından sonra ## konuya özgü alt başlıklar ve doyurucu paragraflar).
-- ŞABLON BAŞLIK YASAĞI: Asla "Tarihsel Köken ve Dönem Bilgileri", "Mimari ve Sanatsal Özellikler", "Detaylı Şehir Kültürü ve Gezi Tavsiyeleri", "Editör Notu", "Kaynakça", "Sonuç" gibi basmakalıp şablon alt başlıklar kullanma; her alt başlık anlatılan antik kente, müzeye veya şehre özel olsun.
-- Kaynak metni kelimesi kelimesine kopyalama; somut verileri koruyarak editoryal derinlikle yeniden yaz.`;
+  * excerpt: 115 - 160 karakter arası, okuru yazıyı okumaya davet eden, tam cümle ve noktayla biten kurumsal özet.
+  * meta_description: 125 - 155 karakter arası, şehir ve ana durak ipuçlarını taşıyan Google arama açıklaması.
+  * city_slug: Rehber belli bir Türkiye iline aitse küçük harfli Türkçe slug'ını (ör. "mugla", "istanbul", "mardin") yaz; Türkiye geneli ise null bırak.
+- ANLATIM KALİTESİ: Kuru listeleme veya tur broşürü klişeleri ("cennetten bir köşe", "büyüleyici güzellik", "kaçırmayın") yerine; taş işçiliği, dönem geçişleri, müze seçkileri ve şehir dokusu üzerinden okurun zihninde sahne kuran somut, nitelikli bir dergi anlatımı kur.
+- Markdown formatında yaz (giriş paragrafından sonra ## konuya özgü alt başlıklar ve doyurucu paragraflar). Giriş paragrafının üstüne başlık koyma ve excerpt cümlesini girişte birebir tekrarlama.
+- ŞABLON BAŞLIK YASAĞI: Asla "Tarihsel Köken ve Dönem Bilgileri", "Mimari ve Sanatsal Özellikler", "Detaylı Şehir Kültürü ve Gezi Tavsiyeleri", "Editör Notu", "Kaynakça", "Sonuç", "Detaylar", "Genel Bilgiler" gibi kalıp şablon alt başlıklar kullanma; her alt başlık anlatılan mekâna veya şehre özel olsun.
+- KOPYALAMA YASAĞI: Kaynak metindeki cümleleri veya paragrafları kelimesi kelimesine kopyalama; somut verileri koruyarak tüm anlatımı sıfırdan kendi cümlelerinle inşa et.`;
 }
 
 const URL_SYSTEM_APPEND = `
@@ -149,6 +215,57 @@ function replaceSourceImageUrls(
   }
 
   return result;
+}
+
+function sanitizeArticleFields(
+  raw: Partial<GeneratedArticle>,
+  fallbackTopic: string,
+  rawPageText: string,
+  inputCityName?: string
+) {
+  let cleanTitle = cleanPublisherText(
+    stripHtmlAndBoilerplate(raw.title || fallbackTopic)
+  )
+    .replace(/[.!?:;–—-]+$/g, "")
+    .trim();
+  if (cleanTitle.length > SEO_LIMITS.articleTitle.hardMax) {
+    cleanTitle =
+      (
+        formatSeoTitle(cleanTitle, SEO_LIMITS.articleTitle.hardMax) ||
+        cleanTitle
+      )
+        .replace(/[.!?:;–—-]+$/g, "")
+        .trim();
+  }
+  if (!cleanTitle) {
+    cleanTitle = fallbackTopic;
+  }
+
+  let cleanExcerpt = formatSeoSummary(
+    stripDatelineFromParagraph(
+      cleanPublisherText(stripHtmlAndBoilerplate(raw.excerpt || cleanTitle))
+    ),
+    SEO_LIMITS.articleExcerpt.max
+  );
+  if (cleanExcerpt && !/[.!?]$/.test(cleanExcerpt)) {
+    cleanExcerpt = cleanExcerpt.replace(/[…,;:\-–—]+$/, "").trim() + ".";
+  }
+
+  const polishedContent = polishMarkdown(raw.content || "", cleanTitle);
+
+  const citySlug =
+    normalizeCitySlug(raw.city_slug) ||
+    normalizeCitySlug(inputCityName) ||
+    normalizeCitySlug(
+      detectTurkishCityInText(`${cleanTitle} ${cleanExcerpt} ${rawPageText}`)
+    );
+
+  return {
+    cleanTitle,
+    cleanExcerpt: cleanExcerpt || cleanTitle,
+    polishedContent,
+    citySlug,
+  };
 }
 
 export async function generateArticleDraft(
@@ -210,13 +327,18 @@ export async function generateArticleDraft(
     throw new Error("Konu veya kaynak URL gerekli");
   }
 
+  const requestedType: ArticleType = input.type || "guide";
+  const requestedDepth: ArticleDepth = input.depth || "deep";
+  const target = ARTICLE_DEPTH_TARGETS[requestedDepth];
+  const thinSource = !rawPageText || countWords(rawPageText) < 250;
+
   const userPrompt = [
     `Konu: ${topic}`,
     input.cityName ? `Şehir: ${input.cityName}` : null,
-    `Yazı türü: ${input.type || "guide"}`,
+    `Rehber Formatı: ${requestedType}`,
     sourceBlock
-      ? `${sourceBlock}\n\nYukarıdaki kaynak referans alınarak kurumsal ve özgün bir kültür/gezi rehberi oluştur.`
-      : "Türkiye kültür, tarih ve sanat portalı için özgün ve kurumsal bir kültür rehberi oluştur.",
+      ? `${sourceBlock}\n\nYukarıdaki kaynak referans alınarak kurumsal, dolu ve özgün bir kültür/gezi rehberi oluştur.`
+      : "Türkiye kültür, tarih ve sanat portalı için somut bilgilere dayanan, dolu ve dikkat çekici bir kültür/gezi rehberi oluştur.",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -226,8 +348,11 @@ export async function generateArticleDraft(
       ? uploadArticleImagesFromUrls(fetchedImages, slugHint, { maxImages: 8 })
       : Promise.resolve({ coverImage: null, uploadedImages: [] as string[] });
 
-  const requestedDepth: ArticleDepth = input.depth || "deep";
-  const systemPrompt = buildArticleSystemPrompt(requestedDepth);
+  const systemPrompt = buildArticleSystemPrompt(
+    requestedDepth,
+    requestedType,
+    thinSource
+  );
   const effectiveSystem = sourceBlock
     ? `${systemPrompt}\n${URL_SYSTEM_APPEND}`
     : systemPrompt;
@@ -237,9 +362,10 @@ export async function generateArticleDraft(
     parsed = await callGeminiJson<Omit<GeneratedArticle, "cover_image" | "uploaded_images">>({
       systemPrompt: effectiveSystem,
       userPrompt,
-      temperature: sourceBlock ? 0.4 : 0.55,
+      temperature: sourceBlock ? 0.42 : 0.55,
       maxOutputTokens: 8192,
       thinking: "low",
+      timeoutMs: 30_000,
       responseSchema: ARTICLE_RESPONSE_SCHEMA,
     });
   } catch (error) {
@@ -250,57 +376,124 @@ export async function generateArticleDraft(
     );
   }
 
-  let cleanTitle =
-    cleanPublisherText(stripHtmlAndBoilerplate(parsed.title || topic))
-      .replace(/[.!?:;–—-]+$/g, "")
-      .trim() || topic;
-  let polishedContent = polishMarkdown(parsed.content, cleanTitle);
+  let sanitized = sanitizeArticleFields(
+    parsed,
+    topic,
+    rawPageText,
+    input.cityName
+  );
+  const report = assessArticleDraft(
+    {
+      title: sanitized.cleanTitle,
+      excerpt: sanitized.cleanExcerpt,
+      content: sanitized.polishedContent,
+    },
+    {
+      sourceText: rawPageText,
+      minWords: target.minWords,
+      minChars: target.minChars,
+      minHeadings: target.minHeadings,
+    }
+  );
+  const copyCheck = detectVerbatimCopying(sanitized.polishedContent, rawPageText);
+  const headingCount = (sanitized.polishedContent.match(/^#{2,3}\s+/gm) || [])
+    .length;
+
+  const needsRevision =
+    !report.passed ||
+    copyCheck.isBorderline ||
+    report.wordCount < target.minWords ||
+    sanitized.polishedContent.length < target.minChars ||
+    headingCount < target.minHeadings;
+
+  if (needsRevision && isGeminiConfigured()) {
+    try {
+      const antiCopyNotice = copyCheck.isBorderline
+        ? `KRİTİK UYARI: Önceki taslak kaynak metinden cümleler kopyaladığı için reddedildi (%${Math.round(
+            copyCheck.copyRatio * 100
+          )} örtüşme, en uzun ardışık ${
+            copyCheck.longestRun
+          } kelime). Başlığı, özeti ve tüm paragrafları kaynak cümlelerini aktarmadan sıfırdan yaz.`
+        : null;
+
+      const revised = await callGeminiJson<
+        Omit<GeneratedArticle, "cover_image" | "uploaded_images">
+      >({
+        systemPrompt: effectiveSystem,
+        userPrompt: [
+          userPrompt,
+          antiCopyNotice,
+          report.issues.length > 0
+            ? `ÖNCEKİ TASLAKTA TESPİT EDİLEN EDİTÖRYAL EKSİKLER:\n${formatIssuesForRevision(
+                report
+              )}`
+            : null,
+          `Önceki Başlık: ${sanitized.cleanTitle}\nÖnceki Özet: ${sanitized.cleanExcerpt}\nÖnceki Metin (${sanitized.polishedContent.length} kr, ${report.wordCount} kelime):\n${sanitized.polishedContent}`,
+          `GÖREV: Yukarıdaki eksikleri ve kalite notlarını gidererek rehberi ${target.minChars.toLocaleString(
+            "tr-TR"
+          )} - ${target.maxChars.toLocaleString("tr-TR")} karakter (${
+            target.minWords
+          } - ${target.maxWords} kelime) bandında, en az ${
+            target.minHeadings
+          } adet konuya özgü "## Alt Başlık" içeren, okuru çeken kurumsal ve tamamen özgün bir kültür/gezi rehberi olarak yeniden kurgula.`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        temperature: copyCheck.isBorderline ? 0.55 : 0.4,
+        maxOutputTokens: 8192,
+        thinking: "low",
+        timeoutMs: 30_000,
+        responseSchema: ARTICLE_RESPONSE_SCHEMA,
+      });
+
+      const revSanitized = sanitizeArticleFields(
+        revised,
+        topic,
+        rawPageText,
+        input.cityName
+      );
+      const revReport = assessArticleDraft(
+        {
+          title: revSanitized.cleanTitle,
+          excerpt: revSanitized.cleanExcerpt,
+          content: revSanitized.polishedContent,
+        },
+        {
+          sourceText: rawPageText,
+          minWords: target.minWords,
+          minChars: target.minChars,
+          minHeadings: target.minHeadings,
+        }
+      );
+      const revCopy = detectVerbatimCopying(
+        revSanitized.polishedContent,
+        rawPageText
+      );
+
+      const shouldAdopt = copyCheck.isBorderline
+        ? revSanitized.polishedContent.length >= 250 &&
+          (revCopy.copyRatio < copyCheck.copyRatio ||
+            revCopy.longestRun < copyCheck.longestRun ||
+            (!revCopy.isCopied && copyCheck.isCopied))
+        : revReport.score > report.score ||
+          (revReport.score >= report.score &&
+            revSanitized.polishedContent.length >
+              sanitized.polishedContent.length);
+
+      if (shouldAdopt) {
+        parsed = revised;
+        sanitized = revSanitized;
+      }
+    } catch (revErr) {
+      console.warn(
+        "[generateArticleDraft] revision pass skipped:",
+        revErr instanceof Error ? revErr.message : revErr
+      );
+    }
+  }
 
   if (countWords(rawPageText) >= 35) {
-    const copyCheck = detectVerbatimCopying(polishedContent, rawPageText);
-    if (copyCheck.isBorderline && isGeminiConfigured()) {
-      try {
-        const revised = await callGeminiJson<
-          Omit<GeneratedArticle, "cover_image" | "uploaded_images">
-        >({
-          systemPrompt: effectiveSystem,
-          userPrompt: [
-            userPrompt,
-            `KRİTİK UYARI: Önceki taslak kaynak metinden cümleler kopyaladığı için reddedildi (%${Math.round(
-              copyCheck.copyRatio * 100
-            )} örtüşme). Başlığı, özeti ve rehber metnini kaynaktaki cümleleri aktarmadan, tamamen özgün kurumsal Türkçe ile sıfırdan yaz.`,
-            `Önceki Metin:\n${polishedContent}`,
-          ].join("\n\n"),
-          temperature: 0.55,
-          maxOutputTokens: 8192,
-          thinking: "low",
-          timeoutMs: 25_000,
-          responseSchema: ARTICLE_RESPONSE_SCHEMA,
-        });
-        const revTitle =
-          cleanPublisherText(stripHtmlAndBoilerplate(revised.title || topic))
-            .replace(/[.!?:;–—-]+$/g, "")
-            .trim() || cleanTitle;
-        const revContent = polishMarkdown(revised.content, revTitle);
-        const revCopy = detectVerbatimCopying(revContent, rawPageText);
-        if (
-          revContent.length >= 200 &&
-          (revCopy.copyRatio < copyCheck.copyRatio ||
-            revCopy.longestRun < copyCheck.longestRun)
-        ) {
-          parsed = revised;
-          cleanTitle = revTitle;
-          polishedContent = revContent;
-        }
-      } catch (revErr) {
-        console.warn(
-          "[generateArticleDraft] anti-copy revision skipped:",
-          revErr instanceof Error ? revErr.message : revErr
-        );
-      }
-    }
-
-    const finalCopy = detectVerbatimCopying(polishedContent, rawPageText);
+    const finalCopy = detectVerbatimCopying(sanitized.polishedContent, rawPageText);
     if (finalCopy.copyRatio > 0.35 || finalCopy.longestRun >= 18) {
       throw new Error(
         `AI kültür yazısı kaynak metne aşırı benzediği için reddedildi (%${Math.round(
@@ -313,7 +506,7 @@ export async function generateArticleDraft(
   const media = await mediaPromise;
 
   const contentWithMappedUrls = replaceSourceImageUrls(
-    polishedContent,
+    sanitized.polishedContent,
     fetchedImages,
     media.uploadedImages
   );
@@ -321,35 +514,32 @@ export async function generateArticleDraft(
   const contentWithImages = injectInlineImages(
     contentWithMappedUrls,
     media.uploadedImages,
-    cleanTitle
+    sanitized.cleanTitle
   );
 
   const wordCount = countWords(contentWithImages);
-  const cleanExcerpt = formatSeoSummary(
-    stripDatelineFromParagraph(
-      cleanPublisherText(stripHtmlAndBoilerplate(parsed.excerpt || cleanTitle))
-    ),
-    160
-  );
 
   return {
-    title: cleanTitle,
+    title: sanitized.cleanTitle,
     meta_title: formatSeoTitle(
-      parsed.meta_title || cleanTitle,
+      parsed.meta_title || sanitized.cleanTitle,
       SEO_LIMITS.metaTitle.max
     ),
-    excerpt: cleanExcerpt || cleanTitle,
+    excerpt: sanitized.cleanExcerpt,
     meta_description: formatSeoDescription(
       stripDatelineFromParagraph(
         cleanPublisherText(
           stripHtmlAndBoilerplate(
-            parsed.meta_description || cleanExcerpt || cleanTitle
+            parsed.meta_description ||
+              sanitized.cleanExcerpt ||
+              sanitized.cleanTitle
           )
         )
       ),
       SEO_LIMITS.metaDescription.max
     ),
     content: contentWithImages,
+    city_slug: sanitized.citySlug,
     cover_image: media.coverImage,
     uploaded_images: media.uploadedImages,
     word_count: wordCount,

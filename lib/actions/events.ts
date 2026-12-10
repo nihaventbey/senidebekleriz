@@ -28,7 +28,11 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
 import { resolveArtistOrEventCover } from "@/lib/events/artist-image-resolver";
 import { parseArtistInfoCardFormValue } from "@/lib/events/artist-info-card";
-import { buildEventRawPayload } from "@/lib/events/event-payload";
+import {
+  buildEventRawPayload,
+  isEventTypeCheckError,
+  withEventTypeCheckFallback,
+} from "@/lib/events/event-payload";
 import { getAdminEventBySlug } from "@/lib/data/admin-events";
 import { allocateUniqueEventSlug } from "@/lib/slug/unique-slug";
 import { slugify } from "@/lib/slugify";
@@ -45,6 +49,7 @@ const VALID_EVENT_TYPES = new Set<EventType>([
   "konser",
   "sergi",
   "festival",
+  "edebiyat",
   "duyuru",
   "diger",
 ]);
@@ -185,7 +190,7 @@ export async function createEvent(formData: FormData): Promise<EventActionResult
     slug: uniqueSlug,
   });
 
-  const { error } = await supabaseAdmin.from("cultural_events").insert({
+  const insertPayload = {
     ...columns,
     slug: uniqueSlug,
     source_url: uniqueSourceUrl,
@@ -193,7 +198,16 @@ export async function createEvent(formData: FormData): Promise<EventActionResult
     raw_payload: buildEventRawPayload(null, { isFree, artistInfoCard }),
     status: publishNow ? "published" : "pending_review",
     published_at: publishNow ? new Date().toISOString() : null,
-  });
+  };
+
+  let { error } = await supabaseAdmin.from("cultural_events").insert(insertPayload);
+
+  if (error && isEventTypeCheckError(error)) {
+    const retryRes = await supabaseAdmin
+      .from("cultural_events")
+      .insert(withEventTypeCheckFallback(insertPayload));
+    error = retryRes.error;
+  }
 
   if (error) {
     if (error.code === "23505") {
@@ -255,20 +269,30 @@ export async function updateEvent(
     }
   }
 
-  const { error } = await supabaseAdmin
+  const updatePayload = {
+    ...columns,
+    slug: uniqueSlug,
+    source_url: uniqueSourceUrl,
+    cover_image: storedCoverImage,
+    raw_payload: buildEventRawPayload(existing?.raw_payload, {
+      isFree,
+      artistInfoCard,
+    }),
+    ...statusUpdate,
+  };
+
+  let { error } = await supabaseAdmin
     .from("cultural_events")
-    .update({
-      ...columns,
-      slug: uniqueSlug,
-      source_url: uniqueSourceUrl,
-      cover_image: storedCoverImage,
-      raw_payload: buildEventRawPayload(existing?.raw_payload, {
-        isFree,
-        artistInfoCard,
-      }),
-      ...statusUpdate,
-    })
+    .update(updatePayload)
     .eq("slug", slug);
+
+  if (error && isEventTypeCheckError(error)) {
+    const retryRes = await supabaseAdmin
+      .from("cultural_events")
+      .update(withEventTypeCheckFallback(updatePayload))
+      .eq("slug", slug);
+    error = retryRes.error;
+  }
 
   if (error) {
     if (error.code === "23505") {
@@ -459,43 +483,55 @@ export async function importEventFromUrlAction(rawUrl: string) {
       // ignore invalid URL hostname
     }
 
-    const { data, error } = await supabaseAdmin
+    const insertRow = {
+      title,
+      slug,
+      summary: (imported.summary || title).trim(),
+      description: imported.description || imported.summary || null,
+      event_type: safeEventType,
+      status: "pending_review",
+      source_name: sourceName,
+      source_url: url,
+      ticket_url: imported.ticket_url || null,
+      city_slug: citySlug,
+      venue_name: imported.venue_name || null,
+      starts_at: sanitizeIsoDate(imported.starts_at),
+      ends_at: sanitizeIsoDate(imported.ends_at),
+      cover_image: finalCoverImage,
+      meta_title: formatSeoTitle(
+        imported.meta_title || title,
+        SEO_LIMITS.metaTitle.max
+      ),
+      meta_description: formatSeoDescription(
+        imported.meta_description || imported.summary || title,
+        SEO_LIMITS.metaDescription.max
+      ),
+      raw_payload: {
+        imported,
+        is_free: Boolean(imported.is_free),
+        price_type: imported.is_free ? "free" : "paid",
+      },
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data, error } = await supabaseAdmin
       .from("cultural_events")
-      .insert({
-        title,
-        slug,
-        summary: (imported.summary || title).trim(),
-        description: imported.description || imported.summary || null,
-        event_type: safeEventType,
-        status: "pending_review",
-        source_name: sourceName,
-        source_url: url,
-        ticket_url: imported.ticket_url || null,
-        city_slug: citySlug,
-        venue_name: imported.venue_name || null,
-        starts_at: sanitizeIsoDate(imported.starts_at),
-        ends_at: sanitizeIsoDate(imported.ends_at),
-        cover_image: finalCoverImage,
-        meta_title: formatSeoTitle(
-          imported.meta_title || title,
-          SEO_LIMITS.metaTitle.max
-        ),
-        meta_description: formatSeoDescription(
-          imported.meta_description || imported.summary || title,
-          SEO_LIMITS.metaDescription.max
-        ),
-        raw_payload: {
-          imported,
-          is_free: Boolean(imported.is_free),
-          price_type: imported.is_free ? "free" : "paid",
-        },
-        updated_at: new Date().toISOString(),
-      })
+      .insert(insertRow)
       .select("slug")
       .single();
 
-    if (error) {
-      return { error: error.message };
+    if (error && isEventTypeCheckError(error)) {
+      const retryRes = await supabaseAdmin
+        .from("cultural_events")
+        .insert(withEventTypeCheckFallback(insertRow))
+        .select("slug")
+        .single();
+      data = retryRes.data;
+      error = retryRes.error;
+    }
+
+    if (error || !data) {
+      return { error: error?.message || "Etkinlik kaydedilemedi." };
     }
 
     revalidateEventPaths();

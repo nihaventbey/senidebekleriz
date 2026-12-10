@@ -55,6 +55,7 @@ const TYPE_LABELS: Record<string, string> = {
   konser: "Konser",
   sergi: "Sergi",
   festival: "Festival",
+  edebiyat: "İmza Günü & Söyleşi",
   duyuru: "Duyuru",
   diger: "Kültür",
 };
@@ -64,6 +65,7 @@ const TYPE_COLORS: Record<string, string> = {
   konser: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border-blue-200",
   sergi: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200",
   festival: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200",
+  edebiyat: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border-indigo-200",
   duyuru: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border-rose-200",
   diger: "bg-slate-50 text-slate-700 border-slate-200",
 };
@@ -309,7 +311,7 @@ export function EventsList({ events, filter, statusLinks }: Props) {
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1">
-            {["all", "tiyatro", "konser", "sergi", "festival", "duyuru"].map((type) => (
+            {["all", "tiyatro", "konser", "sergi", "festival", "edebiyat", "duyuru"].map((type) => (
               <button
                 key={type}
                 type="button"

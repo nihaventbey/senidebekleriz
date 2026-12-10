@@ -42,6 +42,7 @@ const TYPE_LABELS: Record<string, string> = {
   konser: "Konser",
   sergi: "Sergi",
   festival: "Festival",
+  edebiyat: "İmza Günü & Söyleşi",
   duyuru: "Duyuru",
   diger: "Kültür",
 };

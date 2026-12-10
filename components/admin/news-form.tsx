@@ -33,6 +33,7 @@ const CATEGORY_OPTIONS = [
   { value: "restorasyon", label: "Tarihi Miras & Restorasyon" },
   { value: "muze_sergi", label: "Müze & Sergi" },
   { value: "sinema", label: "Sinema & Görsel Sanatlar" },
+  { value: "edebiyat", label: "Edebiyat & Kitap" },
   { value: "kultur_sanat", label: "Kültür & Sanat" },
   { value: "festival_haberleri", label: "Festival Gündemi" },
   { value: "genel", label: "Genel Kültür" },

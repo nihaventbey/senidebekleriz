@@ -82,6 +82,8 @@ export function ArticleForm({
   const [aiTopic, setAiTopic] = useState(defaultValues.title || "");
   const [aiSourceUrl, setAiSourceUrl] = useState("");
   const [aiCity, setAiCity] = useState(defaultValues.city_slug || "");
+  const [aiType, setAiType] = useState<"guide" | "heritage" | "list">("guide");
+  const [aiDepth, setAiDepth] = useState<"standard" | "deep" | "comprehensive">("deep");
 
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
@@ -121,7 +123,8 @@ export function ArticleForm({
           body: JSON.stringify({
             topic: aiTopic.trim(),
             cityName,
-            type: "guide",
+            type: aiType,
+            depth: aiDepth,
             sourceUrl: aiSourceUrl.trim() || undefined,
           }),
         });
@@ -141,15 +144,23 @@ export function ArticleForm({
         if (data.content) setContent(data.content);
         if (data.meta_description) setMetaDescription(data.meta_description);
         if (data.cover_image) setCoverImage(data.cover_image);
-        if (aiCity) setCitySlug(aiCity);
+        if (aiCity) {
+          setCitySlug(aiCity);
+        } else if (data.city_slug && citySlug === "none") {
+          setCitySlug(data.city_slug);
+        }
 
-        setStatusMessage("Rehber taslağı hazırlandı.");
+        const charCount = data.content ? data.content.length : 0;
+        const countMsg = data.word_count
+          ? ` (${charCount.toLocaleString("tr-TR")} kr · ${data.word_count} kelime)`
+          : "";
+        setStatusMessage(`Rehber taslağı hazırlandı.${countMsg}`);
         toast.success(
           aiSourceUrl.trim()
             ? data.cover_image
-              ? "URL'den taslak ve kapak görseli oluşturuldu"
-              : "URL'den AI taslak oluşturuldu"
-            : "AI taslak oluşturuldu",
+              ? `URL'den rehber ve kapak görseli oluşturuldu${countMsg}`
+              : `URL'den AI rehber oluşturuldu${countMsg}`
+            : `AI rehber oluşturuldu${countMsg}`,
           "Metni düzenleyip yayınlayın."
         );
       } catch (error) {
@@ -334,7 +345,7 @@ export function ArticleForm({
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-12">
-                  <div className="space-y-1.5 sm:col-span-5">
+                  <div className="space-y-1.5 sm:col-span-6">
                     <Label htmlFor="ai-topic" className="text-xs font-medium">
                       Konu / Başlık Fikri
                     </Label>
@@ -351,7 +362,7 @@ export function ArticleForm({
                     />
                   </div>
 
-                  <div className="space-y-1.5 sm:col-span-4">
+                  <div className="space-y-1.5 sm:col-span-6">
                     <Label htmlFor="ai-city" className="text-xs font-medium">
                       Hedef Şehir (Opsiyonel)
                     </Label>
@@ -367,12 +378,70 @@ export function ArticleForm({
                         <SelectValue placeholder="Şehir seçin" />
                       </SelectTrigger>
                       <SelectContent className="max-h-64">
-                        <SelectItem value="none">Şehir seçilmedi</SelectItem>
+                        <SelectItem value="none">Şehir seçilmedi (Otomatik)</SelectItem>
                         {cities.map((city) => (
                           <SelectItem key={city.slug} value={city.slug}>
                             {city.name}
                           </SelectItem>
                         ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-4">
+                    <Label htmlFor="ai-type" className="text-xs font-medium">
+                      Rehber Formatı
+                    </Label>
+                    <Select
+                      value={aiType}
+                      onValueChange={(val) => {
+                        if (val === "guide" || val === "heritage" || val === "list") {
+                          setAiType(val);
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="ai-type" className="h-9 bg-background text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="guide" className="text-xs">
+                          Şehir &amp; Kültür Rehberi
+                        </SelectItem>
+                        <SelectItem value="heritage" className="text-xs">
+                          Antik Kent &amp; Müze Dosyası
+                        </SelectItem>
+                        <SelectItem value="list" className="text-xs">
+                          Rota &amp; Gezilecek Yerler
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-5">
+                    <Label htmlFor="ai-depth" className="text-xs font-medium">
+                      Uzunluk Hedefi
+                    </Label>
+                    <Select
+                      value={aiDepth}
+                      onValueChange={(val) => {
+                        if (val === "standard" || val === "deep" || val === "comprehensive") {
+                          setAiDepth(val);
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="ai-depth" className="h-9 bg-background text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="standard" className="text-xs">
+                          Odaklı Rehber (3.500–5.000 kr)
+                        </SelectItem>
+                        <SelectItem value="deep" className="text-xs">
+                          Derinlemesine Dosya (5.500–8.500 kr)
+                        </SelectItem>
+                        <SelectItem value="comprehensive" className="text-xs">
+                          Kapsamlı Atlas (8.500–12.000 kr)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

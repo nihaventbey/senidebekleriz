@@ -16,10 +16,12 @@ import { isNonEventTitle } from "@/lib/events/artist-matcher";
 import {
   assessNewsDraft,
   assessEventDraft,
+  assessArticleDraft,
   detectVerbatimCopying,
   polishMarkdown,
   measureCopyRatio,
 } from "@/lib/ai/editorial";
+import { inferNewsCategory } from "@/lib/ai/generate-news";
 
 describe("Event & News Editorial Engine", () => {
   describe("sanitizeEventType", () => {
@@ -366,6 +368,98 @@ describe("Event & News Editorial Engine", () => {
       expect(extracted).not.toContain("Başlangıç Tarihi (ISO):");
       expect(extracted).not.toContain("Tiyatrodan sinemaya");
       expect(extracted).not.toContain("Seçtiğiniz ülkeye göre");
+    });
+
+    it("assesses article draft quality gates (too_short, missing_headings, and passing deep guide)", () => {
+      const weakReport = assessArticleDraft(
+        {
+          title: "Kısa",
+          excerpt: "Çok kısa özet",
+          content: "Kısa bir gezi notu burada yer alıyor.",
+        },
+        { minWords: 450, minChars: 3000, minHeadings: 3 }
+      );
+
+      expect(weakReport.passed).toBe(false);
+      expect(weakReport.issues.some((i) => i.code === "too_short")).toBe(true);
+      expect(weakReport.issues.some((i) => i.code === "few_headings")).toBe(true);
+
+      const paragraph =
+        "Mardin'in taş konakları, manastırları ve Mezopotamya ovasına bakan teraslarıyla şekillenen tarihi dokusu, yürüyüş rotaları boyunca ziyaretçilere benzersiz bir mimari deneyim sunar. Kasımiye Medresesi'nden Deyrulzafaran'a uzanan hatta rehberli geziler için sabah saatleri önerilir. ";
+      const strongBody = [
+        paragraph.repeat(3),
+        "## Tarihi Taş Konaklar ve Mardin Sokakları",
+        paragraph.repeat(3),
+        "## Deyrulzafaran Manastırı ve Dara Antik Kenti",
+        paragraph.repeat(3),
+        "## Ulaşım ve Ziyaret Planlaması",
+        paragraph.repeat(3),
+      ].join("\n\n");
+
+      const strongReport = assessArticleDraft(
+        {
+          title: "Mardin Gezi Rehberi: Taş Konaklar ve Dara Antik Kenti",
+          excerpt:
+            "Mardin'in tarihi taş konakları, Deyrulzafaran Manastırı ve Dara Antik Kenti'ni kapsayan kapsamlı şehir rehberi.",
+          content: strongBody,
+        },
+        { minWords: 320, minChars: 2200, minHeadings: 3 }
+      );
+
+      expect(strongReport.passed).toBe(true);
+    });
+
+    it("classifies Turkish book/literature news and author signing events while rejecting bookstore product URLs", () => {
+      expect(
+        inferNewsCategory(
+          "72. Sait Faik Hikâye Armağanı sahibini buldu: Yeni öykü kitabı okurla buluştu"
+        )
+      ).toBe("edebiyat");
+
+      expect(
+        sanitizeEventType(
+          null,
+          "Yazar Ahmet Ümit yeni romanı için Ankara'da okurlarıyla buluşup kitap imzalayacak.",
+          "Ahmet Ümit İmza Günü ve Söyleşisi Ankara'da"
+        )
+      ).toBe("edebiyat");
+
+      const signing = heuristicClassify({
+        title: "İstanbul Kitap Fuarı'nda Yazar İmza Günleri ve Söyleşi Programı Açıklandı",
+        snippet: "TÜYAP Kongre Merkezi'nde hafta sonu imza ve söyleşi etkinlikleri düzenlenecek.",
+        sourceUrl: "https://www.edebiyathaber.net/tuyap-imza-gunleri/",
+      });
+      expect(signing.content_type).toBe("event");
+      expect(signing.city_slug).toBe("istanbul");
+
+      const bookNews = heuristicClassify({
+        title: "Orhan Kemal Roman Armağanı 2026 yılı kazananı açıklandı",
+        snippet: "Türk edebiyatının köklü ödülü İstanbul'da düzenlenen törenle duyuruldu.",
+        sourceUrl: "https://kayiprihtim.com/haberler/orhan-kemal-roman-armagani/",
+      });
+      expect(bookNews.content_type).toBe("news");
+      expect(bookNews.city_slug).toBe("istanbul");
+
+      for (const bookstoreUrl of [
+        "https://www.kitapyurdu.com/kitap/ornek-roman/12345.html",
+        "https://www.idefix.com/kitap/ornek-roman/p-123",
+        "https://www.dr.com.tr/kitap/ornek-roman/edebiyat",
+        "https://www.amazon.com.tr/dp/B000EXAMPLE",
+      ]) {
+        expect(
+          isRejectedNonTurkishOrCommercialContent({
+            title: "Örnek Roman - Yazar Adı",
+            sourceUrl: bookstoreUrl,
+          })
+        ).toBe(true);
+
+        expect(
+          heuristicClassify({
+            title: "Örnek Roman - Yazar Adı",
+            sourceUrl: bookstoreUrl,
+          }).content_type
+        ).toBe("skip");
+      }
     });
   });
 });

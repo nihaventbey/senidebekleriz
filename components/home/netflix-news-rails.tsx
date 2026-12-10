@@ -54,6 +54,14 @@ const ORDERED_CATEGORIES: CategoryConfig[] = [
     description: "Festival ödülleri, vizyon tahlilleri, usta yönetmenler ve sinematek dünyası",
   },
   {
+    key: "edebiyat",
+    title: "Edebiyat & Kitap Dünyası",
+    emoji: "📚",
+    badgeColor: "bg-indigo-600 text-white",
+    accentBorder: "hover:border-indigo-500/40",
+    description: "Yeni çıkan kitaplar, edebiyat ödülleri, yayıncılık gündemi ve yazar söyleşileri",
+  },
+  {
     key: "muze_sergi",
     title: "Müze, Sergi & Bienal",
     emoji: "🖼️",

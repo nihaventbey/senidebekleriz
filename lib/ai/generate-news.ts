@@ -52,6 +52,7 @@ export type GeneratedNewsDraft = {
     | "restorasyon"
     | "muze_sergi"
     | "sinema"
+    | "edebiyat"
     | "kultur_sanat"
     | "festival_haberleri"
     | "genel";
@@ -66,6 +67,7 @@ const VALID_CATEGORIES = new Set([
   "restorasyon",
   "muze_sergi",
   "sinema",
+  "edebiyat",
   "kultur_sanat",
   "festival_haberleri",
   "genel",
@@ -96,6 +98,7 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
         "restorasyon",
         "muze_sergi",
         "sinema",
+        "edebiyat",
         "kultur_sanat",
         "festival_haberleri",
         "genel",
@@ -158,6 +161,13 @@ export function inferNewsCategory(
   ) {
     return "sinema";
   }
+  if (
+    /(edebiyat|kitap|yazar|roman|şiir|öykü|yayınevi|yayıncılık|imza günü|kitap fuarı|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|attilâ ilhan|nobel edebiyat|booker|baskı|çeviri ödülü)/.test(
+      lower
+    )
+  ) {
+    return "edebiyat";
+  }
   if (/(festival|kültür yolu|şenlik|karnaval)/.test(lower)) {
     return "festival_haberleri";
   }
@@ -201,7 +211,7 @@ HABER MİMARİSİ VE ALAN KURALLARI
 
 1. BAĞLAM ANALİZİ VE GÜRÜLTÜYÜ TEMİZLEME:
    - Kaynak metin web sitelerinden kazınmış olabilir; içindeki arayüz kalıntılarını, başka şehirlere ait yan haberleri, reklamları, sosyal medya/web sitesi yönlendirme cümlelerini ("detaylı bilgi için ... sitesine/Instagram hesabına...") ve metin sonundaki gazete/ajans imzalarını tamamen ayıkla.
-   - SADECE haberin ana kültür, sanat, arkeoloji, restorasyon, müze, sinema veya festival konusunu işle.
+   - SADECE haberin ana kültür, sanat, arkeoloji, restorasyon, müze, sinema, edebiyat/kitap veya festival konusunu işle.
    - Kaynak metindeki somut verileri (yer adları, tarihler, kişi isimleri, kazı başkanı, müze adı, eser ismi, kullanılan teknikler, katılım koşulları) EKSİKSİZ koru; kaynakta olmayan alıntı veya sayısal veri uydurma.
    - Kaynaktaki cümleleri kelimesi kelimesine kopyalama; tüm paragrafları bağımsız kültür yayını üslubuyla yeniden kurgula.
 
