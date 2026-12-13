@@ -73,7 +73,7 @@ function sanitizeSvgBytes(rawBytes: Buffer): Buffer {
 
 async function uploadBrandAsset(
   file: File,
-  kind: "logo" | "favicon" | "apple-touch" | "og",
+  kind: "logo" | "logo-dark" | "favicon" | "apple-touch" | "og",
   allowed: Set<string>
 ): Promise<string> {
   if (!allowed.has(file.type)) {
@@ -131,7 +131,7 @@ async function resolveBrandAsset(options: {
   fileKey: string;
   urlKey: string;
   current: string | null;
-  kind: "logo" | "favicon" | "apple-touch" | "og";
+  kind: "logo" | "logo-dark" | "favicon" | "apple-touch" | "og";
   allowed: Set<string>;
 }): Promise<string | null> {
   const clearVal = options.formData.get(options.clearKey);
@@ -168,6 +168,15 @@ export async function updateBrandSettings(
         urlKey: "logoUrl",
         current: current.logoUrl,
         kind: "logo",
+        allowed: ALLOWED_LOGO_MIME_TYPES,
+      }),
+      darkLogoUrl: await resolveBrandAsset({
+        formData,
+        clearKey: "clearDarkLogo",
+        fileKey: "darkLogoFile",
+        urlKey: "darkLogoUrl",
+        current: current.darkLogoUrl,
+        kind: "logo-dark",
         allowed: ALLOWED_LOGO_MIME_TYPES,
       }),
       faviconUrl: await resolveBrandAsset({

@@ -1,6 +1,6 @@
 import { serializeJsonLd } from "@/lib/security/html";
 import type { PublicEvent } from "@/lib/data/events";
-import { isEventExpired } from "@/lib/data/events";
+import { isEventExpired } from "@/lib/events/date-utils";
 import { getSiteUrl } from "@/lib/agents/site";
 
 export function EventsJsonLd({

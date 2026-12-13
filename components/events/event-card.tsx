@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar, Clock, ExternalLink, MapPin, Ticket } from "lucide-react";
-import { type PublicEvent, isEventExpired } from "@/lib/data/events";
+import type { PublicEvent } from "@/lib/data/events";
+import { isEventExpired } from "@/lib/events/date-utils";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { parseCoverImage } from "@/lib/media/cover-position";
 

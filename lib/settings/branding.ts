@@ -1,5 +1,6 @@
 export type BrandSettings = {
   logoUrl: string | null;
+  darkLogoUrl: string | null;
   faviconUrl: string | null;
   appleTouchIconUrl: string | null;
   ogImageUrl: string | null;
@@ -7,6 +8,7 @@ export type BrandSettings = {
 
 export const DEFAULT_BRAND_SETTINGS: BrandSettings = {
   logoUrl: null,
+  darkLogoUrl: null,
   faviconUrl: null,
   appleTouchIconUrl: null,
   ogImageUrl: null,
@@ -22,6 +24,7 @@ export function normalizeBrandSettings(raw: unknown): BrandSettings {
 
   return {
     logoUrl: normalizeUrl(obj.logoUrl),
+    darkLogoUrl: normalizeUrl(obj.darkLogoUrl),
     faviconUrl: normalizeUrl(obj.faviconUrl),
     appleTouchIconUrl: normalizeUrl(obj.appleTouchIconUrl),
     ogImageUrl: normalizeUrl(obj.ogImageUrl),

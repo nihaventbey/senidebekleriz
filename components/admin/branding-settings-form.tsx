@@ -20,6 +20,7 @@ type AssetFieldProps = {
   clearName: string;
   accept: string;
   previewClassName?: string;
+  previewContainerClassName?: string;
 };
 
 function BrandAssetField({
@@ -31,6 +32,7 @@ function BrandAssetField({
   clearName,
   accept,
   previewClassName = "max-h-24 max-w-full object-contain",
+  previewContainerClassName = "bg-muted/20",
 }: AssetFieldProps) {
   const [clear, setClear] = useState(false);
 
@@ -43,7 +45,7 @@ function BrandAssetField({
       </div>
 
       {previewUrl && !clear ? (
-        <div className="flex items-center gap-4 rounded-lg border bg-muted/20 p-3">
+        <div className={`flex items-center gap-4 rounded-lg border p-3 ${previewContainerClassName}`}>
           <img
             src={previewUrl}
             alt=""
@@ -123,6 +125,18 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
         clearName="clearLogo"
         accept="image/png,image/jpeg,image/webp,image/svg+xml"
         previewClassName="max-h-14 max-w-[220px] object-contain"
+      />
+
+      <BrandAssetField
+        title="Site logosu (Koyu & Yüksek Kontrast tema)"
+        description="Koyu ve Yüksek Kontrast temalarda otomatik görünür. Yüklenmezse ana site logosu kullanılır; açık renkli veya beyaz şeffaf PNG, SVG veya WebP önerilir."
+        previewUrl={settings.darkLogoUrl}
+        fileName="darkLogoFile"
+        urlName="darkLogoUrl"
+        clearName="clearDarkLogo"
+        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        previewClassName="max-h-14 max-w-[220px] object-contain"
+        previewContainerClassName="bg-zinc-950 border-zinc-800 [&_p]:text-zinc-300"
       />
 
       <BrandAssetField

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 type LogoProps = {
   className?: string;
   compact?: boolean;
-  brand?: Pick<BrandSettings, "logoUrl">;
+  brand?: Pick<BrandSettings, "logoUrl" | "darkLogoUrl">;
 };
 
 function DefaultLogoMark({ compact = false }: { compact?: boolean }) {
@@ -42,41 +42,70 @@ function DefaultLogoMark({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function DefaultWordmark({ compact }: { compact: boolean }) {
+  return (
+    <>
+      <DefaultLogoMark compact={compact} />
+      <div className="flex flex-col leading-none">
+        <span
+          className={cn(
+            "font-extrabold tracking-tight text-foreground transition-all duration-200",
+            compact ? "text-sm" : "text-base"
+          )}
+        >
+          Seni de Bekleriz
+        </span>
+        {!compact && (
+          <span className="text-[10px] font-semibold tracking-wide text-primary/80 uppercase pt-0.5">
+            Kültür, Sanat &amp; Ajanda
+          </span>
+        )}
+      </div>
+    </>
+  );
+}
+
 export function Logo({ className = "", compact = false, brand }: LogoProps) {
-  const hasCustomLogo = Boolean(brand?.logoUrl);
+  const lightLogoUrl = brand?.logoUrl ?? null;
+  const darkLogoUrl = brand?.darkLogoUrl ?? null;
+
+  const imgClasses = cn(
+    "w-auto object-contain object-left transition-all duration-200 group-hover:scale-[1.02]",
+    compact
+      ? "h-7 sm:h-8 max-w-[180px] sm:max-w-[220px]"
+      : "h-10 sm:h-11 max-w-[240px] sm:max-w-[320px]"
+  );
 
   return (
     <Link href="/" className={cn("group flex items-center gap-2.5", className)}>
-      {hasCustomLogo ? (
-        <img
-          src={brand!.logoUrl!}
-          alt="Seni de Bekleriz"
-          className={cn(
-            "w-auto object-contain object-left transition-all duration-200 group-hover:scale-[1.02]",
-            compact
-              ? "h-7 sm:h-8 max-w-[180px] sm:max-w-[220px]"
-              : "h-10 sm:h-11 max-w-[240px] sm:max-w-[320px]"
-          )}
-        />
-      ) : (
+      {lightLogoUrl && darkLogoUrl ? (
         <>
-          <DefaultLogoMark compact={compact} />
-          <div className="flex flex-col leading-none">
-            <span
-              className={cn(
-                "font-extrabold tracking-tight text-foreground transition-all duration-200",
-                compact ? "text-sm" : "text-base"
-              )}
-            >
-              Seni de Bekleriz
-            </span>
-            {!compact && (
-              <span className="text-[10px] font-semibold tracking-wide text-primary/80 uppercase pt-0.5">
-                Kültür, Sanat &amp; Ajanda
-              </span>
-            )}
-          </div>
+          <img
+            src={lightLogoUrl}
+            alt="Seni de Bekleriz"
+            className={cn(imgClasses, "brand-logo-light")}
+          />
+          <img
+            src={darkLogoUrl}
+            alt="Seni de Bekleriz"
+            className={cn(imgClasses, "brand-logo-dark")}
+          />
         </>
+      ) : lightLogoUrl ? (
+        <img src={lightLogoUrl} alt="Seni de Bekleriz" className={imgClasses} />
+      ) : darkLogoUrl ? (
+        <>
+          <span className="brand-logo-light flex items-center gap-2.5">
+            <DefaultWordmark compact={compact} />
+          </span>
+          <img
+            src={darkLogoUrl}
+            alt="Seni de Bekleriz"
+            className={cn(imgClasses, "brand-logo-dark")}
+          />
+        </>
+      ) : (
+        <DefaultWordmark compact={compact} />
       )}
     </Link>
   );
