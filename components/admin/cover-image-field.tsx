@@ -54,6 +54,7 @@ export function CoverImageField({
     sourceFile?: File | null;
     objectUrlToRevoke?: string | null;
     isVertical: boolean;
+    initialDimensions?: { width: number; height: number } | null;
   } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -118,6 +119,7 @@ export function CoverImageField({
         sourceFile: file,
         objectUrlToRevoke: objectUrl,
         isVertical: true,
+        initialDimensions: dims,
       });
       return;
     }
@@ -201,6 +203,7 @@ export function CoverImageField({
       sourceFile: null,
       objectUrlToRevoke: null,
       isVertical: dims ? isVerticalImage(dims.width, dims.height) : false,
+      initialDimensions: dims,
     });
   }
 
@@ -393,6 +396,7 @@ export function CoverImageField({
         sourceFile={pendingCrop?.sourceFile || null}
         mode="cover"
         isVerticalSource={pendingCrop?.isVertical}
+        initialDimensions={pendingCrop?.initialDimensions}
         busy={cropSaving}
         onClose={closeCropModal}
         onConfirmCrop={handleCropConfirm}

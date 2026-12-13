@@ -19,6 +19,7 @@ import {
   computeCoverFit,
   computeOffsetForFocalPreset,
   computePixelExtractRect,
+  probeImageDimensions,
   type CropRect,
 } from "@/lib/media/crop-math";
 
@@ -34,6 +35,7 @@ type ImageCropModalProps = {
   sourceFile?: File | null;
   mode: "cover" | "avatar";
   isVerticalSource?: boolean;
+  initialDimensions?: { width: number; height: number } | null;
   busy?: boolean;
   onClose: () => void;
   onConfirmCrop: (result: CropConfirmResult) => Promise<void> | void;
@@ -67,6 +69,7 @@ export function ImageCropModal({
   sourceFile,
   mode,
   isVerticalSource,
+  initialDimensions,
   busy = false,
   onClose,
   onConfirmCrop,
@@ -119,16 +122,53 @@ export function ImageCropModal({
     }
   }, [isOpen, sourceSrc]);
 
-  // Reset preset and zoom whenever modal opens for a new mode/source
+  // Reset preset and zoom whenever modal opens for a new mode/source,
+  // preserving already-decoded or pre-probed natural dimensions so coverFit never gets stuck at 0x0.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !sourceSrc) return;
+    let cancelled = false;
+
     initializedImageKeyRef.current = "";
     setAspectId(mode === "avatar" ? "1:1" : "16:9");
     setZoom(1);
     setOffset({ x: 0, y: 0 });
-    setNaturalSize({ w: 0, h: 0 });
     setLocalError(null);
-  }, [isOpen, sourceSrc, mode]);
+
+    const imgEl = imgRef.current;
+    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      setNaturalSize({ w: imgEl.naturalWidth, h: imgEl.naturalHeight });
+    } else if (
+      initialDimensions &&
+      initialDimensions.width > 0 &&
+      initialDimensions.height > 0
+    ) {
+      setNaturalSize({
+        w: initialDimensions.width,
+        h: initialDimensions.height,
+      });
+    } else {
+      setNaturalSize({ w: 0, h: 0 });
+    }
+
+    probeImageDimensions(sourceSrc).then((dims) => {
+      if (cancelled || !dims) return;
+      setNaturalSize((prev) =>
+        prev.w === dims.width && prev.h === dims.height
+          ? prev
+          : { w: dims.width, h: dims.height }
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isOpen,
+    sourceSrc,
+    mode,
+    initialDimensions?.width,
+    initialDimensions?.height,
+  ]);
 
   // Track rendered crop frame dimensions cleanly for accurate pan math
   useEffect(() => {
@@ -143,9 +183,13 @@ export function ImageCropModal({
     };
 
     updateFrame();
+    const rafId = window.requestAnimationFrame(updateFrame);
     const observer = new ResizeObserver(updateFrame);
     observer.observe(frame);
-    return () => observer.disconnect();
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [isOpen, aspectId]);
 
   const detectedVertical =
@@ -402,7 +446,11 @@ export function ImageCropModal({
 
           {detectedVertical && (
             <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200">
-              Dikey görsel algılandı ({naturalSize.w}×{naturalSize.h} px). İçerik kartlarında kafa/konu kesilmemesi için sürükleyerek kırpma alanını seçebilir veya alttaki <strong>4:5 / 3:4</strong> oranlarından birine geçebilirsiniz.
+              Dikey görsel algılandı
+              {naturalSize.w > 0 && naturalSize.h > 0
+                ? ` (${naturalSize.w}×${naturalSize.h} px)`
+                : ""}
+              . İçerik kartlarında kafa/konu kesilmemesi için sürükleyerek kırpma alanını seçebilir veya alttaki <strong>4:5 / 3:4</strong> oranlarından birine geçebilirsiniz.
             </div>
           )}
 
@@ -433,6 +481,7 @@ export function ImageCropModal({
               {sourceSrc && (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
+                  key={sourceSrc}
                   ref={imgRef}
                   src={sourceSrc}
                   alt="Kırpma önizleme görseli"

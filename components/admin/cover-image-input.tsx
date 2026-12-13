@@ -69,6 +69,7 @@ type PendingCropState = {
   sourceFile?: File | null;
   objectUrlToRevoke?: string | null;
   isVertical: boolean;
+  initialDimensions?: { width: number; height: number } | null;
 };
 
 export function CoverImageInput({
@@ -257,6 +258,7 @@ export function CoverImageInput({
           sourceFile: file,
           objectUrlToRevoke: objectUrl,
           isVertical: vertical,
+          initialDimensions: dims,
         });
         return;
       }
@@ -364,6 +366,7 @@ export function CoverImageInput({
       sourceFile: null,
       objectUrlToRevoke: null,
       isVertical: dims ? isVerticalImage(dims.width, dims.height) : false,
+      initialDimensions: dims,
     });
   }
 
@@ -756,6 +759,7 @@ export function CoverImageInput({
         sourceFile={pendingCrop?.sourceFile || null}
         mode={cropMode}
         isVerticalSource={pendingCrop?.isVertical}
+        initialDimensions={pendingCrop?.initialDimensions}
         busy={cropSaving}
         onClose={closeCropModal}
         onConfirmCrop={handleCropConfirm}
