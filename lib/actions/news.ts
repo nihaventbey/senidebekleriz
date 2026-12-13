@@ -17,7 +17,7 @@ export type NewsActionResult = {
   slug?: string;
 };
 
-function revalidateNewsPaths(slug?: string) {
+function revalidateNewsPaths(slug?: string, authorSlug?: string | null) {
   revalidatePath("/haberler");
   revalidatePath("/yonetim/haberler");
   revalidatePath("/");
@@ -25,6 +25,25 @@ function revalidateNewsPaths(slug?: string) {
     revalidatePath(`/haber/${slug}`);
     revalidatePath(`/yonetim/haberler/${slug}/duzenle`);
   }
+  if (authorSlug) {
+    revalidatePath(`/kose/yazar/${authorSlug}`);
+  }
+}
+
+function isMissingNewsAuthorIdColumn(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return err.code === "42703" || msg.includes("author_id");
+}
+
+async function resolveNewsAuthorSlug(authorId: string | null): Promise<string | null> {
+  if (!authorId) return null;
+  const { data } = await supabaseAdmin
+    .from("authors")
+    .select("slug")
+    .eq("id", authorId)
+    .maybeSingle();
+  return data?.slug || null;
 }
 
 export async function createNews(formData: FormData): Promise<NewsActionResult> {
@@ -38,6 +57,8 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
   const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
   const sourceName = String(formData.get("source_name") || "").trim() || null;
   const sourceUrl = String(formData.get("source_url") || "").trim() || null;
+  const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const authorId = rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
   const isPublished = formData.get("is_published") === "on" || formData.get("is_published") === "true";
   const isFeatured = formData.get("is_featured") === "on" || formData.get("is_featured") === "true";
 
@@ -59,40 +80,59 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
   // Transfer cover image to Supabase Storage now that user confirmed/submitted
   const coverImage = await ensureStoredCoverImage(coverImageRaw, "news", slug);
 
-  const { data, error } = await supabaseAdmin
+  const baseInsert = {
+    title: cleanTitle || title,
+    slug,
+    summary: cleanPublisherText(summary) || cleanTitle || title,
+    content: cleanContent,
+    category,
+    city_slug: citySlug,
+    cover_image: coverImage,
+    source_name: sourceName,
+    source_url: sourceUrl,
+    is_published: isPublished,
+    is_featured: isFeatured,
+    published_at: isPublished ? new Date().toISOString() : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("cultural_news")
-    .insert({
-      title: cleanTitle || title,
-      slug,
-      summary: cleanPublisherText(summary) || cleanTitle || title,
-      content: cleanContent,
-      category,
-      city_slug: citySlug,
-      cover_image: coverImage,
-      source_name: sourceName,
-      source_url: sourceUrl,
-      is_published: isPublished,
-      is_featured: isFeatured,
-      published_at: isPublished ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
-    })
+    .insert({ ...baseInsert, author_id: authorId })
     .select("slug")
     .single();
 
-  if (error) {
-    if (error.code === "23505") {
+  if (error && isMissingNewsAuthorIdColumn(error)) {
+    if (authorId) {
+      return {
+        success: false,
+        error: "Haberlere editör atamak için Supabase SQL Editor'da 'supabase/migrations/023_masthead_and_content_authors.sql' dosyasını çalıştırın.",
+      };
+    }
+    const retryRes = await supabaseAdmin
+      .from("cultural_news")
+      .insert(baseInsert)
+      .select("slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
+
+  if (error || !data) {
+    if (error?.code === "23505") {
       return { success: false, error: "Bu URL slug zaten kullanımda" };
     }
-    if (error.message?.includes("cultural_news") || error.message?.includes("schema cache")) {
+    if (error?.message?.includes("cultural_news") || error?.message?.includes("schema cache")) {
       return {
         success: false,
         error: "Veritabanında 'cultural_news' tablosu eksik. Lütfen Supabase SQL Editor'da '015_cultural_news.sql' migration dosyasını çalıştırın.",
       };
     }
-    return { success: false, error: error.message };
+    return { success: false, error: error?.message || "Haber kaydedilemedi" };
   }
 
-  revalidateNewsPaths(data.slug);
+  const authorSlug = await resolveNewsAuthorSlug(authorId);
+  revalidateNewsPaths(data.slug, authorSlug);
   return { success: true, slug: data.slug };
 }
 
@@ -110,6 +150,8 @@ export async function updateNews(
   const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
   const sourceName = String(formData.get("source_name") || "").trim() || null;
   const sourceUrl = String(formData.get("source_url") || "").trim() || null;
+  const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const authorId = rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
   const isPublished = formData.get("is_published") === "on" || formData.get("is_published") === "true";
   const isFeatured = formData.get("is_featured") === "on" || formData.get("is_featured") === "true";
 
@@ -148,41 +190,61 @@ export async function updateNews(
     publishedAt = null;
   }
 
-  const { data, error } = await supabaseAdmin
+  const baseUpdate = {
+    title: cleanTitle || title,
+    slug,
+    summary: cleanPublisherText(summary) || cleanTitle || title,
+    content: cleanContent,
+    category,
+    city_slug: citySlug,
+    cover_image: coverImage,
+    source_name: sourceName,
+    source_url: sourceUrl,
+    is_published: isPublished,
+    is_featured: isFeatured,
+    published_at: publishedAt,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("cultural_news")
-    .update({
-      title: cleanTitle || title,
-      slug,
-      summary: cleanPublisherText(summary) || cleanTitle || title,
-      content: cleanContent,
-      category,
-      city_slug: citySlug,
-      cover_image: coverImage,
-      source_name: sourceName,
-      source_url: sourceUrl,
-      is_published: isPublished,
-      is_featured: isFeatured,
-      published_at: publishedAt,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ ...baseUpdate, author_id: authorId })
     .eq("slug", originalSlug)
     .select("slug")
     .single();
 
-  if (error) {
-    if (error.message?.includes("cultural_news") || error.message?.includes("schema cache")) {
+  if (error && isMissingNewsAuthorIdColumn(error)) {
+    if (authorId) {
+      return {
+        success: false,
+        error: "Haberlere editör atamak için Supabase SQL Editor'da 'supabase/migrations/023_masthead_and_content_authors.sql' dosyasını çalıştırın.",
+      };
+    }
+    const retryRes = await supabaseAdmin
+      .from("cultural_news")
+      .update(baseUpdate)
+      .eq("slug", originalSlug)
+      .select("slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
+
+  if (error || !data) {
+    if (error?.message?.includes("cultural_news") || error?.message?.includes("schema cache")) {
       return {
         success: false,
         error: "Veritabanında 'cultural_news' tablosu eksik. Lütfen Supabase SQL Editor'da '015_cultural_news.sql' migration dosyasını çalıştırın.",
       };
     }
-    return { success: false, error: error.message };
+    return { success: false, error: error?.message || "Haber güncellenemedi" };
   }
 
+  const authorSlug = await resolveNewsAuthorSlug(authorId);
   if (data.slug !== originalSlug) {
-    revalidateNewsPaths(originalSlug);
+    revalidateNewsPaths(originalSlug, authorSlug);
   }
-  revalidateNewsPaths(data.slug);
+  revalidateNewsPaths(data.slug, authorSlug);
   return { success: true, slug: data.slug };
 }
 

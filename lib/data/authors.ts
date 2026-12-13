@@ -1,6 +1,14 @@
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
+export type PublicAuthorSummary = {
+  id: string;
+  name: string;
+  slug: string;
+  roleTitle: string;
+  avatarUrl: string | null;
+};
+
 export type PublicAuthor = {
   id: string;
   name: string;
@@ -130,6 +138,27 @@ export const getAuthorBySlug = cache(
       .eq("is_published", true);
 
     return mapAuthor(data as AuthorDbRow, count ?? 0);
+  }
+);
+
+export const getAuthorSummaryById = cache(
+  async (authorId: string | null | undefined): Promise<PublicAuthorSummary | null> => {
+    if (!authorId) return null;
+    const { data, error } = await supabaseAdmin
+      .from("authors")
+      .select("id, name, slug, role_title, avatar_url")
+      .eq("id", authorId)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return {
+      id: data.id,
+      name: data.name,
+      slug: data.slug,
+      roleTitle: data.role_title || "Kültür & Sanat Yazarı",
+      avatarUrl: data.avatar_url,
+    };
   }
 );
 

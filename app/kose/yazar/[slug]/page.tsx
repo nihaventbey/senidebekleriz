@@ -1,11 +1,11 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen, ExternalLink, Feather, Globe } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarDays, ExternalLink, Globe, Newspaper } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
-import { ColumnCard } from "@/components/columns/column-card";
+import { AuthorProfileTabs } from "@/components/columns/author-profile-tabs";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { AuthorProfileJsonLd } from "@/components/seo/column-jsonld";
 import { normalizeSocialHandle } from "@/lib/columns/categories";
@@ -14,6 +14,8 @@ import {
   getAuthorBySlug,
 } from "@/lib/data/authors";
 import { getPublishedColumns } from "@/lib/data/columns";
+import { getPublishedEventsByAuthor } from "@/lib/data/events";
+import { getPublishedNewsByAuthor } from "@/lib/data/news";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import {
   buildPageMetadataTitle,
@@ -70,7 +72,11 @@ export default async function AuthorProfilePage({ params }: Props) {
     notFound();
   }
 
-  const columns = await getPublishedColumns({ authorId: author.id, limit: 60 });
+  const [columns, authorNews, authorEvents] = await Promise.all([
+    getPublishedColumns({ authorId: author.id, limit: 60 }),
+    getPublishedNewsByAuthor(author.id, 18),
+    getPublishedEventsByAuthor(author.id, 18),
+  ]);
   const ig = normalizeSocialHandle(author.instagramHandle, "instagram");
   const xSoc = normalizeSocialHandle(author.xHandle, "x");
 
@@ -120,6 +126,18 @@ export default async function AuthorProfilePage({ params }: Props) {
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 {columns.length} yayınlanmış yazı
               </span>
+              {authorNews.length > 0 && (
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <Newspaper className="h-3.5 w-3.5" aria-hidden="true" />
+                  {authorNews.length} haber
+                </span>
+              )}
+              {authorEvents.length > 0 && (
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  {authorEvents.length} etkinlik
+                </span>
+              )}
             </div>
 
             <h1 className="font-serif text-3xl font-bold tracking-tight text-foreground sm:text-4xl md:text-[2.5rem]">
@@ -168,26 +186,11 @@ export default async function AuthorProfilePage({ params }: Props) {
         </div>
       </header>
 
-      <section className="space-y-6">
-        <h2 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl">
-          Yazarın Yazıları
-        </h2>
-
-        {columns.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-border/80 bg-muted/20 px-6 py-14 text-center space-y-2">
-            <Feather className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-            <p className="text-sm font-semibold text-foreground">
-              Bu yazarın henüz yayınlanmış yazısı bulunmuyor.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {columns.map((column) => (
-              <ColumnCard key={column.id} column={column} />
-            ))}
-          </div>
-        )}
-      </section>
+      <AuthorProfileTabs
+        columns={columns}
+        news={authorNews}
+        events={authorEvents}
+      />
     </div>
   );
 }

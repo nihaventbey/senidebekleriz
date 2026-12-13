@@ -47,11 +47,17 @@ export function NewsArticleJsonLd({
           },
         }
       : {}),
-    author: {
-      "@type": "Organization",
-      name: "Seni de Bekleriz",
-      url: effectiveBaseUrl,
-    },
+    author: news.author
+      ? {
+          "@type": "Person",
+          name: news.author.name,
+          url: `${effectiveBaseUrl}/kose/yazar/${news.author.slug}`,
+        }
+      : {
+          "@type": "Organization",
+          name: "Seni de Bekleriz",
+          url: effectiveBaseUrl,
+        },
     publisher: {
       "@type": "Organization",
       name: "Seni de Bekleriz",

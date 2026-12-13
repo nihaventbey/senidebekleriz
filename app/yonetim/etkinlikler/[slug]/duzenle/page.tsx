@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAllCities } from "@/lib/data/cities";
+import { getAdminAuthorsList } from "@/lib/data/admin-columns";
 import { getAdminEventBySlug } from "@/lib/data/admin-events";
 import { getArtistCardSettings } from "@/lib/data/site-settings";
 import { EventForm } from "@/components/admin/event-form";
@@ -18,10 +19,11 @@ type Props = {
 
 export default async function EditEventPage({ params }: Props) {
   const { slug } = await params;
-  const [event, cities, artistCardSettings] = await Promise.all([
+  const [event, cities, artistCardSettings, { authors }] = await Promise.all([
     getAdminEventBySlug(slug),
     getAllCities(),
     getArtistCardSettings(),
+    getAdminAuthorsList(),
   ]);
 
   if (!event) notFound();
@@ -34,6 +36,7 @@ export default async function EditEventPage({ params }: Props) {
       action={boundUpdate}
       deleteAction={boundDelete}
       cities={cities.map((c) => ({ slug: c.slug, name: c.name }))}
+      authors={authors}
       currentSlug={event.slug}
       defaultValues={event}
       globalShowArtistInfoCards={artistCardSettings.showArtistInfoCards}

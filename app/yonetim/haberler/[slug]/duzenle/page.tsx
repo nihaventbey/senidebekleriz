@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAllCities } from "@/lib/data/cities";
+import { getAdminAuthorsList } from "@/lib/data/admin-columns";
 import { getAdminNewsBySlug } from "@/lib/data/admin-news";
 import { updateNews, deleteNews } from "@/lib/actions/news";
 import { NewsForm } from "@/components/admin/news-form";
@@ -17,9 +18,10 @@ type Props = {
 
 export default async function EditNewsPage({ params }: Props) {
   const { slug } = await params;
-  const [news, cities] = await Promise.all([
+  const [news, cities, { authors }] = await Promise.all([
     getAdminNewsBySlug(slug),
     getAllCities(),
+    getAdminAuthorsList(),
   ]);
 
   if (!news) {
@@ -34,6 +36,7 @@ export default async function EditNewsPage({ params }: Props) {
       action={boundUpdate}
       deleteAction={boundDelete}
       cities={cities.map((c) => ({ slug: c.slug, name: c.name }))}
+      authors={authors}
       currentSlug={news.slug}
       defaultValues={{
         title: news.title,
@@ -45,6 +48,7 @@ export default async function EditNewsPage({ params }: Props) {
         city_slug: news.city_slug,
         source_name: news.source_name,
         source_url: news.source_url,
+        author_id: news.author_id,
         is_published: news.is_published,
         is_featured: news.is_featured,
       }}

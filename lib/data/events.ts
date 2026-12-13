@@ -1,5 +1,9 @@
 import { cache } from "react";
 import { getCityName } from "@/lib/cities/lookup";
+import {
+  getAuthorSummaryById,
+  type PublicAuthorSummary,
+} from "@/lib/data/authors";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   normalizeArtistInfoCard,
@@ -27,6 +31,8 @@ export type PublicEvent = {
   metaDescription: string | null;
   isFeatured: boolean;
   isFree: boolean;
+  authorId?: string | null;
+  author?: PublicAuthorSummary | null;
   publishedAt: string | null;
   artistInfoCard?: ArtistInfoCard | null;
 };
@@ -76,9 +82,18 @@ function mapEvent(row: CulturalEventRow): PublicEvent {
     metaDescription: row.meta_description,
     isFeatured: row.is_featured,
     isFree,
+    authorId: row.author_id ?? null,
     publishedAt: row.published_at,
     artistInfoCard: normalizeArtistInfoCard(row.raw_payload?.artist_info_card),
   };
+}
+
+function isMissingEventAuthorIdColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return err.code === "42703" || msg.includes("author_id");
 }
 
 export function sortEventsByClosestUpcoming(events: PublicEvent[]): PublicEvent[] {
@@ -253,11 +268,44 @@ export async function getPublishedEventSlugs(options?: { includePast?: boolean }
 
 export const getEventBySlug = cache(
   async (slug: string): Promise<PublicEvent | undefined> => {
-    const { data, error } = await publishedFilter(true)
+    const now = new Date().toISOString();
+    const { data, error } = await supabaseAdmin
+      .from("cultural_events")
+      .select("*")
+      .eq("status", "published")
+      .or(`expires_at.is.null,expires_at.gt.${now}`)
       .eq("slug", slug)
       .maybeSingle();
 
     if (error || !data) return undefined;
-    return mapEvent(data as unknown as CulturalEventRow);
+    const row = data as unknown as CulturalEventRow;
+    const mapped = mapEvent(row);
+    if (row.author_id) {
+      mapped.author = await getAuthorSummaryById(row.author_id);
+    }
+    return mapped;
   }
 );
+
+export async function getPublishedEventsByAuthor(
+  authorId: string,
+  limit = 18
+): Promise<PublicEvent[]> {
+  if (!authorId) return [];
+  const { data, error } = await publishedFilter()
+    .eq("author_id", authorId)
+    .order("starts_at", { ascending: false, nullsFirst: false })
+    .order("published_at", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    if (!isMissingEventAuthorIdColumnError(error)) {
+      console.error("getPublishedEventsByAuthor error:", error.message);
+    }
+    return [];
+  }
+
+  return sortEventsByClosestUpcoming(
+    ((data || []) as unknown as CulturalEventRow[]).map(mapEvent)
+  ).slice(0, limit);
+}

@@ -19,6 +19,7 @@ import {
   Paintbrush,
   Newspaper,
   Users,
+  BadgeCheck,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ export const adminNavSections: NavSection[] = [
       { href: "/yonetim/haberler", label: "Kültür Haberleri", icon: Newspaper },
       { href: "/yonetim/kose", label: "Köşe Yazıları", icon: Feather },
       { href: "/yonetim/yazarlar", label: "Yazarlar", icon: Users },
+      { href: "/yonetim/kunye", label: "Künye Yönetimi", icon: BadgeCheck },
       { href: "/yonetim/etkinlikler", label: "Etkinlik Takvimi", icon: CalendarDays },
       { href: "/yonetim/yazilar", label: "Rehber & Yazılar", icon: BookOpen },
     ],

@@ -31,6 +31,7 @@ import { toast } from "@/lib/toast";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import { Calendar, Link2, Loader2, RotateCw, Sparkles } from "lucide-react";
 import type { CulturalEventRow, EventType } from "@/lib/events/types";
+import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { EventActionResult } from "@/lib/actions/events";
 
 type CityOption = { slug: string; name: string };
@@ -38,6 +39,7 @@ type CityOption = { slug: string; name: string };
 type EventFormProps = {
   action: (formData: FormData) => Promise<EventActionResult>;
   cities: CityOption[];
+  authors?: AdminAuthorItem[];
   currentSlug?: string;
   initialSourceUrl?: string;
   deleteAction?: () => Promise<void>;
@@ -117,6 +119,7 @@ function toIstanbulIsoPayload(localVal: string): string {
 export function EventForm({
   action,
   cities,
+  authors = [],
   currentSlug,
   initialSourceUrl,
   deleteAction,
@@ -132,6 +135,7 @@ export function EventForm({
   const [description, setDescription] = useState(defaultValues.description || "");
   const [eventType, setEventType] = useState<EventType>(defaultValues.event_type || "duyuru");
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
+  const [authorId, setAuthorId] = useState(defaultValues.author_id || "none");
   const [venueName, setVenueName] = useState(defaultValues.venue_name || "");
   const [sourceName, setSourceName] = useState(defaultValues.source_name || "");
   const [sourceUrl, setSourceUrl] = useState(
@@ -293,6 +297,7 @@ export function EventForm({
     formData.set("description", description.trim());
     formData.set("event_type", eventType);
     formData.set("city_slug", citySlug || "none");
+    formData.set("author_id", authorId || "none");
     formData.set("venue_name", venueName.trim());
     formData.set("source_name", sourceName.trim());
     formData.set("source_url", sourceUrl.trim());
@@ -605,6 +610,38 @@ export function EventForm({
                     {cities.map((city) => (
                       <SelectItem key={city.slug} value={city.slug}>
                         {city.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="author_id" className="text-xs font-semibold">
+                  Hazırlayan Editör / Yazar
+                </Label>
+                <input type="hidden" name="author_id" value={authorId} />
+                <Select
+                  value={authorId}
+                  onValueChange={(v) => setAuthorId(v || "none")}
+                >
+                  <SelectTrigger id="author_id" className="h-9 text-xs">
+                    <SelectValue placeholder="Editör seçin">
+                      {authorId === "none"
+                        ? "Seni de Bekleriz Editörü"
+                        : (() => {
+                            const selected = authors.find((a) => a.id === authorId);
+                            if (!selected) return "Seni de Bekleriz Editörü";
+                            return `${selected.name}${!selected.is_active ? " (Pasif)" : ""}`;
+                          })()}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    <SelectItem value="none">Seni de Bekleriz Editörü</SelectItem>
+                    {authors.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                        {!a.is_active ? " (Pasif)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>

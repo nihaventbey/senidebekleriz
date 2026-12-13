@@ -70,6 +70,7 @@ export type CulturalEventRow = {
   is_free?: boolean;
   sort_order: number;
   raw_payload: Record<string, unknown> | null;
+  author_id?: string | null;
   published_at: string | null;
   expires_at: string | null;
   created_at: string;

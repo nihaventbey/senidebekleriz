@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { NewsArticleJsonLd } from "@/components/seo/news-jsonld";
+import { AuthorAvatar } from "@/components/columns/author-avatar";
 import { getSiteUrl } from "@/lib/agents/site";
 import {
   buildPageMetadataTitle,
@@ -176,6 +177,25 @@ export default async function NewsDetailPage({ params }: Props) {
             <p className="text-base sm:text-lg md:text-xl font-medium leading-relaxed text-muted-foreground border-l-4 border-primary pl-4 py-1">
               {news.summary}
             </p>
+          )}
+
+          {news.author && (
+            <div className="flex items-center gap-3 pt-1">
+              <AuthorAvatar
+                name={news.author.name}
+                avatarUrl={news.author.avatarUrl}
+                size="sm"
+              />
+              <div className="text-xs leading-snug">
+                <span className="text-muted-foreground">Editör: </span>
+                <Link
+                  href={`/kose/yazar/${news.author.slug}`}
+                  className="font-semibold text-foreground hover:text-primary hover:underline"
+                >
+                  {news.author.name}
+                </Link>
+              </div>
+            </div>
           )}
         </header>
 

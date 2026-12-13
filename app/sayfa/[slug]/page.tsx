@@ -2,8 +2,9 @@ import { sanitizeContentHtml } from "@/lib/security/html";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAllPageSlugs, getPageBySlug } from "@/lib/data/pages";
-import { getActiveAuthors } from "@/lib/data/authors";
+import { getPublicMastheadEntries } from "@/lib/data/masthead";
 import { EditorialMasthead } from "@/components/about/editorial-masthead";
+import { ContactEditorialSection } from "@/components/about/contact-editorial-section";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import {
   buildPageMetadataTitle,
@@ -58,7 +59,8 @@ export default async function PagePage({
     notFound();
   }
 
-  const authors = slug === "hakkimizda" ? await getActiveAuthors() : [];
+  const mastheadEntries =
+    slug === "hakkimizda" ? await getPublicMastheadEntries() : [];
 
   return (
     <div className="container mx-auto px-4 py-12">
@@ -74,7 +76,8 @@ export default async function PagePage({
           className="prose prose-stone mt-8 max-w-none dark:prose-invert"
           dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(page.content || "") }}
         />
-        {slug === "hakkimizda" && <EditorialMasthead authors={authors} />}
+        {slug === "hakkimizda" && <EditorialMasthead entries={mastheadEntries} />}
+        {slug === "iletisim" && <ContactEditorialSection />}
       </article>
     </div>
   );

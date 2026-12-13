@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { getAllCities } from "@/lib/data/cities";
+import { getAdminAuthorsList } from "@/lib/data/admin-columns";
 import { createNews } from "@/lib/actions/news";
 import { NewsForm } from "@/components/admin/news-form";
 
@@ -15,12 +16,16 @@ type Props = {
 
 export default async function NewNewsPage({ searchParams }: Props) {
   const { sourceUrl } = await searchParams;
-  const cities = await getAllCities();
+  const [cities, { authors }] = await Promise.all([
+    getAllCities(),
+    getAdminAuthorsList(),
+  ]);
 
   return (
     <NewsForm
       action={createNews}
       cities={cities.map((c) => ({ slug: c.slug, name: c.name }))}
+      authors={authors}
       initialSourceUrl={sourceUrl}
     />
   );

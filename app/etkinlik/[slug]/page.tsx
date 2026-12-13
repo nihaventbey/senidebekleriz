@@ -74,10 +74,12 @@ export async function generateMetadata({
     155
   );
   const cover = parseCoverImage(event.coverImage);
+  const expired = isEventExpired(event);
 
   return {
     title: seoTitle,
     description: seoDescription,
+    ...(expired ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: `/etkinlik/${slug}`,
     },
@@ -207,9 +209,27 @@ export default async function EventDetailPage({
       </div>
 
       {isEventExpired(event) && (
-        <div className="mb-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-2.5">
-          <Clock className="h-4 w-4 shrink-0" />
-          <span>Bu etkinlik tamamlanmıştır. Güncel kültür ve sanat etkinliklerini keşfetmek için etkinlikler takvimini ziyaret edebilirsiniz.</span>
+        <div className="mb-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-xs font-medium text-amber-800 dark:text-amber-300 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <Clock className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              Bu etkinlik tamamlanmıştır. Güncel kültür ve sanat programlarını
+              keşfetmeye devam edebilirsiniz.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0 font-semibold">
+            {event.citySlug && event.cityName && (
+              <Link
+                href={`/sehir/${event.citySlug}`}
+                className="underline hover:text-primary"
+              >
+                {event.cityName} Güncel Ajandası
+              </Link>
+            )}
+            <Link href="/etkinlikler" className="underline hover:text-primary">
+              Tüm Etkinlikler
+            </Link>
+          </div>
         </div>
       )}
 
@@ -228,6 +248,17 @@ export default async function EventDetailPage({
           <span className="inline-flex items-center gap-1.5">
             <MapPin className="h-4 w-4" />
             {event.venueName}
+          </span>
+        )}
+        {event.author && (
+          <span className="inline-flex items-center gap-1.5">
+            <span>Editör:</span>
+            <Link
+              href={`/kose/yazar/${event.author.slug}`}
+              className="font-semibold text-foreground hover:text-primary hover:underline"
+            >
+              {event.author.name}
+            </Link>
           </span>
         )}
       </div>

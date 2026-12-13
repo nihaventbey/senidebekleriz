@@ -1,5 +1,9 @@
 import { cache } from "react";
 import { getCityName } from "@/lib/cities/lookup";
+import {
+  getAuthorSummaryById,
+  type PublicAuthorSummary,
+} from "@/lib/data/authors";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type NewsCategory =
@@ -27,6 +31,8 @@ export type PublicNewsArticle = {
   category: NewsCategory;
   sourceName: string | null;
   sourceUrl: string | null;
+  authorId?: string | null;
+  author?: PublicAuthorSummary | null;
   isFeatured: boolean;
   publishedAt: string;
   updatedAt: string;
@@ -43,6 +49,7 @@ export type CulturalNewsRow = {
   category: string;
   source_name: string | null;
   source_url: string | null;
+  author_id?: string | null;
   is_published: boolean;
   is_featured: boolean;
   published_at: string | null;
@@ -50,7 +57,15 @@ export type CulturalNewsRow = {
   updated_at: string;
 };
 
-function mapNews(row: CulturalNewsRow): PublicNewsArticle {
+function isMissingAuthorIdColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return err.code === "42703" || msg.includes("author_id");
+}
+
+function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): PublicNewsArticle {
   return {
     id: row.id,
     title: row.title,
@@ -63,6 +78,8 @@ function mapNews(row: CulturalNewsRow): PublicNewsArticle {
     category: (row.category as NewsCategory) || "genel",
     sourceName: row.source_name,
     sourceUrl: row.source_url,
+    authorId: row.author_id ?? null,
+    author: author ?? null,
     isFeatured: row.is_featured,
     publishedAt: row.published_at || row.created_at,
     updatedAt: row.updated_at,
@@ -162,9 +179,37 @@ export const getNewsBySlug = cache(
       .maybeSingle();
 
     if (error || !data) return undefined;
-    return mapNews(data as CulturalNewsRow);
+    const row = data as CulturalNewsRow;
+    const author = row.author_id
+      ? await getAuthorSummaryById(row.author_id)
+      : null;
+    return mapNews(row, author);
   }
 );
+
+export async function getPublishedNewsByAuthor(
+  authorId: string,
+  limit = 18
+): Promise<PublicNewsArticle[]> {
+  if (!authorId) return [];
+  const { data, error } = await supabaseAdmin
+    .from("cultural_news")
+    .select(NEWS_CARD_FIELDS)
+    .eq("is_published", true)
+    .eq("author_id", authorId)
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    if (!isMissingAuthorIdColumnError(error)) {
+      console.error("getPublishedNewsByAuthor error:", error.message);
+    }
+    return [];
+  }
+
+  return (data || []).map((r) => mapNews(r as CulturalNewsRow));
+}
 
 export async function getRelatedNews(
   currentSlug: string,

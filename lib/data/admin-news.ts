@@ -11,6 +11,7 @@ export type AdminNewsListItem = {
   cover_image: string | null;
   source_name: string | null;
   source_url: string | null;
+  author_id?: string | null;
   is_published: boolean;
   is_featured: boolean;
   published_at: string | null;

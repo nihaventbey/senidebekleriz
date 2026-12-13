@@ -3,76 +3,97 @@ import { ArrowUpRight, BookOpen, Feather, Mail } from "lucide-react";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
 import { Badge } from "@/components/ui/badge";
 import {
-  buildMastheadSections,
-  type MastheadMember,
+  groupMastheadEntries,
+  type PublicMastheadEntry,
 } from "@/lib/about/masthead";
-import type { PublicAuthor } from "@/lib/data/authors";
 import { cn } from "@/lib/utils";
 
 type EditorialMastheadProps = {
-  authors: PublicAuthor[];
+  entries: PublicMastheadEntry[];
 };
 
-function MastheadAuthorCard({ member }: { member: MastheadMember }) {
-  const { author, mastheadRole, group, href } = member;
-  const isOwner = group === "owner";
+function MastheadEntryCard({
+  entry,
+  featured,
+}: {
+  entry: PublicMastheadEntry;
+  featured: boolean;
+}) {
+  const cardClasses = cn(
+    "@container relative rounded-2xl border border-border/70 bg-card p-5 shadow-xs transition-[border-color,box-shadow]",
+    entry.href &&
+      "hover:border-primary/40 hover:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary",
+    featured &&
+      "bg-gradient-to-br from-amber-500/[0.06] via-card to-card p-6"
+  );
+
+  const linkClasses =
+    "transition-colors hover:text-primary after:absolute after:inset-0 focus-visible:outline-none";
 
   return (
     <li>
-      <article
-        className={cn(
-          "@container relative rounded-2xl border border-border/70 bg-card p-5 shadow-xs transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary",
-          isOwner &&
-            "bg-gradient-to-br from-amber-500/[0.06] via-card to-card p-6"
-        )}
-      >
+      <article className={cardClasses}>
         <div className="flex flex-col gap-4 @sm:flex-row @sm:items-start">
           <AuthorAvatar
-            name={author.name}
-            avatarUrl={author.avatarUrl}
-            size={isOwner ? "lg" : "md"}
+            name={entry.displayName}
+            avatarUrl={entry.avatarUrl}
+            size={featured ? "lg" : "md"}
           />
           <div className="min-w-0 flex-1 space-y-2">
             <header className="space-y-1.5">
               <Badge
-                variant={isOwner ? "default" : "secondary"}
+                variant={featured ? "default" : "secondary"}
                 className="text-[11px] font-semibold"
               >
-                {mastheadRole}
+                {entry.roleTitle}
               </Badge>
               <h4 className="font-serif text-lg font-bold tracking-tight text-foreground @sm:text-xl">
-                <Link
-                  href={href}
-                  className="transition-colors hover:text-primary after:absolute after:inset-0 focus-visible:outline-none"
-                >
-                  {author.name}
-                </Link>
+                {entry.href ? (
+                  entry.isExternal ? (
+                    <a
+                      href={entry.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={linkClasses}
+                    >
+                      {entry.displayName}
+                    </a>
+                  ) : (
+                    <Link href={entry.href} className={linkClasses}>
+                      {entry.displayName}
+                    </Link>
+                  )
+                ) : (
+                  <span>{entry.displayName}</span>
+                )}
               </h4>
             </header>
 
-            {author.specialty && (
+            {entry.specialty && (
               <p className="text-xs font-medium text-muted-foreground">
-                {author.specialty}
+                {entry.specialty}
               </p>
             )}
 
-            {author.bio && (
+            {entry.bio && (
               <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                {author.bio}
+                {entry.bio}
               </p>
             )}
 
             <footer className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                {author.columnCount > 0
-                  ? `${author.columnCount} yayınlanmış yazı`
+                {entry.columnCount > 0
+                  ? `${entry.columnCount} yayınlanmış yazı`
                   : "Yayın ekibi"}
               </span>
-              <span className="inline-flex items-center gap-1 font-medium text-primary">
-                Yazar sayfası
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
+              {entry.href && (
+                <span className="inline-flex items-center gap-1 font-medium text-primary">
+                  {entry.authorSlug ? "Yazar sayfası" : "Profil bağlantısı"}
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              )}
             </footer>
           </div>
         </div>
@@ -81,46 +102,14 @@ function MastheadAuthorCard({ member }: { member: MastheadMember }) {
   );
 }
 
-function MastheadGroupSection({
-  title,
-  members,
-  featuredSingleColumn = false,
-}: {
-  title: string;
-  members: MastheadMember[];
-  featuredSingleColumn?: boolean;
-}) {
-  if (members.length === 0) return null;
-
-  return (
-    <div className="space-y-3">
-      <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {title}
-      </h3>
-      <ul
-        role="list"
-        className={cn(
-          featuredSingleColumn
-            ? "space-y-4"
-            : "grid gap-4 sm:grid-cols-2"
-        )}
-      >
-        {members.map((member) => (
-          <MastheadAuthorCard key={member.author.id} member={member} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /**
  * Editorial masthead ("Künye") displayed on the Hakkımızda page,
- * listing the owner, editors, and active contributors with links to their author pages.
+ * supporting both linked author profiles and independent team members.
  */
-export function EditorialMasthead({ authors }: EditorialMastheadProps) {
-  if (authors.length === 0) return null;
+export function EditorialMasthead({ entries }: EditorialMastheadProps) {
+  if (entries.length === 0) return null;
 
-  const { owners, editors, contributors } = buildMastheadSections(authors);
+  const groups = groupMastheadEntries(entries);
 
   return (
     <section
@@ -136,26 +125,38 @@ export function EditorialMasthead({ authors }: EditorialMastheadProps) {
           Künye
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-          Seni de Bekleriz yayın ekibi ve yazar kadrosu. Profillere dokunarak
-          yazarların tüm yazılarına ulaşabilirsiniz.
+          Seni de Bekleriz yayın ekibi ve yazar kadrosu. Yazar profillerine
+          tıklayarak ilgili kişinin köşe yazılarına, haberlerine ve
+          etkinliklerine ulaşabilirsiniz.
         </p>
       </div>
 
-      <MastheadGroupSection
-        title="Site Sahibi"
-        members={owners}
-        featuredSingleColumn
-      />
-
-      <MastheadGroupSection
-        title="Haber ve Etkinlik Editörleri"
-        members={editors}
-      />
-
-      <MastheadGroupSection
-        title="Yazar Kadrosu"
-        members={contributors}
-      />
+      {groups.map((group, groupIndex) => {
+        const singleFeatured = groupIndex === 0 && group.members.length === 1;
+        return (
+          <div key={group.title ?? `ungrouped-${groupIndex}`} className="space-y-3">
+            {group.title && (
+              <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                {group.title}
+              </h3>
+            )}
+            <ul
+              role="list"
+              className={cn(
+                singleFeatured ? "space-y-4" : "grid gap-4 sm:grid-cols-2"
+              )}
+            >
+              {group.members.map((entry) => (
+                <MastheadEntryCard
+                  key={entry.id}
+                  entry={entry}
+                  featured={singleFeatured}
+                />
+              ))}
+            </ul>
+          </div>
+        );
+      })}
 
       <div className="flex flex-wrap items-center gap-4 border-t border-border/50 pt-5 text-sm">
         <Link

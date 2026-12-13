@@ -92,17 +92,17 @@ export default async function HomePage() {
       {/* 2. Netflix Tarzı Kategorik Kültür & Sanat Vitrini (Arkeoloji, Restorasyon, Sinema, Müze) */}
       <NetflixNewsRails groupedNews={groupedNews} />
 
-      {/* 2.5 Köşe & İnceleme Yazıları (Yayınlanmış yazı varsa görünür) */}
+      {/* 2.5 Köşe & Dergi (Öykü, Şiir, Makale ve İnceleme Yazıları) */}
       <ColumnsShowcaseSection columns={featuredColumns} />
 
-      {/* 3. Kültür Dosyaları & Derinlemesine Şehir Rehberleri */}
+      {/* 3. Güncel Kültür Ajandası (Yaklaşan Etkinlik Seçkisi) */}
+      <HomeAgendaSection events={upcomingEvents} />
+
+      {/* 4. Kültür Dosyaları & Derinlemesine Şehir Rehberleri */}
       <CultureGuidesSection articles={publishedArticles} />
 
-      {/* 4. 81 İl Kültür Rotası */}
+      {/* 5. 81 İl Kültür Rotası */}
       <PopularCitiesSection cities={popularCities} />
-
-      {/* 5. Güncel Kültür Ajandası (Yaklaşan Etkinlikler - AI beslemeli) */}
-      <HomeAgendaSection events={upcomingEvents} />
 
       {/* Reklam - Footer Öncesi Banner (Reklam pasifken sıfır boşluk) */}
       <AdBanner

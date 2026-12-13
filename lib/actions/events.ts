@@ -54,7 +54,7 @@ const VALID_EVENT_TYPES = new Set<EventType>([
   "diger",
 ]);
 
-function revalidateEventPaths(slug?: string) {
+function revalidateEventPaths(slug?: string, authorSlug?: string | null) {
   try {
     revalidatePath("/");
     revalidatePath("/etkinlikler");
@@ -63,9 +63,30 @@ function revalidateEventPaths(slug?: string) {
       revalidatePath(`/etkinlik/${slug}`);
       revalidatePath(`/yonetim/etkinlikler/${slug}/duzenle`);
     }
+    if (authorSlug) {
+      revalidatePath(`/kose/yazar/${authorSlug}`);
+    }
   } catch (err) {
     console.warn("revalidateEventPaths skipped:", err);
   }
+}
+
+function isMissingEventAuthorIdColumn(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return err.code === "42703" || msg.includes("author_id");
+}
+
+async function resolveEventAuthorSlug(authorId: string | null): Promise<string | null> {
+  if (!authorId) return null;
+  const { data } = await supabaseAdmin
+    .from("authors")
+    .select("slug")
+    .eq("id", authorId)
+    .maybeSingle();
+  return data?.slug || null;
 }
 
 async function ensureUniqueSourceUrl(
@@ -114,6 +135,9 @@ function eventFromForm(formData: FormData) {
     formData.get("artist_info_card")
   );
 
+  const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const authorId = rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+
   const rawMetaTitle = ((formData.get("meta_title") as string) || "").trim();
   const rawMetaDescription = ((formData.get("meta_description") as string) || "").trim();
 
@@ -137,6 +161,7 @@ function eventFromForm(formData: FormData) {
       starts_at: startsAt,
       ends_at: endsAt,
       cover_image: ((formData.get("cover_image") as string) || "").trim() || null,
+      author_id: authorId,
       meta_title: rawMetaTitle ? stripSiteBrandSuffix(rawMetaTitle) || null : null,
       meta_description: rawMetaDescription
         ? stripHtmlAndBoilerplate(rawMetaDescription) || null
@@ -202,6 +227,21 @@ export async function createEvent(formData: FormData): Promise<EventActionResult
 
   let { error } = await supabaseAdmin.from("cultural_events").insert(insertPayload);
 
+  if (error && isMissingEventAuthorIdColumn(error)) {
+    if (columns.author_id) {
+      return {
+        success: false,
+        error: "Etkinliklere editör atamak için Supabase SQL Editor'da 'supabase/migrations/023_masthead_and_content_authors.sql' dosyasını çalıştırın.",
+      };
+    }
+    const { author_id: _omitted, ...withoutAuthor } = insertPayload;
+    void _omitted;
+    const retryRes = await supabaseAdmin
+      .from("cultural_events")
+      .insert(withoutAuthor);
+    error = retryRes.error;
+  }
+
   if (error && isEventTypeCheckError(error)) {
     const retryRes = await supabaseAdmin
       .from("cultural_events")
@@ -216,7 +256,8 @@ export async function createEvent(formData: FormData): Promise<EventActionResult
     return { success: false, error: error.message };
   }
 
-  revalidateEventPaths(uniqueSlug);
+  const authorSlug = await resolveEventAuthorSlug(columns.author_id);
+  revalidateEventPaths(uniqueSlug, authorSlug);
   return { success: true, slug: uniqueSlug };
 }
 
@@ -286,6 +327,22 @@ export async function updateEvent(
     .update(updatePayload)
     .eq("slug", slug);
 
+  if (error && isMissingEventAuthorIdColumn(error)) {
+    if (columns.author_id) {
+      return {
+        success: false,
+        error: "Etkinliklere editör atamak için Supabase SQL Editor'da 'supabase/migrations/023_masthead_and_content_authors.sql' dosyasını çalıştırın.",
+      };
+    }
+    const { author_id: _omitted, ...withoutAuthor } = updatePayload;
+    void _omitted;
+    const retryRes = await supabaseAdmin
+      .from("cultural_events")
+      .update(withoutAuthor)
+      .eq("slug", slug);
+    error = retryRes.error;
+  }
+
   if (error && isEventTypeCheckError(error)) {
     const retryRes = await supabaseAdmin
       .from("cultural_events")
@@ -301,10 +358,11 @@ export async function updateEvent(
     return { success: false, error: error.message };
   }
 
+  const authorSlug = await resolveEventAuthorSlug(columns.author_id);
   if (uniqueSlug !== slug) {
-    revalidateEventPaths(slug);
+    revalidateEventPaths(slug, authorSlug);
   }
-  revalidateEventPaths(uniqueSlug);
+  revalidateEventPaths(uniqueSlug, authorSlug);
   return { success: true, slug: uniqueSlug };
 }
 

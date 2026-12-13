@@ -24,6 +24,7 @@ import { AiImageModal } from "@/components/admin/ai-image-modal";
 import { CoverImageInput } from "@/components/admin/cover-image-input";
 import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
 import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
+import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { NewsActionResult } from "@/lib/actions/news";
 
 type CityOption = { slug: string; name: string };
@@ -42,6 +43,7 @@ const CATEGORY_OPTIONS = [
 type NewsFormProps = {
   action: (formData: FormData) => Promise<NewsActionResult>;
   cities: CityOption[];
+  authors?: AdminAuthorItem[];
   currentSlug?: string;
   initialSourceUrl?: string;
   deleteAction?: () => Promise<void>;
@@ -55,6 +57,7 @@ type NewsFormProps = {
     city_slug?: string | null;
     source_name?: string | null;
     source_url?: string | null;
+    author_id?: string | null;
     is_published?: boolean;
     is_featured?: boolean;
   };
@@ -63,6 +66,7 @@ type NewsFormProps = {
 export function NewsForm({
   action,
   cities,
+  authors = [],
   currentSlug,
   initialSourceUrl,
   deleteAction,
@@ -78,6 +82,7 @@ export function NewsForm({
   const [category, setCategory] = useState(defaultValues.category || "kultur_sanat");
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
+  const [authorId, setAuthorId] = useState(defaultValues.author_id || "none");
   const [sourceName, setSourceName] = useState(defaultValues.source_name || "");
   const [sourceUrl, setSourceUrl] = useState(defaultValues.source_url || initialSourceUrl || "");
   const [isPublished, setIsPublished] = useState(defaultValues.is_published ?? true);
@@ -202,6 +207,7 @@ export function NewsForm({
     formData.set("content", cleanContent);
     formData.set("category", category || "kultur_sanat");
     formData.set("city_slug", citySlug || "none");
+    formData.set("author_id", authorId || "none");
     formData.set("cover_image", coverImage.trim());
     formData.set("source_name", sourceName.trim());
     formData.set("source_url", sourceUrl.trim());
@@ -506,6 +512,38 @@ export function NewsForm({
                     {cities.map((city) => (
                       <SelectItem key={city.slug} value={city.slug}>
                         {city.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="author_id" className="text-xs font-semibold">
+                  Hazırlayan Editör / Yazar
+                </Label>
+                <input type="hidden" name="author_id" value={authorId} />
+                <Select
+                  value={authorId}
+                  onValueChange={(v) => setAuthorId(v || "none")}
+                >
+                  <SelectTrigger id="author_id" className="h-9 text-xs">
+                    <SelectValue placeholder="Editör seçin">
+                      {authorId === "none"
+                        ? "Seni de Bekleriz Editörü"
+                        : (() => {
+                            const selected = authors.find((a) => a.id === authorId);
+                            if (!selected) return "Seni de Bekleriz Editörü";
+                            return `${selected.name}${!selected.is_active ? " (Pasif)" : ""}`;
+                          })()}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    <SelectItem value="none">Seni de Bekleriz Editörü</SelectItem>
+                    {authors.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.name}
+                        {!a.is_active ? " (Pasif)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>

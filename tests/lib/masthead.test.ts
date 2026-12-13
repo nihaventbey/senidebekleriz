@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { buildMastheadSections } from "@/lib/about/masthead";
+import {
+  buildFallbackMastheadEntries,
+  buildMastheadSections,
+  groupMastheadEntries,
+  type PublicMastheadEntry,
+} from "@/lib/about/masthead";
 import type { PublicAuthor } from "@/lib/data/authors";
 
 function makeAuthor(overrides: Partial<PublicAuthor>): PublicAuthor {
@@ -112,5 +117,90 @@ describe("buildMastheadSections", () => {
       editors: [],
       contributors: [],
     });
+  });
+
+  it("groups free-text masthead entries and preserves ungrouped items without a heading", () => {
+    const entries: PublicMastheadEntry[] = [
+      {
+        id: "m-3",
+        displayName: "Gökçen Ateş",
+        roleTitle: "Haber ve Etkinlik Editörü",
+        groupTitle: "Haber ve Etkinlik Editörleri",
+        bio: null,
+        avatarUrl: null,
+        href: "/kose/yazar/gokcen-ates",
+        isExternal: false,
+        authorSlug: "gokcen-ates",
+        specialty: null,
+        columnCount: 1,
+        sortOrder: 2,
+      },
+      {
+        id: "m-1",
+        displayName: "Resul Yılmaz",
+        roleTitle: "Site Sahibi",
+        groupTitle: "Site Sahibi",
+        bio: null,
+        avatarUrl: null,
+        href: "/kose/yazar/resul-yilmaz",
+        isExternal: false,
+        authorSlug: "resul-yilmaz",
+        specialty: null,
+        columnCount: 2,
+        sortOrder: 0,
+      },
+      {
+        id: "m-4",
+        displayName: "Deniz Fotoğraf",
+        roleTitle: "Görsel Danışman",
+        groupTitle: null,
+        bio: null,
+        avatarUrl: null,
+        href: null,
+        isExternal: false,
+        authorSlug: null,
+        specialty: null,
+        columnCount: 0,
+        sortOrder: 5,
+      },
+      {
+        id: "m-2",
+        displayName: "Melike Yılmaz",
+        roleTitle: "Haber ve Etkinlik Editörü",
+        groupTitle: "haber ve etkinlik editörleri",
+        bio: null,
+        avatarUrl: null,
+        href: "/kose/yazar/melike-yilmaz",
+        isExternal: false,
+        authorSlug: "melike-yilmaz",
+        specialty: null,
+        columnCount: 1,
+        sortOrder: 1,
+      },
+    ];
+
+    const groups = groupMastheadEntries(entries);
+    expect(groups).toHaveLength(3);
+    expect(groups[0].title).toBe("Site Sahibi");
+    expect(groups[0].members.map((m) => m.displayName)).toEqual(["Resul Yılmaz"]);
+
+    expect(groups[1].title).toBe("Haber ve Etkinlik Editörleri");
+    expect(groups[1].members.map((m) => m.displayName)).toEqual([
+      "Melike Yılmaz",
+      "Gökçen Ateş",
+    ]);
+
+    expect(groups[2].title).toBeNull();
+    expect(groups[2].members.map((m) => m.displayName)).toEqual(["Deniz Fotoğraf"]);
+  });
+
+  it("converts fallback active authors to unified PublicMastheadEntry list", () => {
+    const fallback = buildFallbackMastheadEntries([
+      makeAuthor({ id: "a-1", name: "Resul Yılmaz", slug: "resul-yilmaz" }),
+    ]);
+    expect(fallback).toHaveLength(1);
+    expect(fallback[0].groupTitle).toBe("Site Sahibi");
+    expect(fallback[0].roleTitle).toBe("Site Sahibi");
+    expect(fallback[0].href).toBe("/kose/yazar/resul-yilmaz");
   });
 });
