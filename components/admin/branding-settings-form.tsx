@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,7 @@ type AssetFieldProps = {
   title: string;
   description: string;
   previewUrl: string | null;
+  resetToken: number;
   fileName: string;
   urlName: string;
   clearName: string;
@@ -27,6 +28,7 @@ function BrandAssetField({
   title,
   description,
   previewUrl,
+  resetToken,
   fileName,
   urlName,
   clearName,
@@ -35,6 +37,42 @@ function BrandAssetField({
   previewContainerClassName = "bg-muted/20",
 }: AssetFieldProps) {
   const [clear, setClear] = useState(false);
+  const [urlValue, setUrlValue] = useState(previewUrl ?? "");
+  const [localFilePreview, setLocalFilePreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setUrlValue(previewUrl ?? "");
+    setClear(false);
+    setLocalFilePreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }, [previewUrl, resetToken]);
+
+  useEffect(() => {
+    return () => {
+      if (localFilePreview) {
+        URL.revokeObjectURL(localFilePreview);
+      }
+    };
+  }, [localFilePreview]);
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    setClear(false);
+    setLocalFilePreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return file ? URL.createObjectURL(file) : null;
+    });
+  }
+
+  const activePreview = clear
+    ? null
+    : localFilePreview || previewUrl || urlValue.trim() || null;
 
   return (
     <div className="space-y-3 rounded-lg border p-4">
@@ -44,14 +82,18 @@ function BrandAssetField({
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
 
-      {previewUrl && !clear ? (
+      {activePreview ? (
         <div className={`flex items-center gap-4 rounded-lg border p-3 ${previewContainerClassName}`}>
           <img
-            src={previewUrl}
+            src={activePreview}
             alt=""
             className={previewClassName}
           />
-          <p className="text-xs text-muted-foreground break-all">{previewUrl}</p>
+          <p className="text-xs text-muted-foreground break-all">
+            {localFilePreview
+              ? "Yeni dosya seçildi — kaydetmek için aşağıdaki butona basın."
+              : activePreview}
+          </p>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">Henüz yüklenmedi veya kaldırıldı.</p>
@@ -60,11 +102,12 @@ function BrandAssetField({
       <div className="space-y-2">
         <Label htmlFor={fileName}>Dosya yükle</Label>
         <Input
+          ref={fileInputRef}
           id={fileName}
           name={fileName}
           type="file"
           accept={accept}
-          onChange={() => setClear(false)}
+          onChange={handleFileChange}
         />
       </div>
 
@@ -75,8 +118,11 @@ function BrandAssetField({
           name={urlName}
           type="url"
           placeholder="https://..."
-          defaultValue={previewUrl ?? ""}
-          onChange={() => setClear(false)}
+          value={urlValue}
+          onChange={(e) => {
+            setClear(false);
+            setUrlValue(e.target.value);
+          }}
         />
       </div>
 
@@ -99,6 +145,12 @@ function BrandAssetField({
 export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [currentSettings, setCurrentSettings] = useState<BrandSettings>(settings);
+  const [resetToken, setResetToken] = useState(0);
+
+  useEffect(() => {
+    setCurrentSettings(settings);
+  }, [settings]);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,6 +161,10 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
         toast.error("Kaydedilemedi", result.error);
         return;
       }
+      if (result.settings) {
+        setCurrentSettings(result.settings);
+      }
+      setResetToken((prev) => prev + 1);
       toast.success("Kaydedildi", result.success);
       router.refresh();
     });
@@ -119,7 +175,8 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
       <BrandAssetField
         title="Site logosu"
         description="Header ve footer'da görünür. PNG, SVG veya WebP önerilir; yatay logo için şeffaf arka plan tercih edin."
-        previewUrl={settings.logoUrl}
+        previewUrl={currentSettings.logoUrl}
+        resetToken={resetToken}
         fileName="logoFile"
         urlName="logoUrl"
         clearName="clearLogo"
@@ -130,7 +187,8 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
       <BrandAssetField
         title="Site logosu (Koyu & Yüksek Kontrast tema)"
         description="Koyu ve Yüksek Kontrast temalarda otomatik görünür. Yüklenmezse ana site logosu kullanılır; açık renkli veya beyaz şeffaf PNG, SVG veya WebP önerilir."
-        previewUrl={settings.darkLogoUrl}
+        previewUrl={currentSettings.darkLogoUrl}
+        resetToken={resetToken}
         fileName="darkLogoFile"
         urlName="darkLogoUrl"
         clearName="clearDarkLogo"
@@ -142,7 +200,8 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
       <BrandAssetField
         title="Favicon"
         description="Sekme ikonu. 32×32 veya 48×48 PNG/ICO/SVG yükleyin."
-        previewUrl={settings.faviconUrl}
+        previewUrl={currentSettings.faviconUrl}
+        resetToken={resetToken}
         fileName="faviconFile"
         urlName="faviconUrl"
         clearName="clearFavicon"
@@ -153,7 +212,8 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
       <BrandAssetField
         title="Apple Touch Icon"
         description="iOS ana ekrana ekleme ikonu. 180×180 PNG önerilir."
-        previewUrl={settings.appleTouchIconUrl}
+        previewUrl={currentSettings.appleTouchIconUrl}
+        resetToken={resetToken}
         fileName="appleTouchIconFile"
         urlName="appleTouchIconUrl"
         clearName="clearAppleTouchIcon"
@@ -164,7 +224,8 @@ export function BrandingSettingsForm({ settings }: { settings: BrandSettings }) 
       <BrandAssetField
         title="Sosyal paylaşım görseli (OG)"
         description="Link paylaşıldığında görünen kapak. 1200×630 PNG veya WebP önerilir."
-        previewUrl={settings.ogImageUrl}
+        previewUrl={currentSettings.ogImageUrl}
+        resetToken={resetToken}
         fileName="ogImageFile"
         urlName="ogImageUrl"
         clearName="clearOgImage"

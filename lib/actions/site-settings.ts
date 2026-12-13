@@ -14,6 +14,7 @@ import {
   saveBrandSettings,
   getBrandSettings,
   normalizeBrandSettings,
+  type BrandSettings,
   saveArtistCardSettings,
   normalizeArtistCardSettings,
   saveAppearanceSettings,
@@ -155,7 +156,7 @@ async function resolveBrandAsset(options: {
 
 export async function updateBrandSettings(
   formData: FormData
-): Promise<{ error?: string; success?: string }> {
+): Promise<{ error?: string; success?: string; settings?: BrandSettings }> {
   await requireAdmin();
   try {
     const current = await getBrandSettings();
@@ -214,10 +215,10 @@ export async function updateBrandSettings(
     }
 
     updateTag("site-settings");
-    revalidatePath("/");
+    revalidatePath("/", "layout");
     revalidatePath("/yonetim/gorunum");
 
-    return { success: "Logo ve favicon ayarları kaydedildi." };
+    return { success: "Logo ve favicon ayarları kaydedildi.", settings };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : "Bilinmeyen hata oluştu.",

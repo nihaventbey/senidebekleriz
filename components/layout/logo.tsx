@@ -83,25 +83,25 @@ export function Logo({ className = "", compact = false, brand }: LogoProps) {
           <img
             src={lightLogoUrl}
             alt="Seni de Bekleriz"
-            className={cn(imgClasses, "brand-logo-light")}
+            className={cn(imgClasses, "brand-logo-light dark:hidden")}
           />
           <img
             src={darkLogoUrl}
             alt="Seni de Bekleriz"
-            className={cn(imgClasses, "brand-logo-dark")}
+            className={cn(imgClasses, "brand-logo-dark hidden dark:block")}
           />
         </>
       ) : lightLogoUrl ? (
         <img src={lightLogoUrl} alt="Seni de Bekleriz" className={imgClasses} />
       ) : darkLogoUrl ? (
         <>
-          <span className="brand-logo-light flex items-center gap-2.5">
+          <span className="brand-logo-light flex items-center gap-2.5 dark:hidden">
             <DefaultWordmark compact={compact} />
           </span>
           <img
             src={darkLogoUrl}
             alt="Seni de Bekleriz"
-            className={cn(imgClasses, "brand-logo-dark")}
+            className={cn(imgClasses, "brand-logo-dark hidden dark:block")}
           />
         </>
       ) : (
