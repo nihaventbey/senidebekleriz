@@ -543,14 +543,21 @@ export function stripTrailingSourceAttribution(
       }
     }
 
+    const normalizedBlock = block.replace(/\s+/g, " ").trim();
+    const hasUrlOrLink = /https?:\/\/|\[[^\]]+\]\(https?:\/\//i.test(block);
+    const isMultiLine = block.includes("\n");
+
     if (
       isNearTail &&
+      !hasUrlOrLink &&
+      !isMultiLine &&
       block.length < 280 &&
       ((normSource.length >= 4 && normBlock.endsWith(normSource)) ||
         /\|\s*[A-ZÇĞİÖŞÜa-zçğıöşü0-9\s]{3,40}\s*$/.test(block) ||
-        (!/[.!?…)"”]$/.test(block) && cleanPublisherText(block) !== block))
+        (!/[.!?…)"”]$/.test(block) &&
+          cleanPublisherText(normalizedBlock) !== normalizedBlock))
     ) {
-      const strippedCheck = cleanPublisherText(block);
+      const strippedCheck = cleanPublisherText(normalizedBlock);
       const normStripped = toAlphaNumKey(strippedCheck);
       if (
         !strippedCheck ||

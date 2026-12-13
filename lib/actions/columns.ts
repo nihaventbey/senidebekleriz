@@ -5,7 +5,6 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
-import { polishMarkdown } from "@/lib/ai/editorial";
 import {
   formatSeoDescription,
   formatSeoTitle,
@@ -105,7 +104,7 @@ export async function createColumn(
 
   const cleanTitle =
     cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)) || rawTitle;
-  const cleanContent = polishMarkdown(rawContent, cleanTitle);
+  const cleanContent = rawContent.replace(/\r\n/g, "\n").trim();
   if (!cleanContent) {
     return { success: false, error: "Yazı metni zorunludur." };
   }
@@ -214,7 +213,7 @@ export async function updateColumn(
 
   const cleanTitle =
     cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)) || rawTitle;
-  const cleanContent = polishMarkdown(rawContent, cleanTitle);
+  const cleanContent = rawContent.replace(/\r\n/g, "\n").trim();
   if (!cleanContent) {
     return { success: false, error: "Yazı metni zorunludur." };
   }

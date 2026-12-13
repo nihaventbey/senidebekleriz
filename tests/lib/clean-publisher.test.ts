@@ -7,6 +7,7 @@ import {
   stripTrailingSourceAttribution,
   normalizeAllCapsWords,
 } from "@/lib/ai/clean-publisher";
+import { polishMarkdown } from "@/lib/ai/editorial";
 
 describe("cleanPublisherText", () => {
   it("removes agency datelines at the beginning", () => {
@@ -236,5 +237,27 @@ describe("normalizeAllCapsWords & stripTrailingSourceAttribution", () => {
     );
 
     expect(cleaned).toBe("Murat Boz, Adana Merkez Park'ta kapanış konserini verdi.");
+  });
+
+  it("preserves trailing multi-line YouTube links and editorial references", () => {
+    const youtubeBlock = [
+      "Hacı Murat - https://www.youtube.com/watch?v=Qm3yWCk_pX4 ve https://www.youtube.com/watch?v=SBuxLDIfiW8",
+      "Hacı Murat Geliyor - https://www.youtube.com/watch?v=YG4mHFYP6nI",
+      "Hacı Murat'ın İntikamı - https://www.youtube.com/watch?v=JxdyaVJb93I",
+    ].join("\n");
+
+    const article = [
+      "Tolstoy'un Hacı Murat eseri yalnızca bir roman değil, beyazperdeye de taşınan güçlü bir anlatıdır.",
+      youtubeBlock,
+    ].join("\n\n");
+
+    const cleaned = stripTrailingSourceAttribution(article, "Hacı Murat");
+    expect(cleaned).toContain("https://www.youtube.com/watch?v=Qm3yWCk_pX4");
+    expect(cleaned).toContain("https://www.youtube.com/watch?v=SBuxLDIfiW8");
+    expect(cleaned).toContain("https://www.youtube.com/watch?v=YG4mHFYP6nI");
+    expect(cleaned).toContain("https://www.youtube.com/watch?v=JxdyaVJb93I");
+
+    const polished = polishMarkdown(article, "Hacı Murat");
+    expect(polished).toContain(youtubeBlock);
   });
 });
