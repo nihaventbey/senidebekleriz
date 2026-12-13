@@ -1,7 +1,11 @@
 export type ColumnCategory =
+  | "siir"
   | "oyku"
-  | "gezi"
   | "deneme"
+  | "makale"
+  | "elestiri"
+  | "dusunceler"
+  | "gezi"
   | "edebiyat"
   | "sinema"
   | "tiyatro"
@@ -14,9 +18,34 @@ export const COLUMN_CATEGORIES: ReadonlyArray<{
   description: string;
 }> = [
   {
+    key: "siir",
+    label: "Şiir",
+    description: "Yazarlarımızdan özgün şiirler, dizeler ve poetik metinler",
+  },
+  {
     key: "oyku",
     label: "Öykü",
     description: "Yazarlarımızdan özgün kısa öyküler, anlatılar ve kurgu metinler",
+  },
+  {
+    key: "deneme",
+    label: "Deneme",
+    description: "Hayata, kültüre ve zamana dair kişisel edebi denemeler",
+  },
+  {
+    key: "makale",
+    label: "Makale",
+    description: "Araştırmaya ve derinlemesine analize dayalı kültür-sanat makaleleri",
+  },
+  {
+    key: "elestiri",
+    label: "Eleştiri",
+    description: "Kitap, film, tiyatro, sergi ve sanat yapıtı eleştirileri",
+  },
+  {
+    key: "dusunceler",
+    label: "Düşünceler",
+    description: "Gündeme, topluma ve insana dair kişisel notlar ve fikir yazıları",
   },
   {
     key: "gezi",
@@ -24,14 +53,9 @@ export const COLUMN_CATEGORIES: ReadonlyArray<{
     description: "Kişisel yolculuk notları, şehir gözlemleri ve edebi seyahat izlenimleri",
   },
   {
-    key: "deneme",
-    label: "Deneme & Köşe",
-    description: "Hayata, şehir hafızasına ve kültüre dair kişisel denemeler ve köşe yazıları",
-  },
-  {
     key: "edebiyat",
-    label: "Edebiyat & Şiir",
-    description: "Kitap okumaları, şiir, yazar portreleri ve edebi çözümlemeler",
+    label: "Edebiyat",
+    description: "Kitap okumaları, yazar portreleri ve edebi çözümlemeler",
   },
   {
     key: "sinema",
@@ -56,10 +80,14 @@ export const COLUMN_CATEGORIES: ReadonlyArray<{
 ];
 
 export const COLUMN_CATEGORY_LABELS: Record<ColumnCategory, string> = {
+  siir: "Şiir",
   oyku: "Öykü",
+  deneme: "Deneme",
+  makale: "Makale",
+  elestiri: "Eleştiri",
+  dusunceler: "Düşünceler",
   gezi: "Gezi Yazısı",
-  deneme: "Deneme & Köşe",
-  edebiyat: "Edebiyat & Şiir",
+  edebiyat: "Edebiyat",
   sinema: "Sinema",
   tiyatro: "Sahne & Tiyatro",
   sanat: "Sergi & Sanat",
@@ -67,10 +95,14 @@ export const COLUMN_CATEGORY_LABELS: Record<ColumnCategory, string> = {
 };
 
 export const COLUMN_CATEGORY_DESCRIPTIONS: Record<ColumnCategory, string> = {
+  siir: "Yazarlarımızdan özgün şiirler, dizeler ve poetik metinler",
   oyku: "Yazarlarımızdan özgün kısa öyküler, anlatılar ve kurgu metinler",
+  deneme: "Hayata, kültüre ve zamana dair kişisel edebi denemeler",
+  makale: "Araştırmaya ve derinlemesine analize dayalı kültür-sanat makaleleri",
+  elestiri: "Kitap, film, tiyatro, sergi ve sanat yapıtı eleştirileri",
+  dusunceler: "Gündeme, topluma ve insana dair kişisel notlar ve fikir yazıları",
   gezi: "Kişisel yolculuk notları, şehir gözlemleri ve edebi seyahat izlenimleri",
-  deneme: "Hayata, şehir hafızasına ve kültüre dair kişisel denemeler ve köşe yazıları",
-  edebiyat: "Kitap okumaları, şiir, yazar portreleri ve edebi çözümlemeler",
+  edebiyat: "Kitap okumaları, yazar portreleri ve edebi çözümlemeler",
   sinema: "Film yazıları, yönetmen dosyaları ve festival izlenimleri",
   tiyatro: "Oyun izlenimleri, sahne sanatları ve reji notları",
   sanat: "Sergi notları, plastik sanatlar ve görsel kültür yazıları",
@@ -78,9 +110,13 @@ export const COLUMN_CATEGORY_DESCRIPTIONS: Record<ColumnCategory, string> = {
 };
 
 export const COLUMN_CATEGORY_BADGE_STYLES: Record<ColumnCategory, string> = {
+  siir: "bg-fuchsia-600/12 text-fuchsia-800 dark:text-fuchsia-300 border-fuchsia-500/25",
   oyku: "bg-orange-600/12 text-orange-800 dark:text-orange-300 border-orange-500/25",
-  gezi: "bg-teal-600/12 text-teal-800 dark:text-teal-300 border-teal-500/25",
   deneme: "bg-slate-600/12 text-slate-800 dark:text-slate-300 border-slate-500/25",
+  makale: "bg-blue-600/12 text-blue-800 dark:text-blue-300 border-blue-500/25",
+  elestiri: "bg-red-600/12 text-red-800 dark:text-red-300 border-red-500/25",
+  dusunceler: "bg-indigo-600/12 text-indigo-800 dark:text-indigo-300 border-indigo-500/25",
+  gezi: "bg-teal-600/12 text-teal-800 dark:text-teal-300 border-teal-500/25",
   edebiyat: "bg-amber-600/12 text-amber-800 dark:text-amber-300 border-amber-500/25",
   sinema: "bg-rose-600/12 text-rose-800 dark:text-rose-300 border-rose-500/25",
   tiyatro: "bg-violet-600/12 text-violet-800 dark:text-violet-300 border-violet-500/25",

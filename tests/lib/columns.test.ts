@@ -14,15 +14,23 @@ import {
 
 describe("editorial columns & authors helpers", () => {
   it("validates column categories cleanly", () => {
+    expect(isValidColumnCategory("siir")).toBe(true);
     expect(isValidColumnCategory("oyku")).toBe(true);
-    expect(isValidColumnCategory("gezi")).toBe(true);
     expect(isValidColumnCategory("deneme")).toBe(true);
+    expect(isValidColumnCategory("makale")).toBe(true);
+    expect(isValidColumnCategory("elestiri")).toBe(true);
+    expect(isValidColumnCategory("dusunceler")).toBe(true);
+    expect(isValidColumnCategory("gezi")).toBe(true);
     expect(isValidColumnCategory("edebiyat")).toBe(true);
     expect(isValidColumnCategory("sinema")).toBe(true);
     expect(isValidColumnCategory("tiyatro")).toBe(true);
     expect(isValidColumnCategory("sanat")).toBe(true);
     expect(isValidColumnCategory("muzik")).toBe(true);
+    expect(COLUMN_CATEGORY_LABELS.siir).toBe("Şiir");
     expect(COLUMN_CATEGORY_LABELS.oyku).toBe("Öykü");
+    expect(COLUMN_CATEGORY_LABELS.makale).toBe("Makale");
+    expect(COLUMN_CATEGORY_LABELS.elestiri).toBe("Eleştiri");
+    expect(COLUMN_CATEGORY_LABELS.dusunceler).toBe("Düşünceler");
     expect(COLUMN_CATEGORY_LABELS.gezi).toBe("Gezi Yazısı");
     expect(isValidColumnCategory("arkeoloji")).toBe(false);
     expect(isValidColumnCategory("")).toBe(false);

@@ -318,7 +318,7 @@ export function ColumnForm({
                 targetMaxChars={6000}
                 required
                 invalid={attemptedSubmit && !content.trim()}
-                placeholder="Öykünüzü, kişisel gezi notunuzu veya kültür yazınızı yazın. Uzun metinlerde ## Alt Başlıklar kullanabilirsiniz..."
+                placeholder="Şiirinizi, öykünüzü, makalenizi, eleştirinizi veya düşüncelerinizi yazın. Uzun metinlerde ## Alt Başlıklar kullanabilirsiniz..."
               />
             </div>
           </section>
@@ -358,7 +358,15 @@ export function ColumnForm({
                   }}
                 >
                   <SelectTrigger id="author_id" className="h-9 text-xs">
-                    <SelectValue placeholder="Yazar seçin" />
+                    <SelectValue placeholder="Yazar seçin">
+                      {authorId === "none"
+                        ? "Seni de Bekleriz Editörü"
+                        : (() => {
+                            const selected = authors.find((a) => a.id === authorId);
+                            if (!selected) return "Yazar seçin";
+                            return `${selected.name}${!selected.is_active ? " (Pasif)" : ""}`;
+                          })()}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none" className="text-xs">
@@ -383,7 +391,10 @@ export function ColumnForm({
                   onValueChange={(val) => setCategory(val || "edebiyat")}
                 >
                   <SelectTrigger id="category" className="h-9 text-xs">
-                    <SelectValue />
+                    <SelectValue placeholder="Kategori seçin">
+                      {COLUMN_CATEGORIES.find((cat) => cat.key === category)
+                        ?.label || "Kategori seçin"}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {COLUMN_CATEGORIES.map((cat) => (

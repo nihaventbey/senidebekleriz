@@ -52,7 +52,7 @@ function formatColumnDbError(message: string): string {
     message.includes("editorial_columns_category_check") ||
     (message.includes("editorial_columns") && message.includes("category"))
   ) {
-    return "Yeni yazı kategorisi ('oyku' / 'gezi') için veritabanı kısıtı güncel değil. Lütfen Supabase SQL Editor'da 'supabase/migrations/021_expand_column_categories.sql' dosyasını çalıştırın.";
+    return "Yeni yazı kategorileri ('şiir', 'makale', 'eleştiri', 'düşünceler' vb.) için veritabanı kısıtı güncel değil. Lütfen Supabase SQL Editor'da 'supabase/migrations/022_expand_column_literary_categories.sql' dosyasını çalıştırın.";
   }
   return message;
 }

@@ -323,7 +323,12 @@ export function AdminColumnsList({
               onValueChange={(val) => setCategoryFilter(val || "all")}
             >
               <SelectTrigger className="h-9 w-full text-xs sm:w-44">
-                <SelectValue placeholder="Tüm Kategoriler" />
+                <SelectValue placeholder="Tüm Kategoriler">
+                  {categoryFilter === "all"
+                    ? "Tüm Kategoriler"
+                    : COLUMN_CATEGORIES.find((c) => c.key === categoryFilter)
+                        ?.label || categoryFilter}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">
@@ -342,7 +347,14 @@ export function AdminColumnsList({
               onValueChange={(val) => setAuthorFilter(val || "all")}
             >
               <SelectTrigger className="h-9 w-full text-xs sm:w-44">
-                <SelectValue placeholder="Tüm Yazarlar" />
+                <SelectValue placeholder="Tüm Yazarlar">
+                  {authorFilter === "all"
+                    ? "Tüm Yazarlar"
+                    : authorFilter === "none"
+                      ? "Yazar Atanmamış"
+                      : authors.find((a) => a.id === authorFilter)?.name ||
+                        "Tüm Yazarlar"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">
