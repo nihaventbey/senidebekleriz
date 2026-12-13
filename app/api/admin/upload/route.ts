@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser, unauthorizedResponse } from "@/lib/auth/admin";
 import { uploadImageBuffer, uploadImageFromUrl } from "@/lib/storage/upload-image-from-url";
-import { validateNormalizedCrop } from "@/lib/media/crop-math";
+import {
+  validateBlurBackdropSpec,
+  validateNormalizedCrop,
+} from "@/lib/media/crop-math";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -35,6 +38,7 @@ export async function POST(req: NextRequest) {
         : "uploads") as "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
       const slugHint = typeof body.slugHint === "string" ? body.slugHint : "kapak";
       const crop = validateNormalizedCrop(body.crop);
+      const blurBackdrop = validateBlurBackdropSpec(body.blurBackdrop);
 
       if (!imageUrl || (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://"))) {
         return NextResponse.json(
@@ -48,6 +52,7 @@ export async function POST(req: NextRequest) {
         slugHint,
         forceReprocess: true,
         crop,
+        blurBackdrop,
       });
 
       if (!publicUrl) {
@@ -73,12 +78,21 @@ export async function POST(req: NextRequest) {
       : "uploads") as "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
     const slugHint = (formData.get("slugHint") as string) || "";
     const cropRaw = formData.get("crop");
+    const blurBackdropRaw = formData.get("blurBackdrop");
     let crop = null;
     if (typeof cropRaw === "string" && cropRaw.trim()) {
       try {
         crop = validateNormalizedCrop(JSON.parse(cropRaw));
       } catch {
         crop = null;
+      }
+    }
+    let blurBackdrop = null;
+    if (typeof blurBackdropRaw === "string" && blurBackdropRaw.trim()) {
+      try {
+        blurBackdrop = validateBlurBackdropSpec(JSON.parse(blurBackdropRaw));
+      } catch {
+        blurBackdrop = null;
       }
     }
 
@@ -107,6 +121,7 @@ export async function POST(req: NextRequest) {
       folder,
       slugHint: slugHint || file.name.replace(/\.[^.]+$/, ""),
       crop,
+      blurBackdrop,
     });
 
     if (!publicUrl) {

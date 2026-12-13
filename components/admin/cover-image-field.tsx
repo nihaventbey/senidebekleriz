@@ -140,6 +140,9 @@ export function CoverImageField({
         } else {
           body.set("file", pendingCrop.sourceFile, pendingCrop.sourceFile.name);
           body.set("crop", JSON.stringify(result.crop));
+          if (result.blurBackdrop) {
+            body.set("blurBackdrop", JSON.stringify(result.blurBackdrop));
+          }
         }
         body.set("folder", folder);
         body.set("slugHint", slug || "kapak");
@@ -155,7 +158,11 @@ export function CoverImageField({
         setSourceLabel("manual");
         setSuggestionNote(null);
         closeCropModal();
-        toast.success("Görsel kırpılarak yüklendi");
+        toast.success(
+          result.blurBackdrop
+            ? "Görsel bulanık arka planla yüklendi"
+            : "Görsel kırpılarak yüklendi"
+        );
         return;
       }
 
@@ -167,6 +174,7 @@ export function CoverImageField({
           folder,
           slugHint: slug || "kapak",
           crop: result.crop,
+          blurBackdrop: result.blurBackdrop,
         }),
       });
       const data = await res.json();
@@ -176,7 +184,11 @@ export function CoverImageField({
       setSourceLabel("manual");
       setSuggestionNote(null);
       closeCropModal();
-      toast.success("Görsel kırpılarak güncellendi");
+      toast.success(
+        result.blurBackdrop
+          ? "Görsel bulanık arka planla güncellendi"
+          : "Görsel kırpılarak güncellendi"
+      );
     } catch (error) {
       toast.error(
         "Kırpılamadı",

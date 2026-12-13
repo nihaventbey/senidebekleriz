@@ -33,6 +33,7 @@ import {
 import {
   isVerticalImage,
   probeImageDimensions,
+  type BlurBackdropSpec,
   type CropRect,
 } from "@/lib/media/crop-math";
 
@@ -221,7 +222,8 @@ export function CoverImageInput({
   async function uploadBinaryToServer(
     fileOrBlob: File | Blob,
     fileNameHint: string,
-    crop?: CropRect
+    crop?: CropRect,
+    blurBackdrop?: BlurBackdropSpec
   ) {
     const formData = new FormData();
     formData.append("file", fileOrBlob, fileNameHint);
@@ -229,6 +231,9 @@ export function CoverImageInput({
     formData.append("slugHint", slugHint || fileNameHint.replace(/\.[^.]+$/, ""));
     if (crop) {
       formData.append("crop", JSON.stringify(crop));
+    }
+    if (blurBackdrop) {
+      formData.append("blurBackdrop", JSON.stringify(blurBackdrop));
     }
 
     const res = await fetch("/api/admin/upload", {
@@ -297,13 +302,18 @@ export function CoverImageInput({
           uploadedUrl = await uploadBinaryToServer(
             pendingCrop.sourceFile,
             pendingCrop.sourceFile.name,
-            result.crop
+            result.crop,
+            result.blurBackdrop
           );
         }
         onChange(uploadedUrl);
         setPreviewVersion(Date.now());
         closeCropModal();
-        toast.success("Görsel kırpılarak WebP formatında yüklendi!");
+        toast.success(
+          result.blurBackdrop
+            ? "Görsel bulanık arka planla WebP formatında yüklendi!"
+            : "Görsel kırpılarak WebP formatında yüklendi!"
+        );
         return;
       }
 
@@ -315,6 +325,7 @@ export function CoverImageInput({
           folder,
           slugHint: slugHint || "kapak",
           crop: result.crop,
+          blurBackdrop: result.blurBackdrop,
         }),
       });
       const data = await res.json();
@@ -325,7 +336,11 @@ export function CoverImageInput({
       onChange(data.url);
       setPreviewVersion(Date.now());
       closeCropModal();
-      toast.success("Görsel kırpılarak WebP formatında güncellendi!");
+      toast.success(
+        result.blurBackdrop
+          ? "Görsel bulanık arka planla WebP formatında güncellendi!"
+          : "Görsel kırpılarak WebP formatında güncellendi!"
+      );
     } catch (err) {
       toast.error(
         "Kırpma kaydedilemedi",

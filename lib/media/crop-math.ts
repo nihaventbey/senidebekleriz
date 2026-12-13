@@ -219,6 +219,119 @@ export function validateNormalizedCrop(raw: unknown): CropRect | null {
   };
 }
 
+export type BlurBackdropSpec = {
+  /** Target output aspect ratio (width / height), e.g. 16/9, 4/3, 1, 4/5 */
+  aspectRatio: number;
+  /** Blur radius in px (preview & scaled output) */
+  blurRadius: number;
+  /** Background dark overlay opacity (0..0.65) */
+  darken: number;
+  /** Foreground image scale inside frame (0.65..1.0) */
+  fgScale: number;
+  /** Normalized foreground pan offset (-0.5..0.5) */
+  offsetX: number;
+  /** Normalized foreground pan offset (-0.5..0.5) */
+  offsetY: number;
+};
+
+export type BlurBackdropLayout = {
+  fgW: number;
+  fgH: number;
+  fgLeft: number;
+  fgTop: number;
+  maxShiftX: number;
+  maxShiftY: number;
+};
+
+/**
+ * Validates and clamps an untrusted blur-backdrop payload.
+ */
+export function validateBlurBackdropSpec(
+  raw: unknown
+): BlurBackdropSpec | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+
+  const record = raw as Record<string, unknown>;
+  const aspectRatio = Number(record.aspectRatio);
+  const blurRadius = Number(record.blurRadius);
+  const darken = Number(record.darken);
+  const fgScale = Number(record.fgScale);
+  const offsetX = Number(record.offsetX ?? 0);
+  const offsetY = Number(record.offsetY ?? 0);
+
+  if (
+    !Number.isFinite(aspectRatio) ||
+    !Number.isFinite(blurRadius) ||
+    !Number.isFinite(darken) ||
+    !Number.isFinite(fgScale) ||
+    !Number.isFinite(offsetX) ||
+    !Number.isFinite(offsetY)
+  ) {
+    return null;
+  }
+
+  return {
+    aspectRatio: clamp(aspectRatio, 0.5, 3.0),
+    blurRadius: clamp(blurRadius, 4, 48),
+    darken: clamp(darken, 0, 0.65),
+    fgScale: clamp(fgScale, 0.65, 1.0),
+    offsetX: clamp(offsetX, -0.5, 0.5),
+    offsetY: clamp(offsetY, -0.5, 0.5),
+  };
+}
+
+/**
+ * Computes contain-fit foreground dimensions and clamped pixel placement inside
+ * a blurred-backdrop output frame of `outW x outH`.
+ */
+export function computeBlurBackdropLayout(params: {
+  imgW: number;
+  imgH: number;
+  outW: number;
+  outH: number;
+  fgScale: number;
+  offsetX: number;
+  offsetY: number;
+}): BlurBackdropLayout {
+  const imgW = Math.max(1, params.imgW || 1);
+  const imgH = Math.max(1, params.imgH || 1);
+  const outW = Math.max(1, Math.round(params.outW || 1));
+  const outH = Math.max(1, Math.round(params.outH || 1));
+  const fgScale = clamp(params.fgScale, 0.65, 1.0);
+
+  const fitScale = Math.min((outW * fgScale) / imgW, (outH * fgScale) / imgH);
+  const fgW = Math.max(1, Math.min(outW, Math.round(imgW * fitScale)));
+  const fgH = Math.max(1, Math.min(outH, Math.round(imgH * fitScale)));
+
+  const maxShiftX = Math.max(0, (outW - fgW) / 2);
+  const maxShiftY = Math.max(0, (outH - fgH) / 2);
+
+  const shiftX = clamp(params.offsetX, -0.5, 0.5) * 2 * maxShiftX;
+  const shiftY = clamp(params.offsetY, -0.5, 0.5) * 2 * maxShiftY;
+
+  const fgLeft = clamp(
+    Math.round((outW - fgW) / 2 + shiftX),
+    0,
+    Math.max(0, outW - fgW)
+  );
+  const fgTop = clamp(
+    Math.round((outH - fgH) / 2 + shiftY),
+    0,
+    Math.max(0, outH - fgH)
+  );
+
+  return {
+    fgW,
+    fgH,
+    fgLeft,
+    fgTop,
+    maxShiftX,
+    maxShiftY,
+  };
+}
+
 /**
  * Browser-only helper that loads an object URL in memory to inspect its pixel dimensions.
  */

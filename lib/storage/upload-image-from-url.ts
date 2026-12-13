@@ -3,7 +3,12 @@ import { BROWSER_USER_AGENT } from "@/lib/ai/extract-page-images";
 import { slugify } from "@/lib/slugify";
 import { cleanPublisherText, cleanAgencySlug } from "@/lib/ai/clean-publisher";
 import { parseCoverImage, formatCoverImageUrl } from "@/lib/media/cover-position";
-import { computePixelExtractRect, type CropRect } from "@/lib/media/crop-math";
+import {
+  computeBlurBackdropLayout,
+  computePixelExtractRect,
+  type BlurBackdropSpec,
+  type CropRect,
+} from "@/lib/media/crop-math";
 
 export const MEDIA_BUCKET = "media";
 
@@ -69,11 +74,74 @@ function normalizeWebpStoragePath(
  */
 export async function convertBufferToCleanWebp(
   inputBuffer: Buffer,
-  options?: { crop?: CropRect | null; maxDimension?: number }
+  options?: {
+    crop?: CropRect | null;
+    blurBackdrop?: BlurBackdropSpec | null;
+    maxDimension?: number;
+  }
 ): Promise<Buffer> {
   const sharpMod = await import("sharp");
   const sharpFn = sharpMod.default || sharpMod;
   const maxDim = options?.maxDimension ?? MAX_IMAGE_DIMENSION;
+
+  if (options?.blurBackdrop) {
+    const { data: orientedBuf, info } = await sharpFn(inputBuffer, {
+      failOn: "none",
+    })
+      .rotate()
+      .toBuffer({ resolveWithObject: true });
+
+    if (info.width > 1 && info.height > 1) {
+      const spec = options.blurBackdrop;
+      const outW =
+        spec.aspectRatio >= 1
+          ? Math.max(64, Math.round(maxDim))
+          : Math.max(64, Math.round(maxDim * spec.aspectRatio));
+      const outH =
+        spec.aspectRatio >= 1
+          ? Math.max(64, Math.round(maxDim / spec.aspectRatio))
+          : Math.max(64, Math.round(maxDim));
+
+      const bgBlurSigma = Math.max(2, Math.min(40, spec.blurRadius * 0.75));
+      const brightness = Math.max(0.35, 1 - spec.darken);
+
+      const layout = computeBlurBackdropLayout({
+        imgW: info.width,
+        imgH: info.height,
+        outW,
+        outH,
+        fgScale: spec.fgScale,
+        offsetX: spec.offsetX,
+        offsetY: spec.offsetY,
+      });
+
+      const fgBuf = await sharpFn(orientedBuf)
+        .resize(layout.fgW, layout.fgH, { fit: "fill" })
+        .toBuffer();
+
+      const shadowSvg = Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${outW}" height="${outH}">
+          <defs>
+            <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="12"/>
+            </filter>
+          </defs>
+          <rect x="${layout.fgLeft}" y="${Math.min(Math.max(0, outH - layout.fgH), layout.fgTop + 6)}" width="${layout.fgW}" height="${layout.fgH}" rx="10" ry="10" fill="rgba(0,0,0,0.42)" filter="url(#s)"/>
+        </svg>`
+      );
+
+      return sharpFn(orientedBuf)
+        .resize(outW, outH, { fit: "cover", position: "centre" })
+        .blur(bgBlurSigma)
+        .modulate({ brightness })
+        .composite([
+          { input: shadowSvg, left: 0, top: 0 },
+          { input: fgBuf, left: layout.fgLeft, top: layout.fgTop },
+        ])
+        .webp({ quality: WEBP_QUALITY, effort: 4 })
+        .toBuffer();
+    }
+  }
 
   if (options?.crop) {
     const { data: orientedBuf, info } = await sharpFn(inputBuffer, {
@@ -122,6 +190,7 @@ export async function uploadImageBuffer(
         folder: "news" | "events" | "articles" | "places" | "cities" | "columns" | "authors" | "uploads";
         slugHint?: string;
         crop?: CropRect | null;
+        blurBackdrop?: BlurBackdropSpec | null;
       }
 ): Promise<string | null> {
   const mime = (contentType || "image/jpeg").split(";")[0].trim().toLowerCase();
@@ -140,16 +209,21 @@ export async function uploadImageBuffer(
 
   const cropOption =
     typeof storagePathOrOptions === "object" ? storagePathOrOptions.crop : undefined;
+  const blurBackdropOption =
+    typeof storagePathOrOptions === "object"
+      ? storagePathOrOptions.blurBackdrop
+      : undefined;
   const maxDimension =
     typeof storagePathOrOptions === "object" &&
     storagePathOrOptions.folder === "authors" &&
-    cropOption
+    (cropOption || blurBackdropOption)
       ? 800
       : MAX_IMAGE_DIMENSION;
 
   try {
     finalBytes = await convertBufferToCleanWebp(bytes, {
       crop: cropOption,
+      blurBackdrop: blurBackdropOption,
       maxDimension,
     });
   } catch (err) {
@@ -197,6 +271,7 @@ export async function uploadImageFromUrl(
         slugHint?: string;
         forceReprocess?: boolean;
         crop?: CropRect | null;
+        blurBackdrop?: BlurBackdropSpec | null;
       }
 ): Promise<string | null> {
   try {

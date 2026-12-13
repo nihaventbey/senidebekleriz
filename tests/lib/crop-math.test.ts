@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import sharp from "sharp";
 import { convertBufferToCleanWebp } from "@/lib/storage/upload-image-from-url";
 import {
+  computeBlurBackdropLayout,
   computeCoverFit,
   computeOffsetForFocalPreset,
   computePixelExtractRect,
   isVerticalImage,
+  validateBlurBackdropSpec,
   validateNormalizedCrop,
 } from "@/lib/media/crop-math";
 
@@ -157,5 +159,71 @@ describe("crop-math geometry & validation helpers", () => {
     expect(meta.format).toBe("webp");
     expect(meta.width).toBe(120);
     expect(meta.height).toBe(120);
+  });
+
+  it("validates blur-backdrop specs and computes contained foreground placement", () => {
+    expect(validateBlurBackdropSpec(null)).toBeNull();
+    expect(validateBlurBackdropSpec({ aspectRatio: "bad" })).toBeNull();
+
+    const clamped = validateBlurBackdropSpec({
+      aspectRatio: 16 / 9,
+      blurRadius: 100,
+      darken: -0.5,
+      fgScale: 0.4,
+      offsetX: 2,
+      offsetY: -2,
+    });
+    expect(clamped).toEqual({
+      aspectRatio: 16 / 9,
+      blurRadius: 48,
+      darken: 0,
+      fgScale: 0.65,
+      offsetX: 0.5,
+      offsetY: -0.5,
+    });
+
+    const layout = computeBlurBackdropLayout({
+      imgW: 800,
+      imgH: 1200,
+      outW: 1600,
+      outH: 900,
+      fgScale: 0.9,
+      offsetX: 0,
+      offsetY: 0,
+    });
+    expect(layout.fgH).toBe(810);
+    expect(layout.fgW).toBe(540);
+    expect(layout.fgLeft).toBe(530);
+    expect(layout.fgTop).toBe(45);
+  });
+
+  it("composites a vertical image over a blurred 16:9 backdrop with Sharp cleanly", async () => {
+    const verticalPng = await sharp({
+      create: {
+        width: 120,
+        height: 200,
+        channels: 3,
+        background: { r: 210, g: 130, b: 55 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const compositedWebp = await convertBufferToCleanWebp(verticalPng, {
+      maxDimension: 800,
+      blurBackdrop: {
+        aspectRatio: 16 / 9,
+        blurRadius: 24,
+        darken: 0.22,
+        fgScale: 0.92,
+        offsetX: 0,
+        offsetY: 0,
+      },
+    });
+
+    const meta = await sharp(compositedWebp).metadata();
+    expect(meta.format).toBe("webp");
+    expect(meta.width).toBe(800);
+    expect(meta.height).toBe(450);
   });
 });
