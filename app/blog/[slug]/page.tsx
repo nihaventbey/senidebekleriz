@@ -122,7 +122,7 @@ export default async function BlogArticlePage({
       />
 
       <div className="container mx-auto px-4 py-10 md:py-12">
-        <div className="mx-auto max-w-3xl">
+        <div className="site-reading-measure">
           <div className="mb-8">
             <AdBanner
               slot="article-content-top"

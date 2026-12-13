@@ -8,11 +8,14 @@ import {
   OctagonXIcon,
   Loader2Icon,
 } from "lucide-react";
+import { useSitePreferences } from "@/components/layout/site-preferences-provider";
 
 export function AppToaster(props: ToasterProps) {
+  const { isDark, mounted } = useSitePreferences();
+
   return (
     <Sonner
-      theme="light"
+      theme={mounted ? (isDark ? "dark" : "light") : "system"}
       position="top-right"
       richColors
       closeButton

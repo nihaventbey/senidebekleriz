@@ -15,6 +15,11 @@ import {
   normalizeArtistCardSettings,
   type ArtistCardSettings,
 } from "@/lib/settings/artist-cards";
+import {
+  DEFAULT_APPEARANCE_SETTINGS,
+  normalizeAppearanceSettings,
+  type AppearanceSettings,
+} from "@/lib/settings/appearance";
 
 export {
   DEFAULT_HERO_SETTINGS,
@@ -36,10 +41,17 @@ export {
   type ArtistCardSettings,
 } from "@/lib/settings/artist-cards";
 
+export {
+  DEFAULT_APPEARANCE_SETTINGS,
+  normalizeAppearanceSettings,
+  type AppearanceSettings,
+} from "@/lib/settings/appearance";
+
 const SETTINGS_BUCKET = "site-settings";
 const HERO_SETTINGS_PATH = "settings/hero.json";
 const BRAND_SETTINGS_PATH = "settings/branding.json";
 const ARTIST_CARD_SETTINGS_PATH = "settings/artist-cards.json";
+const APPEARANCE_SETTINGS_PATH = "settings/appearance.json";
 
 async function ensureSettingsBucket(): Promise<void> {
   const { data } = await supabaseAdmin.storage.getBucket(SETTINGS_BUCKET);
@@ -161,6 +173,44 @@ export async function saveArtistCardSettings(
   const { error } = await supabaseAdmin.storage
     .from(SETTINGS_BUCKET)
     .upload(ARTIST_CARD_SETTINGS_PATH, Buffer.from(payload), {
+      contentType: "application/json",
+      cacheControl: "0",
+      upsert: true,
+    });
+
+  if (error) return { error: error.message };
+  return {};
+}
+
+export const getAppearanceSettings = unstable_cache(
+  async (): Promise<AppearanceSettings> => {
+    try {
+      const { data, error } = await supabaseAdmin.storage
+        .from(SETTINGS_BUCKET)
+        .download(APPEARANCE_SETTINGS_PATH);
+
+      if (error || !data) return DEFAULT_APPEARANCE_SETTINGS;
+
+      const text = await data.text();
+      return normalizeAppearanceSettings(JSON.parse(text));
+    } catch {
+      return DEFAULT_APPEARANCE_SETTINGS;
+    }
+  },
+  ["site-settings-appearance"],
+  { revalidate: 3600, tags: ["site-settings"] }
+);
+
+export async function saveAppearanceSettings(
+  settings: AppearanceSettings
+): Promise<{ error?: string }> {
+  const payload = JSON.stringify(normalizeAppearanceSettings(settings), null, 2);
+
+  await ensureSettingsBucket();
+
+  const { error } = await supabaseAdmin.storage
+    .from(SETTINGS_BUCKET)
+    .upload(APPEARANCE_SETTINGS_PATH, Buffer.from(payload), {
       contentType: "application/json",
       cacheControl: "0",
       upsert: true,

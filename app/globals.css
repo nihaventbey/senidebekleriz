@@ -48,6 +48,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: oklch(0.99 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -80,9 +81,15 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.58 0.12 174);
+  --site-prose-size: 1.03rem;
+  --site-literary-size: 1.125rem;
+  --site-prose-lh: 1.8;
+  --site-para-gap: 1.25em;
+  --site-measure-max: 48rem;
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.12 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.16 0 0);
@@ -94,12 +101,12 @@
   --secondary: oklch(0.24 0.02 80);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.24 0 0);
-  --muted-foreground: oklch(0.65 0 0);
+  --muted-foreground: oklch(0.7 0 0);
   --accent: oklch(0.24 0.03 80);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
   --ring: oklch(0.65 0.12 174);
   --chart-1: oklch(0.7 0.14 174);
   --chart-2: oklch(0.6 0.12 80);
@@ -112,8 +119,122 @@
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.24 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-border: oklch(1 0 0 / 12%);
   --sidebar-ring: oklch(0.65 0.12 174);
+}
+
+html[data-site-theme="sepia"] {
+  color-scheme: light;
+  --background: #f7f1e3;
+  --foreground: #2b2118;
+  --card: #efe5cf;
+  --card-foreground: #2b2118;
+  --popover: #f3ead6;
+  --popover-foreground: #2b2118;
+  --primary: #8c3f19;
+  --primary-foreground: #fffaf0;
+  --secondary: #e7d9bd;
+  --secondary-foreground: #2b2118;
+  --muted: #eadec7;
+  --muted-foreground: #665442;
+  --accent: #e5d6b8;
+  --accent-foreground: #2b2118;
+  --destructive: #b42318;
+  --border: #d9c7a8;
+  --input: #d9c7a8;
+  --ring: #8c3f19;
+  --sidebar: #f0e6d0;
+  --sidebar-foreground: #2b2118;
+  --sidebar-primary: #8c3f19;
+  --sidebar-primary-foreground: #fffaf0;
+  --sidebar-accent: #e5d6b8;
+  --sidebar-accent-foreground: #2b2118;
+  --sidebar-border: #d9c7a8;
+  --sidebar-ring: #8c3f19;
+}
+
+html[data-site-theme="contrast"] {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0a0a0a;
+  --card-foreground: #ffffff;
+  --popover: #0a0a0a;
+  --popover-foreground: #ffffff;
+  --primary: #ffe14d;
+  --primary-foreground: #000000;
+  --secondary: #161616;
+  --secondary-foreground: #ffffff;
+  --muted: #141414;
+  --muted-foreground: #e5e5e5;
+  --accent: #1f1f1f;
+  --accent-foreground: #ffffff;
+  --destructive: #ff6b6b;
+  --border: #ffffff;
+  --input: #ffffff;
+  --ring: #ffe14d;
+  --sidebar: #000000;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #ffe14d;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #ffffff;
+  --sidebar-ring: #ffe14d;
+}
+
+html[data-site-theme="contrast"] :where(a:any-link, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid #ffe14d;
+  outline-offset: 3px;
+}
+
+html[data-site-size="sm"] {
+  --site-prose-size: 0.94rem;
+  --site-literary-size: 0.98rem;
+}
+html[data-site-size="md"] {
+  --site-prose-size: 1.03rem;
+  --site-literary-size: 1.125rem;
+}
+html[data-site-size="lg"] {
+  --site-prose-size: 1.18rem;
+  --site-literary-size: 1.28rem;
+}
+html[data-site-size="xl"] {
+  --site-prose-size: 1.34rem;
+  --site-literary-size: 1.45rem;
+}
+
+html[data-site-lh="snug"] {
+  --site-prose-lh: 1.45;
+  --site-para-gap: 0.85em;
+}
+html[data-site-lh="relaxed"] {
+  --site-prose-lh: 1.8;
+  --site-para-gap: 1.25em;
+}
+html[data-site-lh="loose"] {
+  --site-prose-lh: 2.3;
+  --site-para-gap: 1.85em;
+}
+
+html[data-site-measure="narrow"] {
+  --site-measure-max: 36rem;
+}
+html[data-site-measure="normal"] {
+  --site-measure-max: 48rem;
+}
+html[data-site-measure="wide"] {
+  --site-measure-max: 70rem;
+}
+
+html[data-site-motion="reduce"] *,
+html[data-site-motion="reduce"] *::before,
+html[data-site-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @layer base {
@@ -137,8 +258,21 @@
     background-image: radial-gradient(circle, oklch(0.58 0.12 174 / 0.06) 1px, transparent 1px);
     background-size: 24px 24px;
   }
+  .dark .bg-grid-pattern {
+    background-image: radial-gradient(circle, oklch(0.65 0.12 174 / 0.12) 1px, transparent 1px);
+  }
   .bg-hero-gradient {
     background: linear-gradient(135deg, oklch(0.58 0.12 174 / 0.08) 0%, oklch(0.96 0.02 80 / 0.5) 50%, oklch(0.96 0.03 80 / 0.3) 100%);
+  }
+  .dark .bg-hero-gradient {
+    background: linear-gradient(135deg, oklch(0.65 0.12 174 / 0.14) 0%, oklch(0.18 0.02 240 / 0.6) 50%, oklch(0.15 0.01 80 / 0.4) 100%);
+  }
+  html[data-site-theme="sepia"] .bg-hero-gradient {
+    background: linear-gradient(135deg, #eadec7 0%, #f7f1e3 60%, #efe5cf 100%);
+  }
+  html[data-site-theme="contrast"] .bg-hero-gradient,
+  html[data-site-theme="contrast"] .bg-grid-pattern {
+    background: #000000;
   }
   .text-gradient {
     background: linear-gradient(135deg, oklch(0.58 0.12 174) 0%, oklch(0.6 0.12 80) 100%);
@@ -187,8 +321,17 @@
     }
   }
 
+  .site-reading-measure {
+    max-width: var(--site-measure-max, 48rem);
+    width: 100%;
+    margin-inline: auto;
+    transition: max-width 200ms ease;
+  }
+
   .markdown-content {
-    @apply text-foreground leading-relaxed;
+    @apply text-foreground;
+    font-size: var(--site-prose-size, 1.03rem);
+    line-height: var(--site-prose-lh, 1.8);
   }
   .markdown-content h2 {
     @apply mt-8 mb-4 text-2xl font-bold;
@@ -197,7 +340,7 @@
     @apply mt-6 mb-3 text-xl font-semibold;
   }
   .markdown-content p {
-    @apply my-4;
+    margin-block: var(--site-para-gap, 1.25em);
   }
   .markdown-content ul,
   .markdown-content ol {
@@ -223,6 +366,10 @@
   }
 
   /* Kompakt varyant: şehir sayfası önizlemeleri gibi dar alanlar */
+  .markdown-compact {
+    font-size: 0.875rem;
+    line-height: 1.65;
+  }
   .markdown-compact h2 {
     @apply mt-4 mb-2 text-lg font-semibold;
   }
@@ -396,98 +543,50 @@
 
   .literary-reader-root {
     --reader-bg: var(--background);
-    --reader-surface: oklch(0.985 0.008 80);
+    --reader-surface: var(--card);
     --reader-fg: var(--foreground);
     --reader-muted: var(--muted-foreground);
     --reader-border: var(--border);
     --reader-accent: var(--primary);
     --reader-accent-fg: var(--primary-foreground);
-    --reader-quote-bg: oklch(0.975 0.012 80 / 0.75);
+    --reader-quote-bg: color-mix(in oklch, var(--muted) 68%, transparent);
     background-color: var(--reader-bg);
     color: var(--reader-fg);
     accent-color: var(--reader-accent);
   }
 
-  .dark .literary-reader-root {
-    --reader-surface: oklch(0.165 0.006 80);
-    --reader-accent-fg: var(--primary-foreground);
-    --reader-quote-bg: oklch(0.185 0.008 80 / 0.75);
+  html[data-site-font="serif"] .markdown-content,
+  html[data-site-font="serif"] .literary-prose {
+    font-family: var(--font-newsreader), Georgia, "Times New Roman", serif;
   }
 
-  .literary-reader-root[data-reader-theme="sepia"] {
-    color-scheme: only light;
-    --reader-bg: #f7f1e3;
-    --reader-surface: #efe5cf;
-    --reader-fg: #2b2118;
-    --reader-muted: #665442;
-    --reader-border: #d9c7a8;
-    --reader-accent: #8c3f19;
-    --reader-accent-fg: #fffaf0;
-    --reader-quote-bg: #efe4cd;
-    background-color: #f7f1e3;
-    color: #2b2118;
-    accent-color: #8c3f19;
+  html[data-site-font="sans"] body,
+  html[data-site-font="sans"] .font-serif,
+  html[data-site-font="sans"] .markdown-content,
+  html[data-site-font="sans"] .literary-prose,
+  html[data-site-font="sans"] .literary-prose .markdown-content h2,
+  html[data-site-font="sans"] .literary-prose .markdown-content h3,
+  html[data-site-font="sans"] .literary-prose .markdown-content blockquote {
+    font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
   }
 
-  .literary-reader-root[data-reader-theme="night"] {
-    color-scheme: only dark;
-    --reader-bg: #111317;
-    --reader-surface: #1a1d23;
-    --reader-fg: #e8e5df;
-    --reader-muted: #a1a8b5;
-    --reader-border: #2c313c;
-    --reader-accent: #e5a95c;
-    --reader-accent-fg: #111317;
-    --reader-quote-bg: #181b21;
-    background-color: #111317;
-    color: #e8e5df;
-    accent-color: #e5a95c;
-  }
-
-  .literary-reader-root[data-reader-theme="contrast"] {
-    color-scheme: only dark;
-    --reader-bg: #000000;
-    --reader-surface: #0d0d0d;
-    --reader-fg: #ffffff;
-    --reader-muted: #e5e5e5;
-    --reader-border: #ffffff;
-    --reader-accent: #ffe14d;
-    --reader-accent-fg: #000000;
-    --reader-quote-bg: #0d0d0d;
-    background-color: #000000;
-    color: #ffffff;
-    accent-color: #ffe14d;
-  }
-
-  .literary-reader-root[data-reader-theme="contrast"] :where(a:any-link, button, summary, [tabindex]):focus-visible {
-    outline: 3px solid #ffe14d;
-    outline-offset: 3px;
-  }
-
-  .literary-reader-root[data-reader-font="sans"] .editorial-prose .font-serif,
-  .literary-reader-root[data-reader-font="sans"] .literary-prose .markdown-content h2,
-  .literary-reader-root[data-reader-font="sans"] .literary-prose .markdown-content h3,
-  .literary-reader-root[data-reader-font="sans"] .literary-prose .markdown-content blockquote {
-    font-family: var(--font-jakarta), system-ui, sans-serif;
-  }
-
-  .literary-reader-root[data-reader-font="dyslexia"] .editorial-prose .font-serif,
-  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose,
-  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose .markdown-content h2,
-  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose .markdown-content h3,
-  .literary-reader-root[data-reader-font="dyslexia"] .literary-prose .markdown-content blockquote {
+  html[data-site-font="dyslexia"] body,
+  html[data-site-font="dyslexia"] .font-serif,
+  html[data-site-font="dyslexia"] .markdown-content,
+  html[data-site-font="dyslexia"] .literary-prose,
+  html[data-site-font="dyslexia"] .literary-prose .markdown-content h2,
+  html[data-site-font="dyslexia"] .literary-prose .markdown-content h3,
+  html[data-site-font="dyslexia"] .literary-prose .markdown-content blockquote {
     font-family: Verdana, var(--font-jakarta), Arial, sans-serif;
     font-style: normal;
-    letter-spacing: var(--reader-letter, 0.08em);
-    word-spacing: var(--reader-word, 0.24em);
+    letter-spacing: 0.06em;
+    word-spacing: 0.2em;
   }
 
   .literary-prose {
-    font-family: var(--reader-font, var(--font-newsreader), Georgia, serif);
-    font-size: var(--reader-size, 1.125rem);
-    line-height: var(--reader-lh, 1.85);
-    letter-spacing: var(--reader-letter, 0em);
-    word-spacing: var(--reader-word, 0em);
+    font-family: var(--font-newsreader), Georgia, "Times New Roman", serif;
+    font-size: var(--site-literary-size, 1.125rem);
+    line-height: var(--site-prose-lh, 1.8);
     color: var(--reader-fg);
     overflow-wrap: break-word;
   }
@@ -519,7 +618,7 @@
   }
 
   .literary-prose .markdown-content p {
-    margin-block: var(--reader-para-gap, 1.35em);
+    margin-block: var(--site-para-gap, 1.25em);
   }
 
   .literary-prose .markdown-content a {

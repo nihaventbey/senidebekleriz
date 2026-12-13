@@ -6,7 +6,6 @@ import {
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -23,99 +22,20 @@ import {
   MessageCircle,
   Minimize2,
   Quote,
-  RotateCcw,
   Share2,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
+import { AccessibilityPanel } from "@/components/layout/accessibility-menu";
+import { useSitePreferences } from "@/components/layout/site-preferences-provider";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
 import { getCookieConsent } from "@/components/layout/cookie-consent";
+import { SITE_MEASURE_OPTIONS } from "@/lib/accessibility/site-preferences";
 import { useBookmarks } from "@/lib/hooks/use-bookmarks";
 import type { AdjacentColumn } from "@/lib/data/columns";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-type ReaderFontSize = "sm" | "md" | "lg" | "xl";
-type ReaderLineHeight = "snug" | "relaxed" | "loose";
-type ReaderMeasure = "narrow" | "normal" | "wide";
-type ReaderFontFamily = "serif" | "sans" | "dyslexia";
-type ReaderTheme = "default" | "sepia" | "night" | "contrast";
 type PanelAnchor = "top" | "corner" | null;
-
-type ReaderPrefs = {
-  fontSize: ReaderFontSize;
-  lineHeight: ReaderLineHeight;
-  measure: ReaderMeasure;
-  fontFamily: ReaderFontFamily;
-  theme: ReaderTheme;
-};
-
-const PREFS_STORAGE_KEY = "sdb_kose_reader_prefs_v1";
-
-const DEFAULT_PREFS: ReaderPrefs = {
-  fontSize: "md",
-  lineHeight: "relaxed",
-  measure: "normal",
-  fontFamily: "serif",
-  theme: "default",
-};
-
-const FONT_SIZE_MAP: Record<ReaderFontSize, { css: string; label: string }> = {
-  sm: { css: "0.98rem", label: "A-" },
-  md: { css: "1.125rem", label: "A" },
-  lg: { css: "1.28rem", label: "A+" },
-  xl: { css: "1.45rem", label: "A++" },
-};
-
-const LINE_HEIGHT_MAP: Record<
-  ReaderLineHeight,
-  { css: string; paraGap: string; label: string }
-> = {
-  snug: { css: "1.45", paraGap: "0.85em", label: "Sıkı" },
-  relaxed: { css: "1.85", paraGap: "1.35em", label: "Dengeli" },
-  loose: { css: "2.35", paraGap: "1.85em", label: "Ferah" },
-};
-
-const MEASURE_MAP: Record<ReaderMeasure, { css: string; label: string }> = {
-  narrow: { css: "36rem", label: "Dar" },
-  normal: { css: "48rem", label: "Normal" },
-  wide: { css: "70rem", label: "Geniş" },
-};
-
-const FONT_FAMILY_MAP: Record<
-  ReaderFontFamily,
-  { font: string; letter: string; word: string; label: string }
-> = {
-  serif: {
-    font: 'var(--font-newsreader), Georgia, "Times New Roman", serif',
-    letter: "0em",
-    word: "0em",
-    label: "Edebi (Serif)",
-  },
-  sans: {
-    font: "var(--font-jakarta), system-ui, -apple-system, sans-serif",
-    letter: "0em",
-    word: "0em",
-    label: "Modern (Sans)",
-  },
-  dyslexia: {
-    font: "Verdana, var(--font-jakarta), Arial, sans-serif",
-    letter: "0.08em",
-    word: "0.24em",
-    label: "Disleksi Dostu",
-  },
-};
-
-const THEME_OPTIONS: Array<{
-  key: ReaderTheme;
-  label: string;
-  swatchClass: string;
-}> = [
-  { key: "default", label: "Açık", swatchClass: "bg-background text-foreground border-border" },
-  { key: "sepia", label: "Sepya", swatchClass: "bg-[#f7f1e3] text-[#2b2118] border-[#c8b28e]" },
-  { key: "night", label: "Gece", swatchClass: "bg-[#111317] text-[#e8e5df] border-[#384050]" },
-  { key: "contrast", label: "Yüksek Kontrast", swatchClass: "bg-black text-[#ffe14d] border-white" },
-];
 
 type SelectionQuoteState = {
   text: string;
@@ -189,12 +109,11 @@ export function ColumnReaderShell({
   relatedSlot,
   adjacent,
 }: ColumnReaderShellProps) {
-  const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_PREFS);
+  const { prefs, announce: setAnnouncement } = useSitePreferences();
   const [panelAnchor, setPanelAnchor] = useState<PanelAnchor>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [isScrolledPastHeader, setIsScrolledPastHeader] = useState(false);
   const [remainingMinutes, setRemainingMinutes] = useState(column.readingMinutes);
-  const [announcement, setAnnouncement] = useState("");
   const [selectionQuote, setSelectionQuote] =
     useState<SelectionQuoteState | null>(null);
   const [shareUrl, setShareUrl] = useState(
@@ -236,71 +155,6 @@ export function ColumnReaderShell({
       }
     };
   }, [column.slug]);
-
-  // Load persisted reader preferences on client mount
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
-      setPrefs({
-        fontSize:
-          parsed.fontSize && parsed.fontSize in FONT_SIZE_MAP
-            ? parsed.fontSize
-            : DEFAULT_PREFS.fontSize,
-        lineHeight:
-          parsed.lineHeight && parsed.lineHeight in LINE_HEIGHT_MAP
-            ? parsed.lineHeight
-            : DEFAULT_PREFS.lineHeight,
-        measure:
-          parsed.measure && parsed.measure in MEASURE_MAP
-            ? parsed.measure
-            : DEFAULT_PREFS.measure,
-        fontFamily:
-          parsed.fontFamily && parsed.fontFamily in FONT_FAMILY_MAP
-            ? parsed.fontFamily
-            : DEFAULT_PREFS.fontFamily,
-        theme:
-          parsed.theme && THEME_OPTIONS.some((t) => t.key === parsed.theme)
-            ? parsed.theme
-            : DEFAULT_PREFS.theme,
-      });
-    } catch {
-      // Ignore invalid stored preferences
-    }
-  }, []);
-
-  const updatePref = useCallback(
-    <K extends keyof ReaderPrefs>(
-      key: K,
-      value: ReaderPrefs[K],
-      announceText?: string
-    ) => {
-      setPrefs((prev) => {
-        const next = { ...prev, [key]: value };
-        try {
-          localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore storage quota errors
-        }
-        return next;
-      });
-      if (announceText) {
-        setAnnouncement(announceText);
-      }
-    },
-    []
-  );
-
-  const resetPrefs = useCallback(() => {
-    setPrefs(DEFAULT_PREFS);
-    try {
-      localStorage.removeItem(PREFS_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
-    setAnnouncement("Okuma ayarları varsayılana döndürüldü.");
-  }, []);
 
   // Manage Focus Mode attribute on <html>
   useEffect(() => {
@@ -349,7 +203,7 @@ export function ColumnReaderShell({
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [panelAnchor, focusMode]);
+  }, [panelAnchor, focusMode, setAnnouncement]);
 
   // Track reading progress & corner toggle visibility
   useEffect(() => {
@@ -396,7 +250,7 @@ export function ColumnReaderShell({
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, [column.readingMinutes]);
+  }, [column.readingMinutes, setAnnouncement]);
 
   const copyFormattedQuote = useCallback(
     async (rawQuote: string) => {
@@ -565,317 +419,67 @@ export function ColumnReaderShell({
     await handleCopyLink();
   }
 
-  function getOptionButtonStyle(active: boolean): CSSProperties {
-    return {
-      borderColor: active ? "var(--reader-accent)" : "var(--reader-border)",
-      backgroundColor: active ? "var(--reader-accent)" : "transparent",
-      color: active ? "var(--reader-accent-fg)" : "var(--reader-fg)",
-      fontWeight: active ? 700 : 600,
-    };
-  }
-
   function renderSettingsControls(compact: boolean) {
-    const activeThemeLabel =
-      THEME_OPTIONS.find((t) => t.key === prefs.theme)?.label || "Açık";
-    const summaryText = `${activeThemeLabel} · ${FONT_SIZE_MAP[prefs.fontSize].label} · ${LINE_HEIGHT_MAP[prefs.lineHeight].label} · ${FONT_FAMILY_MAP[prefs.fontFamily].label} · ${MEASURE_MAP[prefs.measure].label}`;
-
     return (
-      <div>
-        <div
-          className="mb-3.5 flex items-start justify-between gap-2 border-b pb-2.5"
-          style={{ borderColor: "var(--reader-border)" }}
-        >
-          <div className="min-w-0">
-            <h2 className="text-xs font-bold uppercase tracking-wider">
-              Okuma &amp; Erişilebilirlik
-            </h2>
-            <p
-              className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums"
-              style={{ color: "var(--reader-muted)" }}
-            >
-              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>
-                {remainingMinutes === 0
-                  ? "Yazı sonuna ulaşıldı"
-                  : `~${remainingMinutes} dk kaldı`}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="truncate font-medium">{summaryText}</span>
-            </p>
-          </div>
+      <AccessibilityPanel
+        compact={compact}
+        showMeasure={true}
+        title="Okuma & Erişilebilirlik"
+        subtitle={
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>
+              {remainingMinutes === 0
+                ? "Yazı sonuna ulaşıldı"
+                : `~${remainingMinutes} dk kaldı`}
+            </span>
+          </span>
+        }
+        extraFooterAction={
           <button
             type="button"
+            aria-pressed={focusMode}
             onClick={() => {
-              setPanelAnchor(null);
-              setAnnouncement("Okuma ayarları paneli kapatıldı.");
+              const next = !focusMode;
+              setFocusMode(next);
+              if (next) setPanelAnchor(null);
+              setAnnouncement(
+                next
+                  ? "Odak modu açıldı. Çıkmak için Esc tuşuna basabilirsiniz."
+                  : "Odak modu kapatıldı."
+              );
             }}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors hover:opacity-80"
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors"
             style={{
-              borderColor: "var(--reader-border)",
-              color: "var(--reader-fg)",
+              borderColor: focusMode
+                ? "var(--reader-accent)"
+                : "var(--reader-border)",
+              backgroundColor: focusMode
+                ? "var(--reader-bg)"
+                : "transparent",
+              color: focusMode
+                ? "var(--reader-accent)"
+                : "var(--reader-fg)",
             }}
-            aria-label="Ayar panelini kapat"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            {focusMode ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {focusMode ? "Odak Modundan Çık" : "Odak Modu (Zen)"}
           </button>
-        </div>
-
-        <div className="space-y-4">
-          {/* Theme */}
-          <div className="space-y-1.5">
-            <span
-              className="block text-[11px] font-bold uppercase tracking-wider"
-              style={{ color: "var(--reader-muted)" }}
-            >
-              Okuma Teması
-            </span>
-            <div
-              className={
-                compact
-                  ? "grid grid-cols-2 gap-1.5"
-                  : "grid grid-cols-2 gap-1.5 sm:grid-cols-4"
-              }
-              role="group"
-              aria-label="Okuma teması"
-            >
-              {THEME_OPTIONS.map((opt) => {
-                const active = prefs.theme === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      updatePref(
-                        "theme",
-                        opt.key,
-                        `${opt.label} okuma teması etkinleştirildi.`
-                      )
-                    }
-                    className={cn(
-                      "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition-all active:scale-[0.98]",
-                      active ? "shadow-xs" : "opacity-85 hover:opacity-100"
-                    )}
-                    style={getOptionButtonStyle(active)}
-                  >
-                    <span
-                      className={cn(
-                        "h-3 w-3 shrink-0 rounded-full border",
-                        opt.swatchClass
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className={compact ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
-            {/* Font Size */}
-            <div className="space-y-1.5">
-              <span
-                className="block text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: "var(--reader-muted)" }}
-              >
-                Yazı Boyutu
-              </span>
-              <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Yazı boyutu">
-                {(Object.keys(FONT_SIZE_MAP) as ReaderFontSize[]).map((sizeKey) => {
-                  const active = prefs.fontSize === sizeKey;
-                  return (
-                    <button
-                      key={sizeKey}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updatePref(
-                          "fontSize",
-                          sizeKey,
-                          `Yazı boyutu ${FONT_SIZE_MAP[sizeKey].label} seçildi.`
-                        )
-                      }
-                      className="min-h-9 cursor-pointer rounded-xl border px-2 py-1 text-xs transition-all active:scale-[0.98]"
-                      style={getOptionButtonStyle(active)}
-                    >
-                      {FONT_SIZE_MAP[sizeKey].label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Line Height */}
-            <div className="space-y-1.5">
-              <span
-                className="block text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: "var(--reader-muted)" }}
-              >
-                Satır Aralığı
-              </span>
-              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Satır aralığı">
-                {(Object.keys(LINE_HEIGHT_MAP) as ReaderLineHeight[]).map((lhKey) => {
-                  const active = prefs.lineHeight === lhKey;
-                  return (
-                    <button
-                      key={lhKey}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updatePref(
-                          "lineHeight",
-                          lhKey,
-                          `Satır aralığı ${LINE_HEIGHT_MAP[lhKey].label} ayarlandı.`
-                        )
-                      }
-                      className="min-h-9 cursor-pointer rounded-xl border px-2 py-1 text-xs transition-all active:scale-[0.98]"
-                      style={getOptionButtonStyle(active)}
-                    >
-                      {LINE_HEIGHT_MAP[lhKey].label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Font Family */}
-            <div className="space-y-1.5">
-              <span
-                className="block text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: "var(--reader-muted)" }}
-              >
-                Yazı Tipi
-              </span>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Yazı tipi">
-                {(Object.keys(FONT_FAMILY_MAP) as ReaderFontFamily[]).map((ffKey) => {
-                  const active = prefs.fontFamily === ffKey;
-                  return (
-                    <button
-                      key={ffKey}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updatePref(
-                          "fontFamily",
-                          ffKey,
-                          `${FONT_FAMILY_MAP[ffKey].label} yazı tipi seçildi.`
-                        )
-                      }
-                      className="min-h-9 cursor-pointer rounded-xl border px-2.5 py-1 text-xs transition-all active:scale-[0.98]"
-                      style={getOptionButtonStyle(active)}
-                    >
-                      {FONT_FAMILY_MAP[ffKey].label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Column Measure */}
-            <div className="space-y-1.5">
-              <span
-                className="block text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: "var(--reader-muted)" }}
-              >
-                Metin Genişliği
-              </span>
-              <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Metin genişliği">
-                {(Object.keys(MEASURE_MAP) as ReaderMeasure[]).map((mKey) => {
-                  const active = prefs.measure === mKey;
-                  return (
-                    <button
-                      key={mKey}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() =>
-                        updatePref(
-                          "measure",
-                          mKey,
-                          `Metin genişliği ${MEASURE_MAP[mKey].label} yapıldı.`
-                        )
-                      }
-                      className="min-h-9 cursor-pointer rounded-xl border px-2 py-1 text-xs transition-all active:scale-[0.98]"
-                      style={getOptionButtonStyle(active)}
-                    >
-                      {MEASURE_MAP[mKey].label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Focus Mode & Reset Footer */}
-          <div
-            className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
-            style={{ borderColor: "var(--reader-border)" }}
-          >
-            <button
-              type="button"
-              aria-pressed={focusMode}
-              onClick={() => {
-                const next = !focusMode;
-                setFocusMode(next);
-                if (next) setPanelAnchor(null);
-                setAnnouncement(
-                  next
-                    ? "Odak modu açıldı. Çıkmak için Esc tuşuna basabilirsiniz."
-                    : "Odak modu kapatıldı."
-                );
-              }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors"
-              style={{
-                borderColor: focusMode
-                  ? "var(--reader-accent)"
-                  : "var(--reader-border)",
-                backgroundColor: focusMode
-                  ? "var(--reader-bg)"
-                  : "transparent",
-                color: focusMode
-                  ? "var(--reader-accent)"
-                  : "var(--reader-fg)",
-              }}
-            >
-              {focusMode ? (
-                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {focusMode ? "Odak Modundan Çık" : "Odak Modu (Zen)"}
-            </button>
-
-            <button
-              type="button"
-              onClick={resetPrefs}
-              className="inline-flex min-h-9 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-80"
-              style={{
-                borderColor: "var(--reader-border)",
-                color: "var(--reader-muted)",
-              }}
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Sıfırla
-            </button>
-          </div>
-        </div>
-      </div>
+        }
+        onClose={() => {
+          setPanelAnchor(null);
+          setAnnouncement("Okuma ayarları paneli kapatıldı.");
+        }}
+      />
     );
   }
 
-  const fontCfg = FONT_FAMILY_MAP[prefs.fontFamily];
-  const lineCfg = LINE_HEIGHT_MAP[prefs.lineHeight];
-  const measureCss = MEASURE_MAP[prefs.measure].css;
-
-  const readerVars = {
-    "--reader-font": fontCfg.font,
-    "--reader-size": FONT_SIZE_MAP[prefs.fontSize].css,
-    "--reader-lh": lineCfg.css,
-    "--reader-para-gap": lineCfg.paraGap,
-    "--reader-letter": fontCfg.letter,
-    "--reader-word": fontCfg.word,
-    "--reader-measure": measureCss,
-  } as CSSProperties;
+  const measureCss =
+    SITE_MEASURE_OPTIONS.find((m) => m.key === prefs.measure)?.css || "48rem";
 
   const shareText = column.authorName
     ? `${column.title} — ${column.authorName}`
@@ -896,13 +500,10 @@ export function ColumnReaderShell({
   return (
     <div
       ref={rootRef}
-      data-reader-theme={prefs.theme}
-      data-reader-font={prefs.fontFamily}
       className={cn(
         "literary-reader-root relative min-h-screen transition-colors duration-200",
         focusMode ? "py-6 md:py-10" : "py-8 md:py-12"
       )}
-      style={readerVars}
     >
       {/* Top Scroll Progress Bar */}
       <div
@@ -910,11 +511,6 @@ export function ColumnReaderShell({
         className="literary-scroll-progress"
         aria-hidden="true"
       />
-
-      {/* Screen reader live announcer */}
-      <p className="sr-only" aria-live="polite">
-        {announcement}
-      </p>
 
       {/* Selection Floating Quote Copy Pill */}
       {selectionQuote && (

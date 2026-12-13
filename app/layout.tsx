@@ -9,10 +9,12 @@ import { AdSenseScript } from "@/components/ads/adsense-script";
 import { ConsentAwareAnalytics } from "@/components/analytics/consent-aware-analytics";
 import { CookieConsent } from "@/components/layout/cookie-consent";
 import { WebMcpTools } from "@/components/agents/webmcp-tools";
-import { getBrandSettings } from "@/lib/data/site-settings";
+import { getBrandSettings, getAppearanceSettings } from "@/lib/data/site-settings";
 import { buildBrandMetadata } from "@/lib/metadata/brand-metadata";
 import { getActiveAdSlotMap } from "@/lib/data/ad-placements";
 import { AdPlacementsProvider } from "@/components/ads/ad-placements-provider";
+import { SitePreferencesProvider } from "@/components/layout/site-preferences-provider";
+import { getSitePreferencesInitScript } from "@/lib/accessibility/site-preferences";
 
 import { getSiteUrl } from "@/lib/agents/site";
 
@@ -93,8 +95,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const brand = await getBrandSettings();
-  const adSlots = await getActiveAdSlotMap();
+  const [brand, adSlots, appearance] = await Promise.all([
+    getBrandSettings(),
+    getActiveAdSlotMap(),
+    getAppearanceSettings(),
+  ]);
+  const initThemeScript = getSitePreferencesInitScript(appearance);
 
   return (
     <html
@@ -103,6 +109,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <meta name="color-scheme" content="light dark" />
         <AdSenseScript />
         {brand.faviconUrl ? (
           <>
@@ -119,19 +126,26 @@ export default async function RootLayout({
           <link rel="apple-touch-icon" href={brand.appleTouchIconUrl} key="dynamic-apple-icon" />
         )}
       </head>
-      <body className="min-h-full flex flex-col bg-background">
-        <ConsentAwareAnalytics />
-        <SearchProvider>
-          <AdPlacementsProvider slots={adSlots}>
-            <Header brand={brand} />
-            <main className="flex-1">{children}</main>
-            <Footer brand={brand} />
-            <CookieConsent />
-          </AdPlacementsProvider>
-        </SearchProvider>
-        <div id="search-portal" />
-        <AppToaster />
-        <WebMcpTools />
+      <body className="min-h-full flex flex-col bg-background text-foreground">
+        <script
+          id="sdb-theme-init"
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: initThemeScript }}
+        />
+        <SitePreferencesProvider serverDefaults={appearance}>
+          <ConsentAwareAnalytics />
+          <SearchProvider>
+            <AdPlacementsProvider slots={adSlots}>
+              <Header brand={brand} />
+              <main className="flex-1">{children}</main>
+              <Footer brand={brand} />
+              <CookieConsent />
+            </AdPlacementsProvider>
+          </SearchProvider>
+          <div id="search-portal" />
+          <AppToaster />
+          <WebMcpTools />
+        </SitePreferencesProvider>
       </body>
     </html>
   );

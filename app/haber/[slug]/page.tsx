@@ -144,7 +144,7 @@ export default async function NewsDetailPage({ params }: Props) {
         </Button>
       </div>
 
-      <article className="mx-auto max-w-4xl space-y-8">
+      <article className="site-reading-measure space-y-8">
         {/* Header Area */}
         <header className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">

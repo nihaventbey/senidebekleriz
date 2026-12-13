@@ -8,6 +8,10 @@ import { AdminSidebar, adminNavItems } from "@/components/admin/sidebar";
 import { AdminMobileNav } from "@/components/admin/mobile-nav";
 import { AdminBottomNav } from "@/components/admin/bottom-nav";
 import { LogoutButton } from "@/components/admin/logout-button";
+import {
+  AccessibilityMenu,
+  QuickThemeToggle,
+} from "@/components/layout/accessibility-menu";
 import { Button } from "@/components/ui/button";
 
 function getPageTitle(pathname: string): string {
@@ -82,6 +86,9 @@ export default function AdminLayout({
 
           {/* Right Actions */}
           <div className="flex items-center gap-2 shrink-0">
+            <QuickThemeToggle />
+            <AccessibilityMenu showMeasure={false} />
+
             <Button
               asChild
               variant="outline"

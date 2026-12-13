@@ -16,6 +16,8 @@ import {
   normalizeBrandSettings,
   saveArtistCardSettings,
   normalizeArtistCardSettings,
+  saveAppearanceSettings,
+  normalizeAppearanceSettings,
 } from "@/lib/data/site-settings";
 
 const ALLOWED_HERO_MIME_TYPES = new Set([
@@ -286,6 +288,36 @@ export async function updateArtistCardSettings(
       success: settings.showArtistInfoCards
         ? "Sanatçı / topluluk bilgi kartları sitede görünür yapıldı."
         : "Sanatçı / topluluk bilgi kartları site genelinde gizlendi.",
+    };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Bilinmeyen hata oluştu.",
+    };
+  }
+}
+
+export async function updateAppearanceSettings(
+  formData: FormData
+): Promise<{ error?: string; success?: string }> {
+  await requireAdmin();
+  try {
+    const settings = normalizeAppearanceSettings({
+      defaultTheme: formData.get("defaultTheme"),
+      defaultFontSize: formData.get("defaultFontSize"),
+      defaultFontFamily: formData.get("defaultFontFamily"),
+    });
+
+    const result = await saveAppearanceSettings(settings);
+    if (result.error) {
+      return { error: `Tema ayarları kaydedilemedi: ${result.error}` };
+    }
+
+    updateTag("site-settings");
+    revalidatePath("/", "layout");
+    revalidatePath("/yonetim/gorunum");
+
+    return {
+      success: "Varsayılan site teması ve okuma görünümü ayarları kaydedildi.",
     };
   } catch (error) {
     return {

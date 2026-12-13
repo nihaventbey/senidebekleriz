@@ -7,6 +7,10 @@ import { usePathname } from "next/navigation";
 import { X, ExternalLink, ShieldCheck } from "lucide-react";
 import { adminNavSections } from "@/components/admin/sidebar";
 import { LogoutButton } from "@/components/admin/logout-button";
+import {
+  AccessibilityMenu,
+  QuickThemeToggle,
+} from "@/components/layout/accessibility-menu";
 import { cn } from "@/lib/utils";
 
 type AdminMobileNavProps = {
@@ -129,7 +133,17 @@ export function AdminMobileNav({ open, onClose }: AdminMobileNavProps) {
         </div>
 
         {/* Drawer Footer Actions */}
-        <div className="shrink-0 border-t border-border/70 p-3 bg-muted/20 space-y-1.5 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+        <div className="shrink-0 border-t border-border/70 p-3 bg-muted/20 space-y-2 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-background/70 px-3 py-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Görünüm &amp; Tema
+            </span>
+            <div className="flex items-center gap-1.5">
+              <QuickThemeToggle compact />
+              <AccessibilityMenu compact showMeasure={false} align="right" />
+            </div>
+          </div>
+
           <Link
             href="/"
             onClick={onClose}

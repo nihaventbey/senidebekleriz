@@ -1,6 +1,8 @@
 import { fetchPublicResource } from "@/lib/security/public-fetch";
 import {
+  extractImagesFromContainerHtml,
   extractPageImageUrls,
+  type ExtractedBodyImage,
   BROWSER_USER_AGENT,
 } from "@/lib/ai/extract-page-images";
 import {
@@ -32,6 +34,7 @@ export type FetchedUrlContent = {
   pageTitle?: string;
   pageText: string;
   imageUrls: string[];
+  bodyImages?: ExtractedBodyImage[];
   siteName?: string;
   publishedAt?: string;
   jsonLdEvent?: ExtractedJsonLdEvent;
@@ -489,7 +492,11 @@ const TARGET_ARTICLE_CLASSES = [
   "hDetay",
 ].join("|");
 
-function extractArticleParagraphs(html: string): string[] {
+export function extractPrimaryArticleContainerHtml(html: string): {
+  cleanedHtml: string;
+  containerHtml: string | null;
+  blocks: string[];
+} {
   const cleaned = stripNonContentElements(html);
 
   const containerSpecs: Array<{ tag: string; regex: RegExp }> = [
@@ -541,16 +548,42 @@ function extractArticleParagraphs(html: string): string[] {
 
   for (const spec of containerSpecs) {
     const extracted = extractBalancedTag(cleaned, spec.tag, spec.regex);
-    if (extracted && extracted.length > 250) {
+    if (extracted && extracted.length > 180) {
       const candidates = extractBlocksFromHtml(extracted);
-      if (candidates.length >= 3 || candidates.join(" ").length >= 250) {
-        return candidates;
+      if (candidates.length >= 2 || candidates.join(" ").length >= 160) {
+        return {
+          cleanedHtml: cleaned,
+          containerHtml: extracted,
+          blocks: candidates,
+        };
       }
     }
   }
 
+  return {
+    cleanedHtml: cleaned,
+    containerHtml: null,
+    blocks: [],
+  };
+}
+
+export function extractBodyImagesFromHtml(
+  html: string,
+  pageUrl: string
+): ExtractedBodyImage[] {
+  const { containerHtml } = extractPrimaryArticleContainerHtml(html);
+  if (!containerHtml) return [];
+  return extractImagesFromContainerHtml(containerHtml, pageUrl);
+}
+
+function extractArticleParagraphs(html: string): string[] {
+  const { cleanedHtml, blocks } = extractPrimaryArticleContainerHtml(html);
+  if (blocks.length > 0) {
+    return blocks;
+  }
+
   // Fallback: extract paragraphs from the whole cleaned HTML
-  const fallbackParagraphs = extractBlocksFromHtml(cleaned);
+  const fallbackParagraphs = extractBlocksFromHtml(cleanedHtml);
   if (fallbackParagraphs.length > 0) {
     return fallbackParagraphs;
   }
@@ -1023,6 +1056,7 @@ export async function fetchUrlContent(
   const pageTitle = extractTitle(html);
   const siteName = extractSiteName(html, resolvedUrl);
   const imageUrls = extractPageImageUrls(html, resolvedUrl);
+  const bodyImages = extractBodyImagesFromHtml(html, resolvedUrl);
   const jsonLd = extractJsonLdText(html);
   const publishedAt = extractPublishedAt(html, jsonLd.publishedAt);
   const maxLength = options?.maxTextLength ?? 12000;
@@ -1046,6 +1080,7 @@ export async function fetchUrlContent(
     pageTitle,
     pageText,
     imageUrls,
+    bodyImages,
     siteName,
     publishedAt,
     jsonLdEvent: jsonLd.event,

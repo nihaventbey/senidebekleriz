@@ -1,17 +1,24 @@
 import Link from "next/link";
 import type { BrandSettings } from "@/lib/settings/branding";
+import { cn } from "@/lib/utils";
 
 type LogoProps = {
   className?: string;
+  compact?: boolean;
   brand?: Pick<BrandSettings, "logoUrl">;
 };
 
-function DefaultLogoMark() {
+function DefaultLogoMark({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-xs transition-transform group-hover:scale-105">
+    <div
+      className={cn(
+        "relative flex items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-xs transition-all duration-200 group-hover:scale-105",
+        compact ? "h-7 w-7 rounded-lg" : "h-9 w-9"
+      )}
+    >
       <svg
-        width="20"
-        height="20"
+        width={compact ? "16" : "20"}
+        height={compact ? "16" : "20"}
         viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -35,27 +42,39 @@ function DefaultLogoMark() {
   );
 }
 
-export function Logo({ className = "", brand }: LogoProps) {
+export function Logo({ className = "", compact = false, brand }: LogoProps) {
   const hasCustomLogo = Boolean(brand?.logoUrl);
 
   return (
-    <Link href="/" className={`group flex items-center gap-2.5 ${className}`}>
+    <Link href="/" className={cn("group flex items-center gap-2.5", className)}>
       {hasCustomLogo ? (
         <img
           src={brand!.logoUrl!}
           alt="Seni de Bekleriz"
-          className="h-10 sm:h-11 w-auto max-w-[240px] sm:max-w-[320px] object-contain object-left transition-transform group-hover:scale-[1.02]"
+          className={cn(
+            "w-auto object-contain object-left transition-all duration-200 group-hover:scale-[1.02]",
+            compact
+              ? "h-7 sm:h-8 max-w-[180px] sm:max-w-[220px]"
+              : "h-10 sm:h-11 max-w-[240px] sm:max-w-[320px]"
+          )}
         />
       ) : (
         <>
-          <DefaultLogoMark />
+          <DefaultLogoMark compact={compact} />
           <div className="flex flex-col leading-none">
-            <span className="text-base font-extrabold tracking-tight text-foreground">
+            <span
+              className={cn(
+                "font-extrabold tracking-tight text-foreground transition-all duration-200",
+                compact ? "text-sm" : "text-base"
+              )}
+            >
               Seni de Bekleriz
             </span>
-            <span className="text-[10px] font-semibold tracking-wide text-primary/80 uppercase pt-0.5">
-              Kültür, Sanat &amp; Ajanda
-            </span>
+            {!compact && (
+              <span className="text-[10px] font-semibold tracking-wide text-primary/80 uppercase pt-0.5">
+                Kültür, Sanat &amp; Ajanda
+              </span>
+            )}
           </div>
         </>
       )}

@@ -3,6 +3,8 @@ import {
   fetchUrlContent,
   type ExtractedJsonLdEvent,
 } from "@/lib/ai/fetch-url-content";
+import type { ExtractedBodyImage } from "@/lib/ai/extract-page-images";
+import { uploadAndInjectInlineImages } from "@/lib/ai/inline-media";
 import { normalizeUrlContent } from "@/lib/ai/normalize-event";
 import { slugify } from "@/lib/slugify";
 import { uploadEventImagesFromUrls } from "@/lib/storage/upload-image-from-url";
@@ -21,6 +23,7 @@ export async function importEventFromUrl(
   let pageTitle = options?.fallbackTitle || undefined;
   let pageText = "";
   let imageUrls: string[] = [];
+  let bodyImages: ExtractedBodyImage[] = [];
   let publishedAt: string | undefined;
   let jsonLdEvent: ExtractedJsonLdEvent | undefined;
 
@@ -41,6 +44,7 @@ export async function importEventFromUrl(
     pageTitle = fetched.pageTitle || pageTitle;
     pageText = fetched.pageText;
     imageUrls = fetched.imageUrls;
+    bodyImages = fetched.bodyImages || [];
     publishedAt = fetched.publishedAt;
     jsonLdEvent = fetched.jsonLdEvent;
   } catch {
@@ -60,16 +64,45 @@ export async function importEventFromUrl(
     jsonLdEvent,
   });
 
-  const media = await uploadEventImagesFromUrls(
-    imageUrls,
-    slugify(normalized.title || pageTitle || "event")
-  );
+  const eventSlug = slugify(normalized.title || pageTitle || "event");
+  const media = await uploadEventImagesFromUrls(imageUrls, eventSlug);
+
+  // Inject genuine in-body WebP images (only bodyImages for concerts per AGENTS.md)
+  const isConcert =
+    normalized.event_type === "konser" ||
+    (normalized.title || pageTitle || "").toLowerCase().includes("konser");
+
+  let finalDescription = normalized.description || "";
+  let uploadedInlineImages: string[] = [];
+  let injectedCount = 0;
+
+  if (
+    finalDescription.trim() &&
+    (bodyImages.length > 0 || (!isConcert && imageUrls.length > 1))
+  ) {
+    const inlineMedia = await uploadAndInjectInlineImages({
+      content: finalDescription,
+      title: normalized.title || pageTitle || "Kültür Etkinliği",
+      folder: "events",
+      slug: eventSlug,
+      bodyImages,
+      fallbackImageUrls: isConcert ? [] : imageUrls,
+      excludeUrls: [imageUrls[0], media.coverImage],
+      maxImages: 2,
+    });
+    finalDescription = inlineMedia.content;
+    uploadedInlineImages = inlineMedia.uploadedInlineImages;
+    injectedCount = inlineMedia.injectedCount;
+  }
 
   return {
     ...normalized,
+    description: finalDescription,
     source_url: sourceUrl,
     ticket_url: cleanTicketUrl(normalized.ticket_url, sourceUrl),
     cover_image: media.coverImage,
     image_urls: media.uploadedImages,
+    inline_images: uploadedInlineImages,
+    inline_image_count: injectedCount,
   };
 }

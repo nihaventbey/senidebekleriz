@@ -11,6 +11,10 @@ import {
 } from "@/lib/ai/editorial";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
 import { filterImageCandidatesBySize } from "@/lib/ai/extract-page-images";
+import {
+  injectInlineImages,
+  replaceSourceImageUrls,
+} from "@/lib/ai/inline-media";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import { slugify } from "@/lib/slugify";
@@ -172,50 +176,6 @@ const URL_SYSTEM_APPEND = `
 URL kaynağı verildiğinde:
 - Sayfadaki doğrulanmış bilgileri (mekan, mimari, tarihi dönem, eserler, konum) eksiksiz koru; kaynakta olmayan uydurma saat/fiyat bilgisi ekleme.
 - Eğer kaynak "kulturportali.gov.tr" veya valilik/bakanlık sitesi ise: Resmi bürokratik dili akıcı, kurumsal ve rehber niteliğinde bir kültür dosyasına dönüştür.`;
-
-function injectInlineImages(
-  content: string,
-  imageUrls: string[],
-  title: string
-): string {
-  if (imageUrls.length === 0) return content;
-  if (/!\[[^\]]*\]\([^)]+\)/.test(content.split("\n").slice(0, 12).join("\n"))) {
-    return content;
-  }
-
-  const inlineBlocks = imageUrls
-    .slice(1, 5)
-    .map((url) => `![${title}](${url})`)
-    .join("\n\n");
-
-  if (!inlineBlocks) return content;
-
-  const lines = content.split("\n");
-  const firstHeadingIndex = lines.findIndex((line) => /^##\s+/.test(line));
-  if (firstHeadingIndex === -1) {
-    return `${content}\n\n${inlineBlocks}`;
-  }
-
-  lines.splice(firstHeadingIndex + 1, 0, "", inlineBlocks, "");
-  return lines.join("\n");
-}
-
-function replaceSourceImageUrls(
-  content: string,
-  sourceUrls: string[],
-  uploadedUrls: string[]
-): string {
-  let result = content;
-
-  for (let i = 0; i < sourceUrls.length && i < uploadedUrls.length; i++) {
-    const from = sourceUrls[i];
-    const to = uploadedUrls[i];
-    if (!from || !to || from === to) continue;
-    result = result.split(from).join(to);
-  }
-
-  return result;
-}
 
 function sanitizeArticleFields(
   raw: Partial<GeneratedArticle>,
@@ -513,8 +473,9 @@ export async function generateArticleDraft(
 
   const contentWithImages = injectInlineImages(
     contentWithMappedUrls,
-    media.uploadedImages,
-    sanitized.cleanTitle
+    media.uploadedImages.slice(1),
+    sanitized.cleanTitle,
+    { maxImages: 4 }
   );
 
   const wordCount = countWords(contentWithImages);

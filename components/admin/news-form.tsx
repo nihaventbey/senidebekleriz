@@ -145,8 +145,12 @@ export function NewsForm({
         const countMsg = data.word_count
           ? ` (${charCount.toLocaleString("tr-TR")} kr · ${data.word_count} kelime)`
           : "";
-        setStatusMessage(`Haber taslağı hazırlandı.${countMsg}`);
-        toast.success(`Haber taslağı ve kapak görseli hazırlandı!${countMsg}`);
+        const inlineMsg =
+          typeof data.inline_image_count === "number" && data.inline_image_count > 0
+            ? ` · ${data.inline_image_count} metin içi WebP görsel`
+            : "";
+        setStatusMessage(`Haber taslağı hazırlandı.${countMsg}${inlineMsg}`);
+        toast.success(`Haber taslağı ve görseller hazırlandı!${countMsg}${inlineMsg}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Taslak üretilemedi";
         setStatusMessage(msg);

@@ -67,7 +67,7 @@ const TYPE_COLORS: Record<string, string> = {
   festival: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200",
   edebiyat: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border-indigo-200",
   duyuru: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border-rose-200",
-  diger: "bg-slate-50 text-slate-700 border-slate-200",
+  diger: "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900/60 dark:text-slate-300 dark:border-slate-700",
 };
 
 function formatDate(iso: string | null) {

@@ -154,7 +154,8 @@ export default async function EventDetailPage({
   ];
 
   return (
-    <div className="container mx-auto max-w-3xl px-4 py-10">
+    <div className="container mx-auto px-4 py-10">
+      <div className="site-reading-measure">
       <JsonLd data={eventJsonLd} />
 
       <Button variant="ghost" size="sm" asChild className="mb-6">
@@ -277,6 +278,7 @@ export default async function EventDetailPage({
         cityName={event.cityName}
         eventTitle={event.title}
       />
+      </div>
 
       {event.sourceName && (
         <p className="mt-6 text-xs text-muted-foreground">

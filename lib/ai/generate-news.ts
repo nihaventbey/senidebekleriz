@@ -5,7 +5,9 @@ import {
   filterImageCandidatesBySize,
   pickCoverImageUrl,
   resolveFallbackCulturalImage,
+  type ExtractedBodyImage,
 } from "@/lib/ai/extract-page-images";
+import { uploadAndInjectInlineImages } from "@/lib/ai/inline-media";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
@@ -57,6 +59,8 @@ export type GeneratedNewsDraft = {
     | "festival_haberleri"
     | "genel";
   cover_image?: string | null;
+  inline_images?: string[];
+  inline_image_count?: number;
   city_slug?: string | null;
   source_name?: string | null;
   word_count?: number;
@@ -339,6 +343,7 @@ export async function generateNewsDraft(
   let topic = cleanPublisherText((input.topic || "").trim());
   let sourceBlock = "";
   let fetchedImages: string[] = [];
+  let fetchedBodyImages: ExtractedBodyImage[] = [];
   let rawPageText = "";
   let detectedSiteName: string | undefined;
   let publishedAt: string | undefined;
@@ -360,6 +365,7 @@ export async function generateNewsDraft(
 
       rawPageText = fetched.pageText || "";
       fetchedImages = await filterImageCandidatesBySize(fetched.imageUrls);
+      fetchedBodyImages = fetched.bodyImages || [];
 
       sourceBlock = [
         `Kaynak URL: ${fetched.url}`,
@@ -541,6 +547,7 @@ export async function generateNewsDraft(
 
     const newsSlug = cleanNewsSlug(sanitized.cleanTitle);
 
+    const rawCoverCandidate = candidateCoverImage;
     if (!candidateCoverImage) {
       candidateCoverImage = await resolveFallbackCulturalImage({
         title: sanitized.cleanTitle,
@@ -555,15 +562,36 @@ export async function generateNewsDraft(
       newsSlug
     );
 
-    const wordCount = countWords(sanitized.cleanContent);
+    const inlineMedia =
+      fetchedBodyImages.length > 0 || fetchedImages.length > 1
+        ? await uploadAndInjectInlineImages({
+            content: sanitized.cleanContent,
+            title: sanitized.cleanTitle,
+            folder: "news",
+            slug: newsSlug,
+            bodyImages: fetchedBodyImages,
+            fallbackImageUrls: fetchedImages,
+            excludeUrls: [rawCoverCandidate, storedCoverImage],
+            maxImages: 3,
+          })
+        : {
+            content: sanitized.cleanContent,
+            uploadedInlineImages: [] as string[],
+            injectedCount: 0,
+          };
+
+    const finalContent = inlineMedia.content;
+    const wordCount = countWords(finalContent);
 
     return {
       title: sanitized.cleanTitle,
       slug: newsSlug,
       summary: sanitized.cleanSummary,
-      content: sanitized.cleanContent,
+      content: finalContent,
       category: sanitized.category,
       cover_image: storedCoverImage,
+      inline_images: inlineMedia.uploadedInlineImages,
+      inline_image_count: inlineMedia.injectedCount,
       city_slug: sanitized.resolvedCitySlug,
       source_name: sanitized.sourceName,
       word_count: wordCount,

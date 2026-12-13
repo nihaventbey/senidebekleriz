@@ -235,8 +235,12 @@ export function EventForm({
           }));
         }
 
-        setStatusMessage("Etkinlik taslağı oluşturuldu.");
-        toast.success("AI etkinlik taslağı oluşturuldu");
+        const inlineMsg =
+          typeof data.inline_image_count === "number" && data.inline_image_count > 0
+            ? ` (${data.inline_image_count} metin içi WebP görsel eklendi)`
+            : "";
+        setStatusMessage(`Etkinlik taslağı oluşturuldu.${inlineMsg}`);
+        toast.success(`AI etkinlik taslağı oluşturuldu${inlineMsg}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Taslak üretilemedi";
         setStatusMessage(msg);

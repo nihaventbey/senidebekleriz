@@ -16,9 +16,44 @@ const IMAGE_PATH_PATTERN =
 const IMG_SRC_ATTRS =
   "src|data-src|data-lazy-src|data-original|data-url|data-image|data-iesrc|data-full-url";
 
+export type ExtractedBodyImage = {
+  url: string;
+  alt?: string;
+};
+
 const MIN_IMAGE_WIDTH = 380;
 const MAX_PORTRAIT_RATIO = 1.25;
 const MAX_EXTRACTED_IMAGES = 12;
+
+export function normalizeImageIdentityKey(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+
+  try {
+    const parsed = new URL(trimmed);
+    let path = parsed.pathname.toLowerCase();
+    // Strip common responsive resize segments / suffixes so cover & inline variants match
+    path = path
+      .replace(/\/resize\/\d+x\d+\//g, "/")
+      .replace(/\.(jpe?g|png|webp|gif|avif)$/i, "")
+      .replace(/(?:[-_]\d{2,4}x\d{2,4}|[-_]\d{3,4}w)$/i, "");
+    return `${parsed.hostname.toLowerCase()}${path}`;
+  } catch {
+    return trimmed.toLowerCase().split("?")[0].split("#")[0];
+  }
+}
+
+function cleanExtractedAltText(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = decodeHtmlEntities(raw.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length < 6 || cleaned.length > 160) return undefined;
+  if (/^(?:img[-_]?\d+|dsc[-_]?\d+|image\d*|foto(?:ğraf)?|photo\d*|kapak)$/i.test(cleaned)) {
+    return undefined;
+  }
+  return cleaned;
+}
 
 function decodeHtmlEntities(text: string): string {
   return text
@@ -288,6 +323,118 @@ export function extractPageImageUrls(html: string, pageUrl: string): string[] {
 
 export function pickCoverImageUrl(imageUrls: string[]): string | undefined {
   return imageUrls[0];
+}
+
+function pickBestUrlFromTag(tag: string, base: URL): string | null {
+  const srcsetMatch = tag.match(/srcset=["']([^"']+)["']/i);
+  if (srcsetMatch?.[1]) {
+    const candidates = new Set<string>();
+    addSrcsetUrls(candidates, srcsetMatch[1], base, "content");
+    const first = candidates.values().next().value;
+    if (first) return first;
+  }
+
+  const attrRegex = new RegExp(`(?:${IMG_SRC_ATTRS})=["']([^"']+)["']`, "gi");
+  for (const match of tag.matchAll(attrRegex)) {
+    const resolved = resolvePageUrl(match[1], base);
+    if (resolved && isLikelyContentImage(resolved)) {
+      return resolved;
+    }
+  }
+  return null;
+}
+
+function isTinyImgTag(tag: string): boolean {
+  const wAttr = tag.match(/\bwidth=["']?(\d+)/i);
+  const hAttr = tag.match(/\bheight=["']?(\d+)/i);
+  if (wAttr && parseInt(wAttr[1], 10) > 0 && parseInt(wAttr[1], 10) < 250) {
+    return true;
+  }
+  if (hAttr && parseInt(hAttr[1], 10) > 0 && parseInt(hAttr[1], 10) < 150) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Extracts content images (with optional caption/alt text) strictly from an
+ * already-cleaned article/event body HTML container, in document order.
+ */
+export function extractImagesFromContainerHtml(
+  containerHtml: string,
+  pageUrl: string
+): ExtractedBodyImage[] {
+  if (!containerHtml || !containerHtml.trim()) return [];
+
+  let base: URL;
+  try {
+    base = new URL(pageUrl);
+  } catch {
+    return [];
+  }
+
+  const seenKeys = new Set<string>();
+  const collected: ExtractedBodyImage[] = [];
+
+  const pushImage = (url: string | null, alt?: string) => {
+    if (!url || collected.length >= 10) return;
+    const key = normalizeImageIdentityKey(url);
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    collected.push({ url, ...(alt ? { alt } : {}) });
+  };
+
+  // 1. Parse <figure>...</figure> first to pair <figcaption> with its image
+  const figureRegex = /<figure\b[^>]*>([\s\S]*?)<\/figure>/gi;
+  const htmlWithoutFigures = containerHtml.replace(figureRegex, (fullFigure, inner) => {
+    const captionMatch = inner.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i);
+    const imgTagMatch = inner.match(/<img\b[^>]*>/i);
+    if (imgTagMatch && !isTinyImgTag(imgTagMatch[0])) {
+      const altMatch = imgTagMatch[0].match(/\balt=["']([^"']*)["']/i);
+      const caption = cleanExtractedAltText(captionMatch?.[1]) || cleanExtractedAltText(altMatch?.[1]);
+
+      // Check <source srcset> inside <picture> first, then <img>
+      let picked: string | null = null;
+      const sourceMatch = inner.match(/<source\b[^>]*>/i);
+      if (sourceMatch) {
+        picked = pickBestUrlFromTag(sourceMatch[0], base);
+      }
+      if (!picked) {
+        picked = pickBestUrlFromTag(imgTagMatch[0], base);
+      }
+      pushImage(picked, caption);
+    }
+    return " ";
+  });
+
+  // 2. Parse remaining <picture> / standalone <img> tags inside body container
+  const pictureRegex = /<picture\b[^>]*>([\s\S]*?)<\/picture>/gi;
+  const remainingHtml = htmlWithoutFigures.replace(pictureRegex, (_full, inner) => {
+    const imgTagMatch = inner.match(/<img\b[^>]*>/i);
+    if (imgTagMatch && !isTinyImgTag(imgTagMatch[0])) {
+      const altMatch = imgTagMatch[0].match(/\balt=["']([^"']*)["']/i);
+      let picked: string | null = null;
+      const sourceMatch = inner.match(/<source\b[^>]*>/i);
+      if (sourceMatch) {
+        picked = pickBestUrlFromTag(sourceMatch[0], base);
+      }
+      if (!picked) {
+        picked = pickBestUrlFromTag(imgTagMatch[0], base);
+      }
+      pushImage(picked, cleanExtractedAltText(altMatch?.[1]));
+    }
+    return " ";
+  });
+
+  const imgTagRegex = /<img\b[^>]*>/gi;
+  for (const tag of remainingHtml.match(imgTagRegex) || []) {
+    if (isTinyImgTag(tag)) continue;
+    const altMatch = tag.match(/\balt=["']([^"']*)["']/i);
+    const picked = pickBestUrlFromTag(tag, base);
+    pushImage(picked, cleanExtractedAltText(altMatch?.[1]));
+  }
+
+  return collected;
 }
 
 type ImageDimensions = {
