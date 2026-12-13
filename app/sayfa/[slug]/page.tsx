@@ -2,13 +2,15 @@ import { sanitizeContentHtml } from "@/lib/security/html";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getAllPageSlugs, getPageBySlug } from "@/lib/data/pages";
+import { getActiveAuthors } from "@/lib/data/authors";
+import { EditorialMasthead } from "@/components/about/editorial-masthead";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import {
   buildPageMetadataTitle,
   formatSeoDescription,
 } from "@/lib/seo/metadata";
 
-export const revalidate = 604800;
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   const slugs = await getAllPageSlugs();
@@ -56,6 +58,8 @@ export default async function PagePage({
     notFound();
   }
 
+  const authors = slug === "hakkimizda" ? await getActiveAuthors() : [];
+
   return (
     <div className="container mx-auto px-4 py-12">
       <BreadcrumbsJsonLd
@@ -70,6 +74,7 @@ export default async function PagePage({
           className="prose prose-stone mt-8 max-w-none dark:prose-invert"
           dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(page.content || "") }}
         />
+        {slug === "hakkimizda" && <EditorialMasthead authors={authors} />}
       </article>
     </div>
   );

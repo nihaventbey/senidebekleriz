@@ -28,6 +28,7 @@ export type ColumnActionResult = {
 
 function revalidateColumnPaths(slug?: string, authorSlug?: string | null) {
   revalidatePath("/kose");
+  revalidatePath("/sayfa/hakkimizda");
   revalidatePath("/yonetim/kose");
   revalidatePath("/");
   revalidatePath("/sitemap.xml");

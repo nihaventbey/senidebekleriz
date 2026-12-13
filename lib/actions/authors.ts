@@ -19,6 +19,7 @@ export type AuthorActionResult = {
 
 function revalidateAuthorPaths(slug?: string, oldSlug?: string) {
   revalidatePath("/kose");
+  revalidatePath("/sayfa/hakkimizda");
   revalidatePath("/yonetim/yazarlar");
   revalidatePath("/yonetim/kose");
   revalidatePath("/sitemap.xml");
