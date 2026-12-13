@@ -35,8 +35,6 @@ import type { AdjacentColumn } from "@/lib/data/columns";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-type PanelAnchor = "top" | "corner" | null;
-
 type SelectionQuoteState = {
   text: string;
   top: number;
@@ -110,9 +108,9 @@ export function ColumnReaderShell({
   adjacent,
 }: ColumnReaderShellProps) {
   const { prefs, announce: setAnnouncement } = useSitePreferences();
-  const [panelAnchor, setPanelAnchor] = useState<PanelAnchor>(null);
   const [focusMode, setFocusMode] = useState(false);
-  const [isScrolledPastHeader, setIsScrolledPastHeader] = useState(false);
+  const [zenPanelOpen, setZenPanelOpen] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [remainingMinutes, setRemainingMinutes] = useState(column.readingMinutes);
   const [selectionQuote, setSelectionQuote] =
     useState<SelectionQuoteState | null>(null);
@@ -123,12 +121,14 @@ export function ColumnReaderShell({
   const [linkCopied, setLinkCopied] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState(false);
 
-  const settingsPanelId = useId();
+  const zenPanelId = useId();
+  const shareMenuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
-  const cornerPanelRef = useRef<HTMLDivElement>(null);
-  const cornerTriggerRef = useRef<HTMLButtonElement>(null);
+  const zenPanelRef = useRef<HTMLDivElement>(null);
+  const zenTriggerRef = useRef<HTMLButtonElement>(null);
+  const shareContainerRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { isLoaded: bookmarksLoaded, isBookmarked, toggleBookmark } =
@@ -173,9 +173,13 @@ export function ColumnReaderShell({
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      if (panelAnchor !== null) {
-        setPanelAnchor(null);
-        setAnnouncement("Okuma ayarları paneli kapatıldı.");
+      if (shareMenuOpen) {
+        setShareMenuOpen(false);
+        return;
+      }
+      if (zenPanelOpen) {
+        setZenPanelOpen(false);
+        setAnnouncement("Görünüm ayarları paneli kapatıldı.");
         return;
       }
       if (focusMode) {
@@ -185,16 +189,18 @@ export function ColumnReaderShell({
     }
 
     function onPointerDown(e: PointerEvent) {
-      if (panelAnchor !== "corner") return;
       const target = e.target as Node | null;
       if (!target) return;
-      if (
-        cornerPanelRef.current?.contains(target) ||
-        cornerTriggerRef.current?.contains(target)
-      ) {
-        return;
+      if (shareMenuOpen && !shareContainerRef.current?.contains(target)) {
+        setShareMenuOpen(false);
       }
-      setPanelAnchor(null);
+      if (
+        zenPanelOpen &&
+        !zenPanelRef.current?.contains(target) &&
+        !zenTriggerRef.current?.contains(target)
+      ) {
+        setZenPanelOpen(false);
+      }
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -203,9 +209,9 @@ export function ColumnReaderShell({
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [panelAnchor, focusMode, setAnnouncement]);
+  }, [shareMenuOpen, zenPanelOpen, focusMode, setAnnouncement]);
 
-  // Track reading progress & corner toggle visibility
+  // Track reading progress & remaining reading minutes
   useEffect(() => {
     const supportsTimeline =
       typeof CSS !== "undefined" &&
@@ -227,8 +233,6 @@ export function ColumnReaderShell({
           ratio.toFixed(4)
         );
       }
-
-      setIsScrolledPastHeader(window.scrollY > 240);
 
       const nextMin =
         ratio >= 0.96
@@ -419,65 +423,6 @@ export function ColumnReaderShell({
     await handleCopyLink();
   }
 
-  function renderSettingsControls(compact: boolean) {
-    return (
-      <AccessibilityPanel
-        compact={compact}
-        showMeasure={true}
-        title="Okuma & Erişilebilirlik"
-        subtitle={
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>
-              {remainingMinutes === 0
-                ? "Yazı sonuna ulaşıldı"
-                : `~${remainingMinutes} dk kaldı`}
-            </span>
-          </span>
-        }
-        extraFooterAction={
-          <button
-            type="button"
-            aria-pressed={focusMode}
-            onClick={() => {
-              const next = !focusMode;
-              setFocusMode(next);
-              if (next) setPanelAnchor(null);
-              setAnnouncement(
-                next
-                  ? "Odak modu açıldı. Çıkmak için Esc tuşuna basabilirsiniz."
-                  : "Odak modu kapatıldı."
-              );
-            }}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors"
-            style={{
-              borderColor: focusMode
-                ? "var(--reader-accent)"
-                : "var(--reader-border)",
-              backgroundColor: focusMode
-                ? "var(--reader-bg)"
-                : "transparent",
-              color: focusMode
-                ? "var(--reader-accent)"
-                : "var(--reader-fg)",
-            }}
-          >
-            {focusMode ? (
-              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {focusMode ? "Odak Modundan Çık" : "Odak Modu (Zen)"}
-          </button>
-        }
-        onClose={() => {
-          setPanelAnchor(null);
-          setAnnouncement("Okuma ayarları paneli kapatıldı.");
-        }}
-      />
-    );
-  }
-
   const measureCss =
     SITE_MEASURE_OPTIONS.find((m) => m.key === prefs.measure)?.css || "48rem";
 
@@ -536,10 +481,10 @@ export function ColumnReaderShell({
       )}
 
       <div className="mx-auto w-full max-w-[78rem] px-4 sm:px-6 lg:px-8">
-        {/* Quiet inline top utility row (stable 48rem width so controls never jump under cursor) */}
+        {/* Aligned Top Utility Row: Back link on left, grouped Save / Share / Zen bar on right */}
         <div
-          className="mx-auto mb-5 flex w-full flex-wrap items-center justify-between gap-2.5"
-          style={{ maxWidth: "48rem" }}
+          className="mx-auto mb-6 flex w-full flex-wrap items-center justify-between gap-2.5 transition-[max-width] duration-200"
+          style={{ maxWidth: measureCss }}
         >
           <div className="min-w-0">
             {focusMode ? (
@@ -547,6 +492,7 @@ export function ColumnReaderShell({
                 type="button"
                 onClick={() => {
                   setFocusMode(false);
+                  setZenPanelOpen(false);
                   setAnnouncement("Odak modu kapatıldı.");
                 }}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
@@ -564,38 +510,20 @@ export function ColumnReaderShell({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-expanded={panelAnchor === "top"}
-              aria-controls={panelAnchor === "top" ? settingsPanelId : undefined}
-              onClick={() =>
-                setPanelAnchor((prev) => (prev === "top" ? null : "top"))
-              }
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
-              style={{
-                borderColor:
-                  panelAnchor === "top"
-                    ? "var(--reader-accent)"
-                    : "var(--reader-border)",
-                backgroundColor:
-                  panelAnchor === "top" ? "var(--reader-surface)" : "transparent",
-                color: "var(--reader-fg)",
-              }}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Okuma &amp; Erişilebilirlik</span>
-            </button>
-
+          <div
+            className="inline-flex items-center rounded-xl border p-0.5 shadow-2xs"
+            style={{
+              borderColor: "var(--reader-border)",
+              backgroundColor: "var(--reader-surface)",
+            }}
+          >
             <button
               type="button"
               aria-pressed={isSaved}
               onClick={handleBookmarkToggle}
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
               style={{
-                borderColor: isSaved
-                  ? "var(--reader-accent)"
-                  : "var(--reader-border)",
+                backgroundColor: isSaved ? "var(--reader-bg)" : "transparent",
                 color: isSaved ? "var(--reader-accent)" : "var(--reader-fg)",
               }}
               aria-label={
@@ -610,99 +538,216 @@ export function ColumnReaderShell({
               }
             >
               {isSaved ? (
-                <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+                <BookmarkCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
-                <Bookmark className="h-4 w-4" aria-hidden="true" />
+                <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
+              <span className="hidden sm:inline">
+                {isSaved ? "Kaydedildi" : "Kaydet"}
+              </span>
             </button>
 
-            <a
-              href="#yazi-paylas"
-              className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
-              style={{
-                borderColor: "var(--reader-border)",
-                color: "var(--reader-fg)",
+            <span
+              className="mx-0.5 h-4 w-px"
+              style={{ backgroundColor: "var(--reader-border)" }}
+              aria-hidden="true"
+            />
+
+            <div ref={shareContainerRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={shareMenuOpen}
+                aria-controls={shareMenuOpen ? shareMenuId : undefined}
+                onClick={() => setShareMenuOpen((prev) => !prev)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                style={{
+                  backgroundColor: shareMenuOpen
+                    ? "var(--reader-bg)"
+                    : "transparent",
+                  color: "var(--reader-fg)",
+                }}
+                aria-label="Yazıyı paylaş"
+                title="Yazıyı Paylaş"
+              >
+                <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Paylaş</span>
+              </button>
+
+              {shareMenuOpen && (
+                <div
+                  id={shareMenuId}
+                  role="region"
+                  aria-label="Paylaşım seçenekleri"
+                  className="absolute right-0 top-full z-40 mt-2 w-52 rounded-2xl border p-1.5 shadow-xl"
+                  style={{
+                    borderColor: "var(--reader-border)",
+                    backgroundColor: "var(--reader-surface)",
+                    color: "var(--reader-fg)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await handleCopyLink();
+                      setShareMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors hover:opacity-80"
+                  >
+                    {linkCopied ? (
+                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{linkCopied ? "Bağlantı Kopyalandı" : "Bağlantıyı Kopyala"}</span>
+                  </button>
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShareMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <a
+                    href={xHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShareMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
+                  >
+                    <span className="inline-flex w-3.5 justify-center font-bold" aria-hidden="true">𝕏</span>
+                    <span>X&apos;te Paylaş</span>
+                  </a>
+                  <a
+                    href={linkedinHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShareMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
+                  >
+                    <span className="inline-flex w-3.5 justify-center font-extrabold text-sky-600 dark:text-sky-400" aria-hidden="true">
+                      in
+                    </span>
+                    <span>LinkedIn</span>
+                  </a>
+                  <a
+                    href={mailHref}
+                    onClick={() => setShareMenuOpen(false)}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>E-posta</span>
+                  </a>
+                  {canNativeShare && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleNativeShare();
+                        setShareMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors hover:opacity-80"
+                    >
+                      <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Diğer…</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <span
+              className="mx-0.5 h-4 w-px"
+              style={{ backgroundColor: "var(--reader-border)" }}
+              aria-hidden="true"
+            />
+
+            <button
+              type="button"
+              aria-pressed={focusMode}
+              onClick={() => {
+                const next = !focusMode;
+                setFocusMode(next);
+                if (!next) setZenPanelOpen(false);
+                setAnnouncement(
+                  next
+                    ? "Odak modu açıldı. Çıkmak için Esc tuşuna basabilirsiniz."
+                    : "Odak modu kapatıldı."
+                );
               }}
-              aria-label="Paylaşım bölümüne git"
-              title="Yazıyı Paylaş"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+              style={{
+                backgroundColor: focusMode ? "var(--reader-bg)" : "transparent",
+                color: focusMode ? "var(--reader-accent)" : "var(--reader-fg)",
+              }}
+              aria-label={focusMode ? "Odak modundan çık" : "Odak Modu (Zen)"}
+              title={focusMode ? "Odak Modundan Çık (Esc)" : "Odak Modu (Zen)"}
             >
-              <Share2 className="h-4 w-4" aria-hidden="true" />
-            </a>
+              {focusMode ? (
+                <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {focusMode ? "Odaktan Çık" : "Odak"}
+              </span>
+            </button>
           </div>
         </div>
 
-        {/* Inline Top Accessibility Panel (stable width so option buttons never shift during rapid clicks) */}
-        {panelAnchor === "top" && (
-          <div
-            id={settingsPanelId}
-            role="region"
-            aria-label="Okuma ve erişilebilirlik ayarları"
-            className="mx-auto mb-8 w-full rounded-2xl border p-4 shadow-md sm:p-5"
-            style={{
-              maxWidth: "48rem",
-              borderColor: "var(--reader-border)",
-              backgroundColor: "var(--reader-surface)",
-              color: "var(--reader-fg)",
-            }}
-          >
-            {renderSettingsControls(false)}
-          </div>
-        )}
-
-        {/* Discreet corner toggle once scrolled past header (or in Focus Mode) */}
-        {(isScrolledPastHeader || focusMode) && panelAnchor !== "corner" && (
+        {/* Zen Mode Floating Corner Controls (only shown in Zen mode since global Header is hidden) */}
+        {focusMode && !zenPanelOpen && (
           <div
             className={cn(
               "fixed right-4 z-[65] flex items-center gap-2 sm:right-6",
               cookieBannerVisible ? "bottom-24 sm:bottom-24" : "bottom-4 sm:bottom-6"
             )}
           >
-            {focusMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFocusMode(false);
-                  setAnnouncement("Odak modu kapatıldı.");
-                }}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-transform hover:scale-[1.02]"
-                style={{
-                  borderColor: "var(--reader-border)",
-                  backgroundColor: "var(--reader-surface)",
-                  color: "var(--reader-fg)",
-                }}
-                title="Odak Modundan Çık (Esc)"
-              >
-                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Odak Çık</span>
-              </button>
-            )}
             <button
-              ref={cornerTriggerRef}
               type="button"
-              aria-expanded={false}
-              onClick={() => setPanelAnchor("corner")}
+              onClick={() => {
+                setFocusMode(false);
+                setZenPanelOpen(false);
+                setAnnouncement("Odak modu kapatıldı.");
+              }}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-transform hover:scale-[1.02]"
               style={{
                 borderColor: "var(--reader-border)",
                 backgroundColor: "var(--reader-surface)",
                 color: "var(--reader-fg)",
               }}
-              aria-label="Okuma Ayarları"
-              title="Okuma & Erişilebilirlik"
+              title="Odak Modundan Çık (Esc)"
+            >
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Odaktan Çık</span>
+            </button>
+            <button
+              ref={zenTriggerRef}
+              type="button"
+              aria-expanded={false}
+              onClick={() => setZenPanelOpen(true)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition-transform hover:scale-[1.02]"
+              style={{
+                borderColor: "var(--reader-border)",
+                backgroundColor: "var(--reader-surface)",
+                color: "var(--reader-fg)",
+              }}
+              aria-label="Görünüm ve erişilebilirlik ayarları"
+              title="Görünüm & Erişilebilirlik"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Okuma Ayarları</span>
+              <span className="hidden sm:inline">Görünüm</span>
             </button>
           </div>
         )}
 
-        {/* Corner Floating Accessibility Popover (only when scrolled & opened from corner) */}
-        {panelAnchor === "corner" && (
+        {focusMode && zenPanelOpen && (
           <div
-            ref={cornerPanelRef}
-            id={settingsPanelId}
+            ref={zenPanelRef}
+            id={zenPanelId}
             role="region"
-            aria-label="Okuma ve erişilebilirlik ayarları"
+            aria-label="Zen modu görünüm ve erişilebilirlik ayarları"
             className={cn(
               "fixed right-4 z-[70] w-[min(25rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border p-4 shadow-2xl backdrop-blur-md sm:right-6",
               cookieBannerVisible
@@ -715,7 +760,25 @@ export function ColumnReaderShell({
               color: "var(--reader-fg)",
             }}
           >
-            {renderSettingsControls(true)}
+            <AccessibilityPanel
+              compact
+              showMeasure
+              title="Görünüm & Erişilebilirlik"
+              subtitle={
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    {remainingMinutes === 0
+                      ? "Yazı sonuna ulaşıldı"
+                      : `~${remainingMinutes} dk kaldı`}
+                  </span>
+                </span>
+              }
+              onClose={() => {
+                setZenPanelOpen(false);
+                setAnnouncement("Görünüm ayarları paneli kapatıldı.");
+              }}
+            />
           </div>
         )}
 
@@ -757,145 +820,145 @@ export function ColumnReaderShell({
             <section
               id="yazi-paylas"
               aria-label="Yazıyı paylaş ve kaydet"
-              className="rounded-3xl border p-5 sm:p-6 space-y-4"
+              className="rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4"
               style={{
                 borderColor: "var(--reader-border)",
                 backgroundColor: "var(--reader-surface)",
               }}
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <h2 className="font-serif text-lg font-bold tracking-tight">
-                    Bu Yazıyı Paylaş
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <h2 className="font-serif text-base font-bold tracking-tight">
+                    Yazıyı Kaydet &amp; Paylaş
                   </h2>
                   <p
-                    className="text-xs leading-relaxed"
+                    className="text-xs"
                     style={{ color: "var(--reader-muted)" }}
                   >
-                    Okuduğunuz bu metni sevdiklerinize gönderin ya da daha sonra okumak üzere listenize ekleyin.
+                    Okuma listenize ekleyin veya bağlantıyı paylaşın.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  aria-pressed={isSaved}
-                  onClick={handleBookmarkToggle}
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
-                  style={{
-                    borderColor: isSaved
-                      ? "var(--reader-accent)"
-                      : "var(--reader-border)",
-                    backgroundColor: isSaved ? "var(--reader-bg)" : "transparent",
-                    color: isSaved ? "var(--reader-accent)" : "var(--reader-fg)",
-                  }}
-                >
-                  {isSaved ? (
-                    <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {isSaved ? "Okuma Listemde" : "Okuma Listesine Ekle"}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: "var(--reader-border)",
-                    backgroundColor: "var(--reader-bg)",
-                    color: "var(--reader-fg)",
-                  }}
-                >
-                  <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  WhatsApp
-                </a>
-
-                <a
-                  href={xHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: "var(--reader-border)",
-                    backgroundColor: "var(--reader-bg)",
-                    color: "var(--reader-fg)",
-                  }}
-                >
-                  <span className="font-bold" aria-hidden="true">𝕏</span>
-                  X&apos;te Paylaş
-                </a>
-
-                <a
-                  href={linkedinHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: "var(--reader-border)",
-                    backgroundColor: "var(--reader-bg)",
-                    color: "var(--reader-fg)",
-                  }}
-                >
-                  <span className="font-extrabold text-sky-600 dark:text-sky-400" aria-hidden="true">
-                    in
-                  </span>
-                  LinkedIn
-                </a>
-
-                <a
-                  href={mailHref}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: "var(--reader-border)",
-                    backgroundColor: "var(--reader-bg)",
-                    color: "var(--reader-fg)",
-                  }}
-                >
-                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                  E-posta
-                </a>
-
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
-                  style={{
-                    borderColor: linkCopied
-                      ? "var(--reader-accent)"
-                      : "var(--reader-border)",
-                    backgroundColor: "var(--reader-bg)",
-                    color: linkCopied
-                      ? "var(--reader-accent)"
-                      : "var(--reader-fg)",
-                  }}
-                >
-                  {linkCopied ? (
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {linkCopied ? "Bağlantı Kopyalandı" : "Bağlantıyı Kopyala"}
-                </button>
-
-                {canNativeShare && (
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={handleNativeShare}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors hover:opacity-85"
+                    aria-pressed={isSaved}
+                    onClick={handleBookmarkToggle}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: isSaved
+                        ? "var(--reader-accent)"
+                        : "var(--reader-border)",
+                      backgroundColor: "var(--reader-bg)",
+                      color: isSaved ? "var(--reader-accent)" : "var(--reader-fg)",
+                    }}
+                  >
+                    {isSaved ? (
+                      <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {isSaved ? "Kaydedildi" : "Kaydet"}
+                  </button>
+
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
                     style={{
                       borderColor: "var(--reader-border)",
                       backgroundColor: "var(--reader-bg)",
                       color: "var(--reader-fg)",
                     }}
                   >
-                    <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Diğer…
+                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    WhatsApp
+                  </a>
+
+                  <a
+                    href={xHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: "var(--reader-border)",
+                      backgroundColor: "var(--reader-bg)",
+                      color: "var(--reader-fg)",
+                    }}
+                  >
+                    <span className="font-bold" aria-hidden="true">𝕏</span>
+                    <span className="sr-only sm:not-sr-only">X</span>
+                  </a>
+
+                  <a
+                    href={linkedinHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: "var(--reader-border)",
+                      backgroundColor: "var(--reader-bg)",
+                      color: "var(--reader-fg)",
+                    }}
+                  >
+                    <span className="font-extrabold text-sky-600 dark:text-sky-400" aria-hidden="true">
+                      in
+                    </span>
+                    <span className="sr-only sm:not-sr-only">LinkedIn</span>
+                  </a>
+
+                  <a
+                    href={mailHref}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: "var(--reader-border)",
+                      backgroundColor: "var(--reader-bg)",
+                      color: "var(--reader-fg)",
+                    }}
+                  >
+                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">E-posta</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: linkCopied
+                        ? "var(--reader-accent)"
+                        : "var(--reader-border)",
+                      backgroundColor: "var(--reader-bg)",
+                      color: linkCopied
+                        ? "var(--reader-accent)"
+                        : "var(--reader-fg)",
+                    }}
+                  >
+                    {linkCopied ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {linkCopied ? "Kopyalandı" : "Kopyala"}
                   </button>
-                )}
+
+                  {canNativeShare && (
+                    <button
+                      type="button"
+                      onClick={handleNativeShare}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
+                      style={{
+                        borderColor: "var(--reader-border)",
+                        backgroundColor: "var(--reader-bg)",
+                        color: "var(--reader-fg)",
+                      }}
+                    >
+                      <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Diğer
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
           </div>
