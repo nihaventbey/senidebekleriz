@@ -787,9 +787,9 @@ export function ColumnReaderShell({
           className="editorial-prose mx-auto w-full space-y-8 transition-[max-width] duration-200"
           style={{ maxWidth: measureCss }}
         >
-          <div className="contents">{headerSlot}</div>
+          {headerSlot}
 
-          {coverSlot ? <div className="contents">{coverSlot}</div> : null}
+          {coverSlot || null}
 
           <div
             ref={proseRef}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Feather } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ColumnCard } from "@/components/columns/column-card";
 import type { PublicColumn } from "@/lib/data/columns";
 
@@ -14,15 +14,9 @@ export function ColumnsShowcaseSection({ columns }: Props) {
     <section className="border-t border-border/50 bg-background py-10 sm:py-16">
       <div className="container mx-auto px-4">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
-              <Feather className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Yazarlardan · Öykü, Gezi &amp; Deneme</span>
-            </div>
-            <h2 className="font-serif text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Köşe &amp; Dergi
-            </h2>
-          </div>
+          <h2 className="font-serif text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Köşe
+          </h2>
 
           <Link
             href="/kose"

@@ -72,12 +72,12 @@ export function Logo({ className = "", compact = false, brand }: LogoProps) {
   const imgClasses = cn(
     "w-auto object-contain object-left transition-all duration-200 group-hover:scale-[1.02]",
     compact
-      ? "h-7 sm:h-8 max-w-[180px] sm:max-w-[220px]"
-      : "h-10 sm:h-11 max-w-[240px] sm:max-w-[320px]"
+      ? "h-7 sm:h-8 max-w-[132px] sm:max-w-[210px]"
+      : "h-9 sm:h-11 max-w-[160px] sm:max-w-[320px]"
   );
 
   return (
-    <Link href="/" className={cn("group flex items-center gap-2.5", className)}>
+    <Link href="/" className={cn("group flex min-w-0 shrink items-center gap-2.5", className)}>
       {lightLogoUrl && darkLogoUrl ? (
         <>
           <img

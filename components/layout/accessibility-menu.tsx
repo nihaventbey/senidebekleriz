@@ -251,6 +251,17 @@ export function AccessibilityPanel({
           >
             {SITE_FONT_FAMILY_OPTIONS.map((opt) => {
               const active = prefs.fontFamily === opt.key;
+              const previewStyle =
+                opt.key === "serif"
+                  ? { fontFamily: 'var(--font-newsreader), Georgia, "Times New Roman", serif' }
+                  : opt.key === "sans"
+                    ? { fontFamily: "var(--font-jakarta), system-ui, sans-serif" }
+                    : opt.key === "dyslexia"
+                      ? {
+                          fontFamily: "Verdana, var(--font-jakarta), sans-serif",
+                          letterSpacing: "0.04em",
+                        }
+                      : undefined;
               return (
                 <button
                   key={opt.key}
@@ -263,6 +274,7 @@ export function AccessibilityPanel({
                       `${opt.label} yazı tipi seçildi.`
                     )
                   }
+                  style={previewStyle}
                   className={cn(
                     "min-h-9 cursor-pointer rounded-xl border px-2.5 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
                     active

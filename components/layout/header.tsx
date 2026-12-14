@@ -88,40 +88,28 @@ export function Header({ brand }: HeaderProps) {
   }
 
   const bookmarkCount = isLoaded ? bookmarks.length : 0;
-  const isReadingPage = /^\/(kose|blog|haber|etkinlik)\/[^/]+/.test(
-    pathname || ""
-  );
   const compact = scrolled && !mobileMenuOpen && !searchOpen;
 
   return (
     <header
       data-scrolled={compact ? "true" : "false"}
       className={cn(
-        "sticky top-0 z-50 w-full border-b transition-[background-color,border-color,opacity] duration-200",
-        searchOpen
-          ? "border-border/60 bg-background"
+        "sticky top-0 z-50 w-full border-b transition-[background-color,border-color,box-shadow] duration-200",
+        searchOpen || mobileMenuOpen
+          ? "border-border/70 bg-background shadow-xs"
           : compact
-            ? cn(
-                "border-border/35 bg-background/72 backdrop-blur-md hover:border-border/60 hover:bg-background/95 focus-within:bg-background/95",
-                isReadingPage &&
-                  "opacity-80 hover:opacity-100 focus-within:opacity-100"
-              )
-            : "border-border/60 bg-background/85 backdrop-blur-md"
+            ? "border-border/75 bg-background/95 shadow-xs backdrop-blur-md"
+            : "border-border/40 bg-background/70 backdrop-blur-md"
       )}
     >
-      <div
-        className={cn(
-          "container mx-auto flex items-center justify-between gap-2 px-4 transition-[height] duration-200",
-          compact ? "h-12 md:h-11" : "h-16"
-        )}
-      >
-        <Logo brand={brand} compact={compact} />
+      <div className="container mx-auto flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
+        <Logo brand={brand} compact className="min-w-0 shrink" />
 
         <nav
           aria-label="Ana menü"
           className={cn(
             "hidden items-center md:flex transition-all duration-200",
-            compact ? "gap-4 lg:gap-5" : "gap-5 lg:gap-7"
+            compact ? "gap-4 lg:gap-5" : "gap-5 lg:gap-6"
           )}
         >
           {navItems.map((item) => {
@@ -133,13 +121,10 @@ export function Header({ brand }: HeaderProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "whitespace-nowrap font-medium transition-colors hover:text-foreground",
-                  compact ? "text-[13px]" : "text-sm",
+                  "whitespace-nowrap text-sm font-medium transition-colors hover:text-foreground",
                   active
                     ? "text-primary font-semibold"
-                    : compact
-                      ? "text-muted-foreground/85"
-                      : "text-muted-foreground"
+                    : "text-muted-foreground"
                 )}
               >
                 {item.label}
@@ -150,16 +135,13 @@ export function Header({ brand }: HeaderProps) {
 
         {/* Desktop Actions */}
         <div className="hidden md:flex items-center gap-2 shrink-0">
-          <SearchBar />
-          <QuickThemeToggle compact={compact} />
-          <AccessibilityMenu compact={compact} />
+          <SearchBar compact />
+          <QuickThemeToggle compact />
+          <AccessibilityMenu compact />
 
           <Link
             href="/kaydedilenler"
-            className={cn(
-              "relative flex items-center gap-1.5 rounded-lg border border-border/60 font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground",
-              compact ? "h-8 px-2.5 text-xs" : "h-9 px-3 text-sm"
-            )}
+            className="relative flex h-8 items-center gap-1.5 rounded-lg border border-border/60 px-2.5 text-xs font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground"
             title="Kültür Ajandam & Kaydedilen Etkinlikler"
           >
             <Heart
@@ -170,7 +152,7 @@ export function Header({ brand }: HeaderProps) {
             />
             <span className="hidden lg:inline">Ajandam</span>
             {bookmarkCount > 0 && (
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[11px] font-bold text-white">
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
                 {bookmarkCount}
               </span>
             )}
@@ -178,13 +160,10 @@ export function Header({ brand }: HeaderProps) {
         </div>
 
         {/* Mobile Actions */}
-        <div className="flex items-center gap-1.5 md:hidden">
+        <div className="flex shrink-0 items-center gap-1 md:hidden">
           <Link
             href="/kaydedilenler"
-            className={cn(
-              "relative flex items-center justify-center rounded-lg border border-border/60 text-muted-foreground",
-              compact ? "h-8 w-8" : "h-9 w-9"
-            )}
+            className="relative hidden min-[430px]:flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 text-muted-foreground"
             aria-label="Kültür Ajandam"
           >
             <Heart
@@ -199,15 +178,12 @@ export function Header({ brand }: HeaderProps) {
               </span>
             )}
           </Link>
-          <QuickThemeToggle compact={compact} />
-          <AccessibilityMenu compact={compact} />
-          <SearchBar />
+          <QuickThemeToggle compact />
+          <AccessibilityMenu compact />
+          <SearchBar compact />
           <button
             type="button"
-            className={cn(
-              "flex items-center justify-center rounded-lg hover:bg-muted",
-              compact ? "h-9 w-9" : "h-10 w-10"
-            )}
+            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-muted"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-expanded={mobileMenuOpen}
             aria-label="Menü"
@@ -217,6 +193,12 @@ export function Header({ brand }: HeaderProps) {
             ) : (
               <Menu className="h-5 w-5" />
             )}
+            {bookmarkCount > 0 && !mobileMenuOpen && (
+              <span
+                aria-hidden="true"
+                className="min-[430px]:hidden absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500"
+              />
+            )}
           </button>
         </div>
       </div>
@@ -224,18 +206,10 @@ export function Header({ brand }: HeaderProps) {
       {mobileMenuOpen && (
         <>
           <div
-            className={cn(
-              "fixed inset-0 z-40 bg-black/20 md:hidden",
-              compact ? "top-12" : "top-16"
-            )}
+            className="fixed inset-0 top-14 z-40 bg-black/20 md:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div
-            className={cn(
-              "absolute left-0 right-0 z-50 border-b bg-background p-4 shadow-lg md:hidden",
-              compact ? "top-12" : "top-16"
-            )}
-          >
+          <div className="absolute top-14 left-0 right-0 z-50 border-b bg-background p-4 shadow-lg md:hidden">
             <nav className="space-y-1">
               {navItems.map((item) => (
                 <Link

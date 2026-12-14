@@ -150,7 +150,7 @@ export default async function ColumnDetailPage({ params }: Props) {
           </Button>
         }
         headerSlot={
-          <header className="space-y-5">
+          <header className="space-y-5 pb-2">
             <div
               className="flex flex-wrap items-center gap-2.5 text-xs"
               style={{ color: "var(--reader-muted)" }}
@@ -179,7 +179,7 @@ export default async function ColumnDetailPage({ params }: Props) {
 
             {(column.subtitle || column.summary) && (
               <p
-                className="border-l-4 pl-4 py-1 font-serif text-base italic leading-relaxed sm:text-lg md:text-xl"
+                className="border-l-2 pl-4 py-1 font-serif text-base italic leading-relaxed sm:text-lg md:text-xl"
                 style={{
                   borderColor: "var(--reader-accent)",
                   color: "var(--reader-muted)",
@@ -192,7 +192,7 @@ export default async function ColumnDetailPage({ params }: Props) {
             {/* Author Byline */}
             {column.author && (
               <div
-                className="flex items-center gap-3 border-y py-3.5"
+                className="mt-2 flex items-center gap-3 border-t pt-5"
                 style={{ borderColor: "var(--reader-border)" }}
               >
                 <AuthorAvatar
@@ -238,20 +238,22 @@ export default async function ColumnDetailPage({ params }: Props) {
         }
         coverSlot={
           cover.src ? (
-            <div
-              className="relative aspect-[16/9] w-full overflow-hidden rounded-3xl border shadow-md"
-              style={{ borderColor: "var(--reader-border)" }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={cover.src}
-                alt={column.title}
-                style={{ objectPosition: cover.objectPosition }}
-                className="h-full w-full object-cover"
-                fetchPriority="high"
-                decoding="async"
-              />
-            </div>
+            <figure className="my-8">
+              <div
+                className="relative aspect-[16/9] w-full overflow-hidden rounded-3xl border shadow-md"
+                style={{ borderColor: "var(--reader-border)" }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={cover.src}
+                  alt={column.title}
+                  style={{ objectPosition: cover.objectPosition }}
+                  className="h-full w-full object-cover"
+                  fetchPriority="high"
+                  decoding="async"
+                />
+              </div>
+            </figure>
           ) : undefined
         }
         footerSlot={

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, ArrowRight, Feather } from "lucide-react";
+import { Clock, ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
 import {
@@ -67,12 +67,6 @@ export function ColumnCard({ column, variant = "default" }: ColumnCardProps) {
       >
         <div className="space-y-3">
           <header className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            {isFeatured && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                <Feather className="h-3 w-3" aria-hidden="true" />
-                Başyazı
-              </span>
-            )}
             <Badge
               variant="outline"
               className={cn(

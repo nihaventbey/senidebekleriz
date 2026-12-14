@@ -5,10 +5,15 @@ import { useSearch } from "@/components/layout/search-provider";
 
 type SearchBarProps = {
   variant?: "trigger" | "hero";
+  compact?: boolean;
   className?: string;
 };
 
-export function SearchBar({ variant = "trigger", className }: SearchBarProps) {
+export function SearchBar({
+  variant = "trigger",
+  compact = false,
+  className,
+}: SearchBarProps) {
   const { openSearch } = useSearch();
 
   if (variant === "hero") {
@@ -30,9 +35,14 @@ export function SearchBar({ variant = "trigger", className }: SearchBarProps) {
     <button
       type="button"
       onClick={openSearch}
-      className={`flex h-9 items-center gap-2 rounded-lg border border-border/60 bg-muted/50 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${className || ""}`}
+      aria-label="Site içi arama"
+      className={`flex items-center rounded-lg border border-border/60 bg-muted/50 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
+        compact
+          ? "h-8 w-8 justify-center px-0 sm:w-auto sm:gap-2 sm:px-2.5"
+          : "h-9 gap-2 px-3"
+      } ${className || ""}`}
     >
-      <Search className="h-4 w-4" />
+      <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline">Ara...</span>
     </button>
   );

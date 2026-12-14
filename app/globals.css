@@ -566,13 +566,26 @@ html[data-site-motion="reduce"] *::after {
     accent-color: var(--reader-accent);
   }
 
+  html[data-site-font="serif"] body,
+  html[data-site-font="serif"] .font-sans,
+  html[data-site-font="serif"] .prose,
+  html[data-site-font="serif"] .prose h1,
+  html[data-site-font="serif"] .prose h2,
+  html[data-site-font="serif"] .prose h3,
+  html[data-site-font="serif"] .prose h4,
   html[data-site-font="serif"] .markdown-content,
-  html[data-site-font="serif"] .literary-prose {
+  html[data-site-font="serif"] .literary-prose,
+  html[data-site-font="serif"] .literary-prose .markdown-content h2,
+  html[data-site-font="serif"] .literary-prose .markdown-content h3,
+  html[data-site-font="serif"] .literary-prose .markdown-content blockquote {
     font-family: var(--font-newsreader), Georgia, "Times New Roman", serif;
+    font-optical-sizing: auto;
+    font-feature-settings: "kern" 1, "liga" 1, "onum" 1;
   }
 
   html[data-site-font="sans"] body,
   html[data-site-font="sans"] .font-serif,
+  html[data-site-font="sans"] .prose,
   html[data-site-font="sans"] .markdown-content,
   html[data-site-font="sans"] .literary-prose,
   html[data-site-font="sans"] .literary-prose .markdown-content h2,
@@ -583,6 +596,7 @@ html[data-site-motion="reduce"] *::after {
 
   html[data-site-font="dyslexia"] body,
   html[data-site-font="dyslexia"] .font-serif,
+  html[data-site-font="dyslexia"] .prose,
   html[data-site-font="dyslexia"] .markdown-content,
   html[data-site-font="dyslexia"] .literary-prose,
   html[data-site-font="dyslexia"] .literary-prose .markdown-content h2,
@@ -595,7 +609,7 @@ html[data-site-motion="reduce"] *::after {
   }
 
   .literary-prose {
-    font-family: var(--font-newsreader), Georgia, "Times New Roman", serif;
+    font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
     font-size: var(--site-literary-size, 1.125rem);
     line-height: var(--site-prose-lh, 1.8);
     color: var(--reader-fg);
