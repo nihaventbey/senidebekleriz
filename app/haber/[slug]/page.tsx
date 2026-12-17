@@ -17,13 +17,15 @@ import {
   MapPin,
   ExternalLink,
   ChevronLeft,
-  Share2,
   Newspaper,
-  Sparkles,
 } from "lucide-react";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { NewsArticleJsonLd } from "@/components/seo/news-jsonld";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
+import {
+  ContentShareSection,
+  ContentShareToolbar,
+} from "@/components/shared/content-share-controls";
 import { getSiteUrl } from "@/lib/agents/site";
 import {
   buildPageMetadataTitle,
@@ -135,14 +137,26 @@ export default async function NewsDetailPage({ params }: Props) {
       />
       <NewsArticleJsonLd news={news} />
 
-      {/* Back Button */}
-      <div className="mb-6">
+      {/* Top Bar: Back Button + Save/Share Toolbar */}
+      <div className="site-reading-measure mb-6 flex flex-wrap items-center justify-between gap-3">
         <Button variant="ghost" size="sm" asChild className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
           <Link href="/haberler">
             <ChevronLeft className="h-4 w-4" />
             Tüm Haberlere Dön
           </Link>
         </Button>
+
+        <ContentShareToolbar
+          id={news.id}
+          title={news.title}
+          slug={news.slug}
+          path={`/haber/${news.slug}`}
+          type="news"
+          coverImage={news.coverImage}
+          cityName={news.cityName}
+          subtitleText={news.cityName || categoryLabel}
+          entityLabel="Haberi"
+        />
       </div>
 
       <article className="site-reading-measure space-y-8">
@@ -230,6 +244,18 @@ export default async function NewsDetailPage({ params }: Props) {
         <div className="prose prose-lg dark:prose-invert max-w-none pt-2">
           <MarkdownContent html={renderMarkdown(news.content)} />
         </div>
+
+        <ContentShareSection
+          id={news.id}
+          title={news.title}
+          slug={news.slug}
+          path={`/haber/${news.slug}`}
+          type="news"
+          coverImage={news.coverImage}
+          cityName={news.cityName}
+          subtitleText={news.cityName || categoryLabel}
+          entityLabel="Haberi"
+        />
 
 
         {/* Source Box */}

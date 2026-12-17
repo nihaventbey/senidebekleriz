@@ -189,20 +189,24 @@ html[data-site-theme="contrast"] :where(a:any-link, button, summary, input, sele
 }
 
 html[data-site-size="sm"] {
-  --site-prose-size: 0.94rem;
-  --site-literary-size: 0.98rem;
+  font-size: 90%;
+  --site-prose-size: 0.96rem;
+  --site-literary-size: 1.02rem;
 }
 html[data-site-size="md"] {
+  font-size: 100%;
   --site-prose-size: 1.03rem;
   --site-literary-size: 1.125rem;
 }
 html[data-site-size="lg"] {
-  --site-prose-size: 1.18rem;
-  --site-literary-size: 1.28rem;
+  font-size: 112.5%;
+  --site-prose-size: 1.06rem;
+  --site-literary-size: 1.16rem;
 }
 html[data-site-size="xl"] {
-  --site-prose-size: 1.34rem;
-  --site-literary-size: 1.45rem;
+  font-size: 125%;
+  --site-prose-size: 1.1rem;
+  --site-literary-size: 1.2rem;
 }
 
 html[data-site-lh="snug"] {
@@ -216,6 +220,16 @@ html[data-site-lh="relaxed"] {
 html[data-site-lh="loose"] {
   --site-prose-lh: 2.3;
   --site-para-gap: 1.85em;
+}
+
+.prose .markdown-content {
+  font-size: var(--site-prose-size, 1.03rem);
+  line-height: var(--site-prose-lh, 1.8);
+}
+.prose .markdown-content p,
+.prose .markdown-content li {
+  font-size: inherit;
+  line-height: inherit;
 }
 
 html[data-site-measure="narrow"] {
