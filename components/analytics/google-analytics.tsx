@@ -11,10 +11,18 @@ export function GoogleAnalytics() {
       />
       <Script id="google-analytics" strategy="afterInteractive">
         {`
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          gtag('config', '${GA_MEASUREMENT_ID}');
+          (function () {
+            var p = window.location.pathname || '';
+            var isExcluded = p === '/yonetim' || p.indexOf('/yonetim/') === 0 || p === '/embed' || p.indexOf('/embed/') === 0;
+            if (isExcluded) {
+              window['ga-disable-${GA_MEASUREMENT_ID}'] = true;
+              return;
+            }
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+            gtag('config', '${GA_MEASUREMENT_ID}');
+          })();
         `}
       </Script>
     </>
