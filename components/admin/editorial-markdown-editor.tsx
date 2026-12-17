@@ -1,13 +1,15 @@
 "use client";
 
-import { useId, useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Eraser,
   Eye,
+  ImagePlus,
   Loader2,
   Pencil,
+  RefreshCw,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -15,6 +17,12 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
+import { EditorialInlineImagePanel } from "@/components/admin/editorial-inline-image-panel";
+import {
+  extractExternalMarkdownImageUrls,
+  insertTextAtCursor,
+  replaceMarkdownImageUrl,
+} from "@/lib/media/markdown-images";
 import { renderMarkdown } from "@/lib/markdown";
 import { slugify } from "@/lib/slugify";
 import { toast } from "@/lib/toast";
@@ -61,9 +69,40 @@ export function EditorialMarkdownEditor({
 }: EditorialMarkdownEditorProps) {
   const uploadInputId = useId();
   const helperId = useId();
+  const selectionRef = useRef<{ start: number; end: number } | null>(null);
   const [preview, setPreview] = useState(false);
+  const [imagePanelOpen, setImagePanelOpen] = useState(false);
   const [uploadingInlineImage, setUploadingInlineImage] = useState(false);
+  const [convertingExternal, setConvertingExternal] = useState(false);
   const [formattingPending, startFormattingTransition] = useTransition();
+
+  const externalImages = useMemo(
+    () => extractExternalMarkdownImageUrls(value),
+    [value]
+  );
+
+  function captureTextareaSelection() {
+    const textarea = document.getElementById(id) as HTMLTextAreaElement | null;
+    if (!textarea) return;
+    selectionRef.current = {
+      start: textarea.selectionStart ?? value.length,
+      end: textarea.selectionEnd ?? value.length,
+    };
+  }
+
+  function insertMarkdownImageAtSelection(url: string, alt: string) {
+    const cleanAlt = (alt || title.trim() || "İçerik görseli").replace(/[\[\]]/g, "");
+    const snippet = `\n\n![${cleanAlt}](${url})\n\n`;
+    const sel = selectionRef.current;
+    const { value: nextContent, nextCursor } = insertTextAtCursor(
+      value,
+      snippet,
+      sel?.start,
+      sel?.end
+    );
+    selectionRef.current = { start: nextCursor, end: nextCursor };
+    onChange(nextContent);
+  }
 
   const metrics = useMemo(() => {
     const trimmed = value.trim();
@@ -198,9 +237,8 @@ export function EditorialMarkdownEditor({
       if (!res.ok) throw new Error(data.error || "Görsel yüklenemedi");
 
       const altText = title.trim() || file.name.replace(/\.[^/.]+$/, "");
-      const markdownImg = `\n\n![${altText}](${data.url})\n\n`;
-      onChange(value.trimEnd() + markdownImg);
-      toast.success("Görsel WebP formatında yüklendi ve metne eklendi.");
+      insertMarkdownImageAtSelection(data.url, altText);
+      toast.success("Görsel WebP formatında yüklendi ve imleç konumuna eklendi.");
     } catch (err) {
       toast.error(
         "Görsel eklenemedi",
@@ -209,6 +247,55 @@ export function EditorialMarkdownEditor({
     } finally {
       setUploadingInlineImage(false);
       e.target.value = "";
+    }
+  }
+
+  async function handleConvertExternalImagesToWebp() {
+    if (externalImages.length === 0 || convertingExternal) return;
+    setConvertingExternal(true);
+    let updatedMarkdown = value;
+    let convertedCount = 0;
+    let failedCount = 0;
+    const baseSlug = slugHint || slugify(title) || uploadFolder;
+
+    try {
+      for (let i = 0; i < externalImages.length; i += 1) {
+        const item = externalImages[i];
+        try {
+          const res = await fetch("/api/admin/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              imageUrl: item.url,
+              folder: uploadFolder,
+              slugHint: `${baseSlug}-ic-${Date.now().toString(36).slice(-4)}-${i + 1}`,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data?.url) {
+            failedCount += 1;
+            continue;
+          }
+          updatedMarkdown = replaceMarkdownImageUrl(updatedMarkdown, item.url, data.url);
+          convertedCount += 1;
+        } catch {
+          failedCount += 1;
+        }
+      }
+
+      if (convertedCount > 0) {
+        onChange(updatedMarkdown);
+        toast.success(
+          `${convertedCount} harici görsel WebP formatında sunucuya aktarıldı.`
+        );
+      }
+      if (failedCount > 0) {
+        toast.error(
+          `${failedCount} harici görsel sunucuya aktarılamadı; bağlantıları kontrol edin.`
+        );
+      }
+    } finally {
+      setConvertingExternal(false);
     }
   }
 
@@ -297,13 +384,14 @@ export function EditorialMarkdownEditor({
             <label
               htmlFor={uploadInputId}
               className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground focus-within:ring-2 focus-within:ring-ring"
+              title="Bilgisayardan hızlı WebP yükle"
             >
               {uploadingInlineImage ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>Görsel Ekle</span>
+              <span>Hızlı Dosya</span>
               <input
                 id={uploadInputId}
                 type="file"
@@ -313,6 +401,41 @@ export function EditorialMarkdownEditor({
                 onChange={handleInlineImageUpload}
               />
             </label>
+
+            <Button
+              type="button"
+              variant={imagePanelOpen ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => {
+                captureTextareaSelection();
+                setImagePanelOpen((prev) => !prev);
+              }}
+              className="h-7 gap-1 px-2 text-xs font-medium"
+              aria-expanded={imagePanelOpen}
+              title="URL veya dosyadan kırpma destekli WebP dönüştürücü ile görsel ekle"
+            >
+              <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Görsel / WebP</span>
+            </Button>
+
+            {externalImages.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={convertingExternal}
+                onClick={handleConvertExternalImagesToWebp}
+                className="h-7 gap-1 border-amber-500/40 bg-amber-500/10 px-2 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                title="Metindeki harici görsel linklerini WebP'ye çevirip sunucuya aktarır"
+              >
+                {convertingExternal ? (
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                )}
+                <span>WebP&apos;ye Çevir ({externalImages.length})</span>
+              </Button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -349,6 +472,16 @@ export function EditorialMarkdownEditor({
         </div>
       )}
 
+      {!preview && imagePanelOpen && (
+        <EditorialInlineImagePanel
+          uploadFolder={uploadFolder}
+          slugHint={slugHint || slugify(title) || uploadFolder}
+          defaultAlt={title}
+          onInsert={({ url, alt }) => insertMarkdownImageAtSelection(url, alt)}
+          onClose={() => setImagePanelOpen(false)}
+        />
+      )}
+
       {preview ? (
         <div className="min-h-[340px] rounded-xl border border-border/60 bg-muted/20 p-5">
           {value.trim() ? (
@@ -363,7 +496,17 @@ export function EditorialMarkdownEditor({
         <Textarea
           id={id}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            selectionRef.current = {
+              start: e.target.selectionStart ?? e.target.value.length,
+              end: e.target.selectionEnd ?? e.target.value.length,
+            };
+            onChange(e.target.value);
+          }}
+          onSelect={captureTextareaSelection}
+          onClick={captureTextareaSelection}
+          onKeyUp={captureTextareaSelection}
+          onBlur={captureTextareaSelection}
           placeholder={placeholder}
           rows={15}
           required={required}

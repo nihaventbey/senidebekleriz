@@ -4,6 +4,7 @@ import { sanitizeIsoDate } from "@/lib/ai/normalize-event";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import { isNonEventTitle } from "@/lib/events/artist-matcher";
+import { buildPassoImageUrl } from "@/lib/events/sources/passo-media";
 import type { EventType } from "@/lib/events/types";
 
 export type PrestigeCategory =
@@ -495,11 +496,11 @@ async function hydratePassoCandidate(
           ? `https://www.passo.com.tr/tr/etkinlik/${upcomingChild.seoUrl}/${upcomingChild.id}`
           : raw.detailUrl;
 
-      const imgFile =
-        val.detailPageImageName || val.mainPageImageName || raw.imageName;
-      const imageUrl = imgFile
-        ? `https://www.passo.com.tr/images/${String(imgFile).split("?")[0]}`
-        : null;
+      const imageUrl =
+        buildPassoImageUrl("eventgroup", val.detailPageImageName as string | undefined) ||
+        buildPassoImageUrl("eventgroup", val.mainPageImageName as string | undefined) ||
+        buildPassoImageUrl("eventgroup", raw.imageName) ||
+        null;
 
       const desc = stripHtmlTags(
         `${val.eventGroupDescription || ""}\n\n${val.eventGroupDetailPageDescription || ""}\n\n${val.seoDescription || ""}`
@@ -542,11 +543,11 @@ async function hydratePassoCandidate(
     const startsAt = val.date ? sanitizeIsoDate(val.date) : raw.startsAt || null;
     const endsAt = val.endDate ? sanitizeIsoDate(val.endDate) : raw.endsAt || null;
     const venueName = val.venueName || raw.venueName || null;
-    const imgFile =
-      val.detailPageImageName || val.homePageImageName || raw.imageName;
-    const imageUrl = imgFile
-      ? `https://www.passo.com.tr/images/${String(imgFile).split("?")[0]}`
-      : null;
+    const imageUrl =
+      buildPassoImageUrl("event", val.detailPageImageName as string | undefined) ||
+      buildPassoImageUrl("event", val.homePageImageName as string | undefined) ||
+      buildPassoImageUrl("event", raw.imageName) ||
+      null;
 
     const desc = stripHtmlTags(
       `${val.detailPageDescription || ""}\n\n${val.seoDescription || ""}\n\n${val.detailNote || ""}`

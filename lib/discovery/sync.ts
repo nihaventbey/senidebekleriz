@@ -6,6 +6,12 @@ import {
   type QuarterInfo,
 } from "@/lib/discovery/quarter";
 import {
+  getCategoryFilterAliases,
+  inferDiscoveryCategory,
+  inferSourceDefaultCategory,
+  TARGETED_SCAN_CATEGORIES,
+} from "@/lib/discovery/categories";
+import {
   classifyDiscoveryBatch,
   isRejectedNonTurkishOrCommercialContent,
   type BatchClassifyInput,
@@ -32,6 +38,8 @@ import { eventSourceUrlExists } from "@/lib/events/dedupe";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const MAX_NEW_ITEMS_PER_RUN = 35;
+const MAX_TARGETED_ITEMS_PER_RUN = 25;
+const MAX_PER_CATEGORY_PER_RUN = 8;
 const MIN_CONFIDENCE = 0.55;
 const ITEMS_PER_SOURCE = 8;
 const MAX_CLASSIFY_BATCH = 6;
@@ -51,6 +59,32 @@ async function getActiveDiscoverySources(): Promise<DiscoverySourceRow[]> {
   return (data || []) as DiscoverySourceRow[];
 }
 
+function interleaveSourcesByCategory(
+  sources: DiscoverySourceRow[]
+): DiscoverySourceRow[] {
+  const buckets = new Map<string, DiscoverySourceRow[]>();
+  for (const s of sources) {
+    const cat = inferSourceDefaultCategory(s) || "genel";
+    const list = buckets.get(cat) || [];
+    list.push(s);
+    buckets.set(cat, list);
+  }
+
+  const ordered: DiscoverySourceRow[] = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const list of buckets.values()) {
+      const next = list.shift();
+      if (next) {
+        ordered.push(next);
+        added = true;
+      }
+    }
+  }
+  return ordered;
+}
+
 function parsePubDate(value?: string): string | null {
   if (!value) return null;
   const d = new Date(value);
@@ -64,13 +98,20 @@ async function insertDiscoveredItem(input: {
   source_name: string;
   snippet: string;
   content_type: string;
+  category: string | null;
   city_slug: string | null;
   cover_image: string | null;
   published_at_source: string | null;
   raw_payload: Record<string, unknown>;
 }): Promise<boolean> {
+  const enrichedPayload = {
+    ...input.raw_payload,
+    category: input.category,
+  };
+
   const payloadToInsert = {
     ...input,
+    raw_payload: enrichedPayload,
     status: input.content_type === "skip" ? "rejected" : "pending_review",
     updated_at: new Date().toISOString(),
   };
@@ -81,12 +122,40 @@ async function insertDiscoveredItem(input: {
 
   if (error) {
     if (error.code === "23505") return false; // Duplicate source_url
+
+    const isMissingCategoryCol =
+      error.code === "42703" ||
+      (error.message?.toLowerCase().includes("category") &&
+        error.message?.toLowerCase().includes("schema cache"));
+
+    if (isMissingCategoryCol) {
+      const { category: _omitCategory, ...withoutCategory } = payloadToInsert;
+      const { error: noColErr } = await supabaseAdmin
+        .from("discovered_content")
+        .insert(withoutCategory);
+      if (!noColErr) return true;
+      if (noColErr.code === "23505") return false;
+      if (noColErr.code === "23514" && input.content_type === "news") {
+        const { error: retryErr2 } = await supabaseAdmin
+          .from("discovered_content")
+          .insert({
+            ...withoutCategory,
+            content_type: "article",
+            raw_payload: { ...enrichedPayload, inferred_content_type: "news" },
+          });
+        if (!retryErr2) return true;
+        if (retryErr2.code === "23505") return false;
+        throw new Error(retryErr2.message);
+      }
+      throw new Error(noColErr.message);
+    }
+
     if (error.code === "23514" && input.content_type === "news") {
       const fallbackPayload = {
         ...payloadToInsert,
         content_type: "article",
         raw_payload: {
-          ...input.raw_payload,
+          ...enrichedPayload,
           inferred_content_type: "news",
         },
       };
@@ -164,11 +233,71 @@ async function cleanupOutdatedPendingDiscoveries(quarterInfo: QuarterInfo) {
   }
 }
 
-export async function discoverContent(): Promise<DiscoverContentResult> {
+export type DiscoverContentOptions = {
+  category?: string | null;
+  sourceId?: string | null;
+};
+
+export async function discoverContent(
+  options?: DiscoverContentOptions
+): Promise<DiscoverContentResult> {
   const quarterInfo = getCurrentQuarterInfo();
   await cleanupOutdatedPendingDiscoveries(quarterInfo);
 
-  const sources = await getActiveDiscoverySources();
+  const requestedCategory = options?.category?.trim() || null;
+  const requestedSourceId = options?.sourceId?.trim() || null;
+
+  let sources: DiscoverySourceRow[] = [];
+  if (requestedSourceId) {
+    const { data } = await supabaseAdmin
+      .from("discovery_sources")
+      .select("*")
+      .eq("id", requestedSourceId)
+      .limit(1);
+    sources = (data || []) as DiscoverySourceRow[];
+  } else {
+    const allActive = await getActiveDiscoverySources();
+    if (requestedCategory) {
+      const aliasSet = new Set(getCategoryFilterAliases(requestedCategory));
+      aliasSet.add(requestedCategory);
+      sources = allActive.filter((s) => {
+        const effCat = inferSourceDefaultCategory(s);
+        return effCat ? aliasSet.has(effCat) : false;
+      });
+
+      // Synthesize ephemeral targeted queries so category scanning works even before DB migration seeds new rows
+      const targetMeta = TARGETED_SCAN_CATEGORIES.find(
+        (t) => t.category === requestedCategory || t.aliases.includes(requestedCategory)
+      );
+      if (targetMeta && sources.length < 2) {
+        const existingQueries = new Set(sources.map((s) => s.query_or_url));
+        targetMeta.fallbackQueries.forEach((query, idx) => {
+          if (!existingQueries.has(query)) {
+            sources.push({
+              id: `virtual-${targetMeta.category}-${idx}`,
+              name: `${targetMeta.label} Hızlı Tarama`,
+              source_type: "google_news_rss",
+              query_or_url: query,
+              is_active: true,
+              default_category: targetMeta.category,
+              last_synced_at: null,
+              created_at: new Date().toISOString(),
+            });
+          }
+        });
+      }
+    } else {
+      sources = interleaveSourcesByCategory(allActive);
+    }
+  }
+
+  const maxRunItems = requestedCategory
+    ? MAX_TARGETED_ITEMS_PER_RUN
+    : MAX_NEW_ITEMS_PER_RUN;
+  const perCategoryCap = requestedCategory || requestedSourceId
+    ? maxRunItems
+    : MAX_PER_CATEGORY_PER_RUN;
+
   const result: DiscoverContentResult = {
     sourcesProcessed: 0,
     itemsFetched: 0,
@@ -178,11 +307,13 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
   };
 
   let insertedThisRun = 0;
+  const insertedPerCategory = new Map<string, number>();
 
   for (const source of sources) {
-    if (insertedThisRun >= MAX_NEW_ITEMS_PER_RUN) break;
+    if (insertedThisRun >= maxRunItems) break;
 
     result.sourcesProcessed += 1;
+    const sourceDefaultCategory = inferSourceDefaultCategory(source);
 
     try {
       let rawItems: RawFeedItem[] = [];
@@ -218,7 +349,7 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
       const candidates: PreparedCandidate[] = [];
 
       for (const item of rawItems) {
-        if (insertedThisRun + candidates.length >= MAX_NEW_ITEMS_PER_RUN) break;
+        if (insertedThisRun + candidates.length >= maxRunItems) break;
 
         const rawUrl = item.link.trim();
         if (!rawUrl) {
@@ -319,12 +450,16 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
         snippet: stripHtmlTags(c.item.description).slice(0, 500),
         sourceName: c.publisherName || c.item.sourceName,
         sourceUrl: c.sourceUrl,
+        defaultCategory: sourceDefaultCategory,
       }));
 
       const classifications = await classifyDiscoveryBatch(batchInput);
+      const targetAliasSet = requestedCategory
+        ? new Set([requestedCategory, ...getCategoryFilterAliases(requestedCategory)])
+        : null;
 
       for (let i = 0; i < candidates.length; i++) {
-        if (insertedThisRun >= MAX_NEW_ITEMS_PER_RUN) break;
+        if (insertedThisRun >= maxRunItems) break;
 
         const cand = candidates[i];
         const classified = classifications.get(i);
@@ -338,6 +473,27 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
           continue;
         }
 
+        const itemCategory =
+          classified.category ||
+          inferDiscoveryCategory({
+            title: cand.displayTitle,
+            snippet: cand.item.description,
+            sourceName: cand.publisherName || cand.item.sourceName,
+            contentType: classified.content_type,
+            sourceDefaultCategory,
+          });
+
+        if (targetAliasSet && !targetAliasSet.has(itemCategory)) {
+          result.itemsSkipped += 1;
+          continue;
+        }
+
+        const catCount = insertedPerCategory.get(itemCategory) || 0;
+        if (catCount >= perCategoryCap) {
+          result.itemsSkipped += 1;
+          continue;
+        }
+
         try {
           const inserted = await insertDiscoveredItem({
             title: cand.displayTitle,
@@ -345,12 +501,14 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
             source_name: cand.publisherName || cand.item.sourceName,
             snippet: stripHtmlTags(cand.item.description).slice(0, 500),
             content_type: classified.content_type,
+            category: itemCategory,
             city_slug: classified.city_slug,
             cover_image: cand.item.imageUrl || null,
             published_at_source: parsePubDate(cand.item.pubDate),
             raw_payload: {
               feed_source_id: source.id,
               query: source.query_or_url,
+              category: itemCategory,
               confidence: classified.confidence,
               pubDate: cand.item.pubDate,
               google_news_url: cand.googleNewsUrl,
@@ -362,6 +520,7 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
           if (inserted) {
             result.itemsInserted += 1;
             insertedThisRun += 1;
+            insertedPerCategory.set(itemCategory, catCount + 1);
           } else {
             result.itemsSkipped += 1;
           }
@@ -375,10 +534,12 @@ export async function discoverContent(): Promise<DiscoverContentResult> {
         }
       }
 
-      await supabaseAdmin
-        .from("discovery_sources")
-        .update({ last_synced_at: new Date().toISOString() })
-        .eq("id", source.id);
+      if (!source.id.startsWith("virtual-")) {
+        await supabaseAdmin
+          .from("discovery_sources")
+          .update({ last_synced_at: new Date().toISOString() })
+          .eq("id", source.id);
+      }
     } catch (sourceError) {
       result.errors.push(
         `${source.name}: ${

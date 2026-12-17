@@ -11,6 +11,7 @@ import {
 import { slugify } from "@/lib/slugify";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
 import { resolveArtistOrEventCover } from "@/lib/events/artist-image-resolver";
+import { isOfficialTicketingSourceUrl } from "@/lib/events/sources/passo-media";
 import { researchArtistInfoCard } from "@/lib/ai/research-artist-info";
 import { getArtistCardSettings } from "@/lib/data/site-settings";
 
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
         event_type: imported.event_type,
         sourceCover: coverImage,
         slug: slugHint,
+        preferSourceCover: isOfficialTicketingSourceUrl(sourceUrl),
       });
 
       let finalCover = resolvedCover;

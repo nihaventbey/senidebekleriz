@@ -15,6 +15,10 @@ import {
   isGoogleNewsArticleUrl,
   resolvePublisherUrl,
 } from "@/lib/discovery/resolve-google-news-url";
+import {
+  fetchPassoEventMetadata,
+  parsePassoEventUrl,
+} from "@/lib/events/sources/passo-media";
 
 export type ExtractedJsonLdEvent = {
   name?: string;
@@ -996,6 +1000,13 @@ export async function fetchUrlContent(
       targetUrl = await resolvePublisherUrl(url);
     } catch {
       targetUrl = url;
+    }
+  }
+
+  if (parsePassoEventUrl(targetUrl)) {
+    const passoContent = await fetchPassoEventMetadata(targetUrl);
+    if (passoContent) {
+      return passoContent;
     }
   }
 

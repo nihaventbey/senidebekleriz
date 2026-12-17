@@ -693,6 +693,7 @@ export async function resolveArtistOrEventCover(event: {
   event_type?: string | null;
   sourceCover?: string | null;
   slug?: string;
+  preferSourceCover?: boolean;
 }): Promise<string | null> {
   const textToScan = `${event.title} ${event.summary || ""}`.toLowerCase();
   const isConcert =
@@ -708,6 +709,11 @@ export async function resolveArtistOrEventCover(event: {
       : event.sourceCover || null;
 
   if (isConcert) {
+    // Prefer verified official ticketing poster when explicitly flagged
+    if (event.preferSourceCover && cleanSource) {
+      return cleanSource;
+    }
+
     // Attempt authentic artist photo resolution
     const authenticArtistImage = await resolveArtistImage(
       event.title,

@@ -177,6 +177,7 @@ export async function syncGlobalTicketingEvents(options?: {
         event_type: safeEventType,
         sourceCover: storedSourceCover,
         slug,
+        preferSourceCover: true,
       });
 
       let artistCard = null;

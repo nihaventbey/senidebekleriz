@@ -103,13 +103,13 @@ export function Header({ brand }: HeaderProps) {
       )}
     >
       <div className="container mx-auto flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
-        <Logo brand={brand} compact className="min-w-0 shrink" />
+        <Logo brand={brand} compact className="min-w-0 shrink lg:shrink-0" />
 
         <nav
           aria-label="Ana menü"
           className={cn(
-            "hidden items-center md:flex transition-all duration-200",
-            compact ? "gap-4 lg:gap-5" : "gap-5 lg:gap-6"
+            "hidden items-center lg:flex transition-all duration-200",
+            compact ? "gap-3 xl:gap-5" : "gap-3.5 xl:gap-6"
           )}
         >
           {navItems.map((item) => {
@@ -121,7 +121,7 @@ export function Header({ brand }: HeaderProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "whitespace-nowrap text-sm font-medium transition-colors hover:text-foreground",
+                  "whitespace-nowrap text-[13px] xl:text-sm font-medium transition-colors hover:text-foreground",
                   active
                     ? "text-primary font-semibold"
                     : "text-muted-foreground"
@@ -134,7 +134,7 @@ export function Header({ brand }: HeaderProps) {
         </nav>
 
         {/* Desktop Actions */}
-        <div className="hidden md:flex items-center gap-2 shrink-0">
+        <div className="hidden lg:flex items-center gap-1.5 xl:gap-2 shrink-0">
           <SearchBar compact />
           <QuickThemeToggle compact />
           <AccessibilityMenu compact />
@@ -150,7 +150,7 @@ export function Header({ brand }: HeaderProps) {
                 bookmarkCount > 0 ? "fill-rose-500 text-rose-500" : ""
               )}
             />
-            <span className="hidden lg:inline">Ajandam</span>
+            <span className="hidden xl:inline">Ajandam</span>
             {bookmarkCount > 0 && (
               <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
                 {bookmarkCount}
@@ -159,8 +159,8 @@ export function Header({ brand }: HeaderProps) {
           </Link>
         </div>
 
-        {/* Mobile Actions */}
-        <div className="flex shrink-0 items-center gap-1 md:hidden">
+        {/* Mobile & Tablet Actions */}
+        <div className="flex shrink-0 items-center gap-1 lg:hidden">
           <Link
             href="/kaydedilenler"
             className="relative hidden min-[430px]:flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 text-muted-foreground"
@@ -206,10 +206,10 @@ export function Header({ brand }: HeaderProps) {
       {mobileMenuOpen && (
         <>
           <div
-            className="fixed inset-0 top-14 z-40 bg-black/20 md:hidden"
+            className="fixed inset-0 top-14 z-40 bg-black/20 lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="absolute top-14 left-0 right-0 z-50 border-b bg-background p-4 shadow-lg md:hidden">
+          <div className="absolute top-14 left-0 right-0 z-50 border-b bg-background p-4 shadow-lg lg:hidden">
             <nav className="space-y-1">
               {navItems.map((item) => (
                 <Link

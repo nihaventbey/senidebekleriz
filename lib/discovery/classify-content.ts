@@ -1,5 +1,9 @@
 import { turkeyCities } from "@/data/turkey-cities";
 import { callGeminiJson } from "@/lib/ai/gemini-client";
+import {
+  inferDiscoveryCategory,
+  normalizeDiscoveryCategory,
+} from "@/lib/discovery/categories";
 import { isNonEventTitle } from "@/lib/events/artist-matcher";
 import type { ClassifiedDiscovery } from "@/lib/discovery/types";
 
@@ -111,7 +115,7 @@ export function detectTurkishCityInText(rawText: string): string | null {
 }
 
 const POSITIVE_CULTURAL_DOMAIN_REGEX =
-  /(arkeoloji|arkeolojik|kazı|antik kent|höyük|mozaik|lahit|tümülüs|nekropol|restorasyon|restore|konservasyon|müze|müzesi|müzecilik|sergi|sergisi|bienal|festival|festivali|kültür yolu|tiyatro|tiyatrosu|devlet tiyatroları|opera|bale|senfoni|filarmoni|orkestra|konser|konseri|resital|sinematek|altın portakal|altın koza|film festivali|kültür merkezi|kültürel miras|tarihi eser|kültür ve turizm bakanlığı|unesco|kültür sanat|edebiyat|kitap|yazar|imza günü|kitap fuarı|yayınevi|yayıncılık|söyleşi|lansman|şiir|öykü|edebiyat ödülü|gezi rehberi|gezilecek yerler)/i;
+  /(arkeoloji|arkeolojik|kazı|antik kent|höyük|mozaik|lahit|tümülüs|nekropol|restorasyon|restore|konservasyon|müze|müzesi|müzecilik|sergi|sergisi|bienal|festival|festivali|kültür yolu|tiyatro|tiyatrosu|devlet tiyatroları|opera|bale|senfoni|filarmoni|orkestra|konser|konseri|resital|sinema|sinematek|film|yönetmen|belgesel|vizyon|kısa film|senaryo|filmekimi|cannes|berlinale|venedik film|oscar|fragman|animasyon|sinefil|altyazı|altın portakal|altın koza|film festivali|kültür merkezi|kültürel miras|tarihi eser|kültür ve turizm bakanlığı|unesco|kültür sanat|edebiyat|kitap|yazar|imza günü|kitap fuarı|yayınevi|yayıncılık|söyleşi|lansman|şiir|öykü|edebiyat ödülü|gezi rehberi|gezilecek yerler)/i;
 
 /**
  * Checks whether an item is commercial artwork marketplace spam, non-Turkey foreign news,
@@ -228,7 +232,16 @@ export function isRejectedNonTurkishOrCommercialContent(input: {
       combined
     );
 
-  if (mentionsForeignLocation && !mentionsTurkey) {
+  const mentionsMajorCinemaCulture =
+    /(altyazı\s+sinema|başka\s+sinema|filmekimi|altın\s+portakal|altın\s+koza|sinematek|vizyona\s+girecek|vizyonda)/i.test(
+      `${combined} ${source}`
+    ) ||
+    (/(sinema|film|yönetmen|belgesel|vizyon)/i.test(combined) &&
+      /\b(cannes|berlinale|venedik|oscar|bafta|locarno|saraybosna|san sebastian)\b/i.test(
+        combined
+      ));
+
+  if (mentionsForeignLocation && !mentionsTurkey && !mentionsMajorCinemaCulture) {
     return true;
   }
 
@@ -265,21 +278,28 @@ Kategori Kuralları:
 4. 🚫 ATLA / İLGİSİZ (content_type: "skip"):
    - Otobiyografi, deneme, kitap/albüm incelemesi, vefat yıldönümü, marka PR, moda defilesi, Türkiye dışı haberler, tablo satış sayfaları, siyaset, asayiş, spor, magazin
 
+- category: İçerik tipine göre tek bir alt kategori slug'ı seç:
+  * news için: 'sinema' | 'arkeoloji' | 'restorasyon' | 'muze_sergi' | 'edebiyat' | 'festival_haberleri' | 'kultur_sanat' | 'genel'
+  * event için: 'konser' | 'tiyatro' | 'sergi' | 'festival' | 'sinema' | 'edebiyat' | 'diger'
+  * article için: 'antik_kent' | 'sehir_rotasi' | 'muze_rehberi' | 'diger'
+  * skip için: null
 - city_slug: Türkiye'nin 81 ilinden biri (örn: 'istanbul', 'adiyaman', 'sanliurfa') veya tespit edilemezse null: ${CITY_SLUGS}
 - confidence: 0.0 ile 1.0 arası güven puanı
 
 Yanıt yalnızca geçerli JSON formatında olmalıdır:
-{"content_type":"news","city_slug":"adiyaman","confidence":0.95}`;
+{"content_type":"news","category":"arkeoloji","city_slug":"adiyaman","confidence":0.95}`;
 
 export function heuristicClassify(input: {
   title: string;
   snippet?: string;
   sourceUrl?: string;
   sourceName?: string;
+  defaultCategory?: string | null;
 }): ClassifiedDiscovery {
   if (isRejectedNonTurkishOrCommercialContent(input)) {
     return {
       content_type: "skip",
+      category: null,
       city_slug: null,
       confidence: 0.98,
     };
@@ -299,6 +319,7 @@ export function heuristicClassify(input: {
   if (!POSITIVE_CULTURAL_DOMAIN_REGEX.test(text)) {
     return {
       content_type: "skip",
+      category: null,
       city_slug: null,
       confidence: 0.9,
     };
@@ -312,20 +333,34 @@ export function heuristicClassify(input: {
   if (isArticle) {
     return {
       content_type: "article",
+      category: inferDiscoveryCategory({
+        title: input.title,
+        snippet: input.snippet,
+        sourceName: input.sourceName,
+        contentType: "article",
+        sourceDefaultCategory: input.defaultCategory,
+      }),
       city_slug: detectedCity,
       confidence: 0.88,
     };
   }
 
-  // 2. Clearly news reports (archaeology, restoration, completed/past-tense events, minister statements, awards, book releases)
+  // 2. Clearly news reports (archaeology, restoration, completed/past-tense events, minister statements, awards, book releases, cinema releases)
   const isStrongNews =
-    /(kazı|arkeoloji|arkeolojik|antik kent|höyük|restorasyon|restore edildi|konservasyon|gün yüzüne|iade edildi|tescil|ödüller sahiplerini buldu|edebiyat ödülü|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|nobel edebiyat|yayımlandı|raflarda|sona erdi|dolu final|yönetimine devrediliyor|ziyaretçi rekoru|müze ve sergi alanı oluyor|merkezlerine dönüşecek|sahne aldı|gösteri yaptı|hayranlarıyla buluştu|kutladı)/.test(
+    /(kazı|arkeoloji|arkeolojik|antik kent|höyük|restorasyon|restore edildi|konservasyon|gün yüzüne|iade edildi|tescil|ödüller sahiplerini buldu|ödül aldı|ödülü aldı|ödül kazandı|ödüller verildi|edebiyat ödülü|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|nobel edebiyat|yayımlandı|raflarda|sona erdi|dolu final|yönetimine devrediliyor|ziyaretçi rekoru|müze ve sergi alanı oluyor|merkezlerine dönüşecek|sahne aldı|gösteri yaptı|hayranlarıyla buluştu|kutladı|vizyona giriyor|vizyonda|fragmanı yayınlandı|kısa film yarışması)/.test(
       titleLower
     ) || /^bakan\s+[a-zçğıöşü]+\s*:/.test(titleLower);
 
   if (isStrongNews) {
     return {
       content_type: "news",
+      category: inferDiscoveryCategory({
+        title: input.title,
+        snippet: input.snippet,
+        sourceName: input.sourceName,
+        contentType: "news",
+        sourceDefaultCategory: input.defaultCategory,
+      }),
       city_slug: detectedCity,
       confidence: 0.9,
     };
@@ -338,8 +373,17 @@ export function heuristicClassify(input: {
       titleLower
     );
 
+  const resolvedType: "news" | "event" = isTitleEvent ? "event" : "news";
+
   return {
-    content_type: isTitleEvent ? "event" : "news",
+    content_type: resolvedType,
+    category: inferDiscoveryCategory({
+      title: input.title,
+      snippet: input.snippet,
+      sourceName: input.sourceName,
+      contentType: resolvedType,
+      sourceDefaultCategory: input.defaultCategory,
+    }),
     city_slug: detectedCity,
     confidence: 0.85,
   };
@@ -383,10 +427,12 @@ export async function classifyDiscoveryItem(input: {
   snippet: string;
   sourceName: string;
   sourceUrl?: string;
+  defaultCategory?: string | null;
 }): Promise<ClassifiedDiscovery> {
   if (isRejectedNonTurkishOrCommercialContent(input)) {
     return {
       content_type: "skip",
+      category: null,
       city_slug: null,
       confidence: 0.99,
     };
@@ -420,8 +466,22 @@ export async function classifyDiscoveryItem(input: {
       parsed.city_slug ||
       null;
 
+    const resolvedCategory =
+      contentType === "skip"
+        ? null
+        : parsed.category
+        ? normalizeDiscoveryCategory(parsed.category, contentType)
+        : inferDiscoveryCategory({
+            title: input.title,
+            snippet: input.snippet,
+            sourceName: input.sourceName,
+            contentType,
+            sourceDefaultCategory: input.defaultCategory,
+          });
+
     return {
       content_type: contentType,
+      category: resolvedCategory,
       city_slug: contentType === "skip" ? null : verifiedCity,
       confidence: parsed.confidence ?? 0.7,
     };
@@ -436,27 +496,33 @@ export type BatchClassifyInput = {
   snippet: string;
   sourceName: string;
   sourceUrl?: string;
+  defaultCategory?: string | null;
 };
 
 const BATCH_SYSTEM_PROMPT = `Sen Türkiye kültür, sanat, tarih ve turizm platformu (Seni de Bekleriz) için uzman bir içerik sınıflandırıcısısın.
 Sana verilen içerik listesini incele ve her bir öğeyi JSON dizisi olarak sınıflandır.
 
 ÇOK ÖNEMLİ FİLTRE KURALLARI:
-- YALNIZCA TÜRKİYE İLE İLGİLİ içerikleri kabul et! Bakü, Azerbaycan, ABD, Almanya, İngiltere, Fransa, Finlandiya, Ukrayna, Suriye, Kazakistan vb. yabancı ülkelerdeki yerel haber/etkinlikleri (Türkiye ile doğrudan bağı yoksa) KESİNLİKLE content_type: "skip" yap!
+- YALNIZCA TÜRKİYE İLE İLGİLİ (veya Türk vizyon / uluslararası büyük sinema ödülleri / kültür gündemiyle doğrudan ilgili) içerikleri kabul et!
 - Otobiyografi, hatırat, kişisel/felsefi denemeler ("... Üzerine"), tekil kitap/roman/yabancı müzik albüm incelemeleri, çalma listeleri ("Ne dinlesek?"), vefat yıldönümü/biyografi anmaları, soru-cevap köşeleri, moda defileleri ve ticari marka PR kutlamalarını KESİNLİKLE content_type: "skip" yap!
 - Sanat galerilerinin veya ArtMajeur gibi sitelerin tablo/heykel/ürün satış sayfalarını ("... Tablo ... tarafından") KESİNLİKLE content_type: "skip" yap!
 - Siyasi seçimler, parti tartışmaları, savaş/çatışma, asayiş, spor ve magazin haberlerini KESİNLİKLE content_type: "skip" yap!
 
 Kategori Kuralları:
 1. 📰 KÜLTÜR HABERİ (content_type: "news"):
-   - Türkiye'deki arkeolojik kazı keşifleri ve buluntuları
-   - Türkiye'deki restorasyon haberleri, Kültür Bakanlığı kararları, Türkiye'ye tarihi eser iadesi, müze açılışları
+   - sinema: Vizyon, yönetmen, film festivali haberleri, belgesel, kısa film
+   - arkeoloji: Kazı keşifleri, antik kent buluntuları
+   - restorasyon: Restorasyon, tarihi miras, eser iadesi, tescil
+   - muze_sergi: Müze ve sergi haberleri
+   - edebiyat: Yeni kitaplar, yayıncılık, edebiyat ödülleri
+   - festival_haberleri: Festival haberleri ve değerlendirmeleri
+   - kultur_sanat: Tiyatro, konser, opera haberleri
+   - genel: Diğer kültür haberleri
 2. 🎭 KÜLTÜR ETKİNLİĞİ (content_type: "event"):
-   - Türkiye'de sahnelenen gelecek/güncel tiyatro, konser, opera, bale, festival, sergi açılışı, etkinlik takvimi/bülteni
+   - konser, tiyatro, sergi, festival, sinema (film gösterimi/festivali), edebiyat (imza günü, kitap fuarı, söyleşi), diger
 3. 🗺️ GEZİ REHBERİ & DERLEME (content_type: "article"):
-   - Türkiye'deki zamansız gezi rehberleri ("... Gezilecek Yerler", "... Gezi Rehberi"), antik kent/müze tanıtımları
-4. 🚫 ATLA / İLGİSİZ (content_type: "skip"):
-   - Otobiyografi, deneme, kitap/albüm incelemesi, vefat yıldönümü, marka PR, Türkiye dışı haberler, tablo satış sayfaları, siyaset, asayiş, spor, magazin, yemek reklamı
+   - antik_kent, sehir_rotasi, muze_rehberi, diger
+4. 🚫 ATLA / İLGİSİZ (content_type: "skip"): category: null
 
 Kurallar:
 - city_slug: Türkiye'nin 81 ilinden biri (örn: 'istanbul', 'adiyaman', 'sanliurfa') veya tespit edilemezse null: ${CITY_SLUGS}
@@ -464,7 +530,7 @@ Kurallar:
 
 Yanıt SADECE JSON dizisi formatında olmalıdır:
 [
-  {"id": 0, "content_type": "news", "city_slug": "istanbul", "confidence": 0.95}
+  {"id": 0, "content_type": "news", "category": "sinema", "city_slug": "istanbul", "confidence": 0.95}
 ]`;
 
 export async function classifyDiscoveryBatch(
@@ -479,6 +545,7 @@ export async function classifyDiscoveryBatch(
     if (isRejectedNonTurkishOrCommercialContent(item)) {
       result.set(item.id, {
         content_type: "skip",
+        category: null,
         city_slug: null,
         confidence: 0.99,
       });
@@ -505,6 +572,7 @@ export async function classifyDiscoveryBatch(
       Array<{
         id: string | number;
         content_type: string;
+        category?: string | null;
         city_slug?: string | null;
         confidence?: number;
       }>
@@ -530,8 +598,28 @@ export async function classifyDiscoveryBatch(
             null
           : entry.city_slug ?? null;
 
+        const deterministicCat = orig
+          ? inferDiscoveryCategory({
+              title: orig.title,
+              snippet: orig.snippet,
+              sourceName: orig.sourceName,
+              contentType: contentType === "skip" ? "news" : contentType,
+              sourceDefaultCategory: orig.defaultCategory,
+            })
+          : null;
+
+        const resolvedCategory =
+          contentType === "skip"
+            ? null
+            : deterministicCat === "sinema"
+            ? "sinema"
+            : entry.category
+            ? normalizeDiscoveryCategory(entry.category, contentType)
+            : deterministicCat;
+
         result.set(entry.id, {
           content_type: contentType,
+          category: resolvedCategory,
           city_slug: contentType === "skip" ? null : verifiedCity,
           confidence:
             typeof entry.confidence === "number" ? entry.confidence : 0.75,

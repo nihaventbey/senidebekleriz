@@ -1,3 +1,7 @@
+import type { DiscoveryCategory } from "@/lib/discovery/categories";
+
+export type { DiscoveryCategory };
+
 export type DiscoverySourceType = "google_news_rss" | "rss";
 
 export type DiscoveryContentType = "news" | "event" | "article" | "unknown" | "skip";
@@ -10,6 +14,7 @@ export type DiscoverySourceRow = {
   source_type: DiscoverySourceType;
   query_or_url: string;
   is_active: boolean;
+  default_category?: string | null;
   last_synced_at: string | null;
   created_at: string;
 };
@@ -21,6 +26,7 @@ export type DiscoveredContentRow = {
   source_name: string | null;
   snippet: string | null;
   content_type: DiscoveryContentType;
+  category?: DiscoveryCategory | null;
   status: DiscoveryStatus;
   target_table: string | null;
   target_id: string | null;
@@ -34,6 +40,7 @@ export type DiscoveredContentRow = {
 
 export type ClassifiedDiscovery = {
   content_type: "news" | "event" | "article" | "skip";
+  category?: DiscoveryCategory | null;
   city_slug: string | null;
   confidence: number;
 };

@@ -2,6 +2,8 @@
 
 import { requireAdmin } from "@/lib/auth/admin";
 import * as discovery from "@/lib/discovery/service";
+import type { DeleteDiscoveryFilter } from "@/lib/discovery/service";
+import type { DiscoverySourceType } from "@/lib/discovery/types";
 
 export async function runDiscoverySync() {
   await requireAdmin();
@@ -11,6 +13,11 @@ export async function runDiscoverySync() {
 export async function rejectDiscovery(id: string) {
   await requireAdmin();
   return discovery.rejectDiscovery(id);
+}
+
+export async function updateDiscoveryCategory(id: string, nextCategory: string) {
+  await requireAdmin();
+  return discovery.updateDiscoveryCategory(id, nextCategory);
 }
 
 export async function importDiscoveryAsEvent(id: string) {
@@ -46,12 +53,42 @@ export async function bulkDeleteDiscovery(ids: string[]) {
   return discovery.bulkDeleteDiscovery(ids);
 }
 
-export async function deleteAllDiscoveredContentByFilter(status?: string) {
+export async function deleteAllDiscoveredContentByFilter(
+  filter?: DeleteDiscoveryFilter
+) {
   await requireAdmin();
-  return discovery.deleteAllDiscoveredContentByFilter(status);
+  return discovery.deleteAllDiscoveredContentByFilter(filter);
 }
 
 export async function disaggregateDiscoveryBulletin(id: string) {
   await requireAdmin();
   return discovery.disaggregateDiscoveryBulletin(id);
+}
+
+export async function createDiscoverySource(input: {
+  name: string;
+  source_type: DiscoverySourceType;
+  query_or_url: string;
+  default_category?: string | null;
+}) {
+  await requireAdmin();
+  return discovery.createDiscoverySource(input);
+}
+
+export async function toggleDiscoverySource(id: string, isActive: boolean) {
+  await requireAdmin();
+  return discovery.toggleDiscoverySource(id, isActive);
+}
+
+export async function updateDiscoverySourceCategory(
+  id: string,
+  defaultCategory: string | null
+) {
+  await requireAdmin();
+  return discovery.updateDiscoverySourceCategory(id, defaultCategory);
+}
+
+export async function deleteDiscoverySource(id: string) {
+  await requireAdmin();
+  return discovery.deleteDiscoverySource(id);
 }

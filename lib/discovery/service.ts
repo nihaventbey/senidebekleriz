@@ -11,8 +11,18 @@ import { generateNewsDraft } from "@/lib/ai/generate-news";
 import { generateArticleDraft } from "@/lib/ai/generate-article";
 import { resolveFallbackCulturalImage } from "@/lib/ai/extract-page-images";
 import { getCityName, normalizeCitySlug } from "@/lib/cities/lookup";
-import { getDiscoveredContentById } from "@/lib/data/admin-discovery";
+import {
+  getDiscoveredContentById,
+  hasDiscoveryCategoryColumn,
+} from "@/lib/data/admin-discovery";
+import {
+  getCategoryFilterAliases,
+  mapDiscoveryCategoryToEventType,
+  mapDiscoveryCategoryToNewsCategory,
+  normalizeDiscoveryCategory,
+} from "@/lib/discovery/categories";
 import { discoverContent } from "@/lib/discovery/sync";
+import type { DiscoveryCategory, DiscoverySourceType } from "@/lib/discovery/types";
 import {
   isGoogleNewsArticleUrl,
   resolvePublisherUrl,
@@ -162,11 +172,19 @@ export async function importDiscoveryAsEvent(
     );
   }
 
-  const safeEventType = sanitizeEventType(
+  const rawSafeEventType = sanitizeEventType(
     imported.event_type,
     `${safeTitle} ${item.snippet || ""}`,
     safeTitle
   );
+  const hintEventType = mapDiscoveryCategoryToEventType(
+    item.category || (item.raw_payload?.category as string | undefined)
+  );
+  const safeEventType =
+    (rawSafeEventType === "diger" || rawSafeEventType === "duyuru") &&
+    hintEventType
+      ? hintEventType
+      : rawSafeEventType;
 
   const rawCover =
     imported.cover_image ||
@@ -379,6 +397,18 @@ export async function importDiscoveryAsNews(
     coverImageHint,
   });
 
+  const hintNewsCategory = mapDiscoveryCategoryToNewsCategory(
+    item.category || (item.raw_payload?.category as string | undefined)
+  );
+  const resolvedNewsCategory =
+    (!draft.category ||
+      draft.category === "genel" ||
+      draft.category === "kultur_sanat") &&
+    hintNewsCategory &&
+    hintNewsCategory !== "genel"
+      ? hintNewsCategory
+      : draft.category || hintNewsCategory || "genel";
+
   if (existingNews) {
     const rawCover =
       draft.cover_image || existingNews.cover_image || coverImageHint || null;
@@ -396,7 +426,7 @@ export async function importDiscoveryAsNews(
         summary: cleanPublisherText(draft.summary) || cleanTitle,
         content: draft.content,
         cover_image: storedCoverImage,
-        category: draft.category || "genel",
+        category: resolvedNewsCategory,
         city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
         updated_at: new Date().toISOString(),
       })
@@ -423,7 +453,7 @@ export async function importDiscoveryAsNews(
       summary: cleanPublisherText(draft.summary) || cleanTitle,
       content: draft.content,
       cover_image: storedCoverImage,
-      category: draft.category || "genel",
+      category: resolvedNewsCategory,
       city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
       source_name: item.source_name,
       source_url: publisherUrl,
@@ -517,17 +547,230 @@ export async function bulkDeleteDiscovery(ids: string[]) {
   return { success: true, count: ids.length };
 }
 
-export async function deleteAllDiscoveredContentByFilter(status?: string) {
-  let query = supabaseAdmin.from("discovered_content").delete();
-  if (status && status !== "all") {
-    query = query.eq("status", status);
+export async function updateDiscoveryCategory(
+  id: string,
+  nextCategory: string
+) {
+  const item = await getDiscoveredContentById(id);
+  if (!item) throw new Error("Keşif kaydı bulunamadı");
+
+  const effectiveType =
+    item.content_type === "event" || item.content_type === "article"
+      ? item.content_type
+      : "news";
+  const normalizedCategory: DiscoveryCategory = normalizeDiscoveryCategory(
+    nextCategory,
+    effectiveType
+  );
+
+  const nextPayload = {
+    ...(item.raw_payload || {}),
+    category: normalizedCategory,
+  };
+
+  const hasCatCol = await hasDiscoveryCategoryColumn();
+  const updateBody: Record<string, unknown> = {
+    raw_payload: nextPayload,
+    updated_at: new Date().toISOString(),
+  };
+  if (hasCatCol) {
+    updateBody.category = normalizedCategory;
+  }
+
+  const { error } = await supabaseAdmin
+    .from("discovered_content")
+    .update(updateBody)
+    .eq("id", id);
+
+  if (error) throw new Error(error.message);
+
+  revalidateDiscoveryPaths();
+  return { success: true, category: normalizedCategory };
+}
+
+export type DeleteDiscoveryFilter =
+  | string
+  | {
+      status?: string;
+      contentType?: string;
+      category?: string;
+      olderThanDays?: number;
+    };
+
+export async function deleteAllDiscoveredContentByFilter(
+  filter?: DeleteDiscoveryFilter
+) {
+  const normalized =
+    typeof filter === "string" ? { status: filter } : filter || {};
+
+  let query = supabaseAdmin.from("discovered_content").delete({ count: "exact" });
+
+  if (normalized.status && normalized.status !== "all") {
+    query = query.eq("status", normalized.status);
   } else {
     query = query.neq("id", "00000000-0000-0000-0000-000000000000");
   }
 
-  const { error } = await query;
+  if (
+    normalized.contentType &&
+    normalized.contentType !== "unknown" &&
+    normalized.contentType !== "skip"
+  ) {
+    if (normalized.contentType === "news") {
+      query = query.or(
+        "content_type.eq.news,raw_payload->>inferred_content_type.eq.news"
+      );
+    } else if (normalized.contentType === "article") {
+      query = query
+        .eq("content_type", "article")
+        .neq("raw_payload->>inferred_content_type", "news");
+    } else {
+      query = query.eq("content_type", normalized.contentType);
+    }
+  }
+
+  if (normalized.category) {
+    const hasCatCol = await hasDiscoveryCategoryColumn();
+    const aliases = normalized.contentType
+      ? [normalized.category]
+      : getCategoryFilterAliases(normalized.category);
+
+    if (hasCatCol) {
+      const orClauses = aliases
+        .flatMap((a) => [`category.eq.${a}`, `raw_payload->>category.eq.${a}`])
+        .join(",");
+      query = query.or(orClauses);
+    } else {
+      const orClauses = aliases
+        .map((a) => `raw_payload->>category.eq.${a}`)
+        .join(",");
+      query = query.or(orClauses);
+    }
+  }
+
+  if (normalized.olderThanDays && normalized.olderThanDays > 0) {
+    const cutoffIso = new Date(
+      Date.now() - normalized.olderThanDays * 86400_000
+    ).toISOString();
+    query = query.lt("discovered_at", cutoffIso);
+  }
+
+  const { error, count } = await query;
   if (error) throw new Error(error.message);
 
+  revalidateDiscoveryPaths();
+  return { success: true, deletedCount: count || 0 };
+}
+
+export async function createDiscoverySource(input: {
+  name: string;
+  source_type: DiscoverySourceType;
+  query_or_url: string;
+  default_category?: string | null;
+}) {
+  const name = input.name.trim();
+  const queryOrUrl = input.query_or_url.trim();
+  const defaultCategory = input.default_category?.trim() || null;
+
+  if (!name || !queryOrUrl) {
+    throw new Error("Kaynak adı ve sorgu/RSS URL alanı zorunludur.");
+  }
+
+  if (input.source_type === "rss") {
+    let parsed: URL;
+    try {
+      parsed = new URL(queryOrUrl);
+    } catch {
+      throw new Error("RSS kaynağı için geçerli bir https:// adresi girin.");
+    }
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+      throw new Error("RSS adresi http veya https ile başlamalıdır.");
+    }
+  }
+
+  const insertPayload: Record<string, unknown> = {
+    name,
+    source_type: input.source_type,
+    query_or_url: queryOrUrl,
+    is_active: true,
+    ...(defaultCategory ? { default_category: defaultCategory } : {}),
+  };
+
+  let { data, error } = await supabaseAdmin
+    .from("discovery_sources")
+    .insert(insertPayload)
+    .select("*")
+    .single();
+
+  if (
+    error &&
+    (error.code === "42703" ||
+      error.message?.toLowerCase().includes("default_category"))
+  ) {
+    const { default_category: _omit, ...withoutDefault } = insertPayload;
+    const retry = await supabaseAdmin
+      .from("discovery_sources")
+      .insert(withoutDefault)
+      .select("*")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error) {
+    if (error.code === "23505") {
+      throw new Error("Bu sorgu veya RSS adresi zaten kayıtlı.");
+    }
+    throw new Error(error.message);
+  }
+
+  revalidateDiscoveryPaths();
+  return data;
+}
+
+export async function toggleDiscoverySource(id: string, isActive: boolean) {
+  const { error } = await supabaseAdmin
+    .from("discovery_sources")
+    .update({ is_active: isActive })
+    .eq("id", id);
+
+  if (error) throw new Error(error.message);
+  revalidateDiscoveryPaths();
+  return { success: true };
+}
+
+export async function updateDiscoverySourceCategory(
+  id: string,
+  defaultCategory: string | null
+) {
+  const { error } = await supabaseAdmin
+    .from("discovery_sources")
+    .update({ default_category: defaultCategory || null })
+    .eq("id", id);
+
+  if (error) {
+    if (
+      error.code === "42703" ||
+      error.message?.toLowerCase().includes("default_category")
+    ) {
+      throw new Error(
+        "Varsayılan kategori sütunu henüz eklenmedi. Önce 025_discovery_categories_and_sources.sql dosyasını Supabase'de çalıştırın."
+      );
+    }
+    throw new Error(error.message);
+  }
+
+  revalidateDiscoveryPaths();
+  return { success: true };
+}
+
+export async function deleteDiscoverySource(id: string) {
+  const { error } = await supabaseAdmin
+    .from("discovery_sources")
+    .delete()
+    .eq("id", id);
+
+  if (error) throw new Error(error.message);
   revalidateDiscoveryPaths();
   return { success: true };
 }

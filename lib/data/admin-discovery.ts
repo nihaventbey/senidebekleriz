@@ -1,9 +1,18 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import {
+  getCategoryFilterAliases,
+  getCategoryMeta,
+  inferDiscoveryCategory,
+  inferSourceDefaultCategory,
+} from "@/lib/discovery/categories";
 import type {
-  DiscoveredContentRow,
+  DiscoveryCategory,
   DiscoveryContentType,
+  DiscoverySourceRow,
   DiscoveryStatus,
 } from "@/lib/discovery/types";
+
+export type DiscoverySortOption = "discovered" | "published" | "confidence";
 
 export type AdminDiscoveryListItem = {
   id: string;
@@ -12,8 +21,12 @@ export type AdminDiscoveryListItem = {
   source_name: string | null;
   snippet: string | null;
   content_type: DiscoveryContentType;
+  category: DiscoveryCategory | null;
+  confidence: number | null;
   status: DiscoveryStatus;
   city_slug: string | null;
+  cover_image: string | null;
+  published_at_source: string | null;
   discovered_at: string;
 };
 
@@ -25,14 +38,114 @@ export type PaginatedDiscoveryResult = {
   limit: number;
 };
 
+export type DiscoveryFacetCounts = {
+  total: number;
+  byCategory: Record<string, number>;
+  cities: Array<{ slug: string; count: number }>;
+  sources: Array<{ name: string; count: number }>;
+};
+
+export type CategoryGapStat = {
+  category: DiscoveryCategory;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  publishedLast7Days: number;
+  pendingInDiscovery: number;
+  targetType: "news" | "event";
+};
+
+export type AdminDiscoverySourceItem = DiscoverySourceRow & {
+  effectiveCategory: DiscoveryCategory | null;
+};
+
+let categoryColumnCache: { supported: boolean; checkedAt: number } | null =
+  null;
+
+export async function hasDiscoveryCategoryColumn(): Promise<boolean> {
+  const now = Date.now();
+  if (categoryColumnCache && now - categoryColumnCache.checkedAt < 30_000) {
+    return categoryColumnCache.supported;
+  }
+
+  const { error } = await supabaseAdmin
+    .from("discovered_content")
+    .select("category")
+    .limit(1);
+
+  const supported = !error;
+  categoryColumnCache = { supported, checkedAt: now };
+  return supported;
+}
+
+export function resetDiscoveryColumnCache() {
+  categoryColumnCache = null;
+}
+
+function resolveRowEffectiveType(row: {
+  content_type: string;
+  raw_payload?: Record<string, unknown> | null;
+}): DiscoveryContentType {
+  if (
+    row.content_type === "article" &&
+    row.raw_payload?.inferred_content_type === "news"
+  ) {
+    return "news";
+  }
+  return row.content_type as DiscoveryContentType;
+}
+
+function resolveRowEffectiveCategory(row: {
+  title: string;
+  snippet?: string | null;
+  source_name?: string | null;
+  content_type: DiscoveryContentType;
+  category?: string | null;
+  raw_payload?: Record<string, unknown> | null;
+}): DiscoveryCategory | null {
+  if (row.content_type === "skip" || row.content_type === "unknown") {
+    return null;
+  }
+  const explicit =
+    (typeof row.category === "string" && row.category.trim()) ||
+    (typeof row.raw_payload?.category === "string" &&
+      row.raw_payload.category.trim()) ||
+    null;
+
+  if (explicit && getCategoryMeta(explicit)) {
+    return explicit as DiscoveryCategory;
+  }
+
+  return inferDiscoveryCategory({
+    title: row.title,
+    snippet: row.snippet,
+    sourceName: row.source_name,
+    contentType: row.content_type,
+  });
+}
+
+function sanitizePostgrestSearchTerm(raw: string): string {
+  return raw.replace(/[,()\\]/g, " ").replace(/%/g, "").trim();
+}
+
 export async function getDiscoveredContentPaginated({
   status,
   contentType,
+  category,
+  citySlug,
+  sourceName,
+  q,
+  sort = "discovered",
   page = 1,
   limit = 25,
 }: {
   status?: DiscoveryStatus;
   contentType?: DiscoveryContentType;
+  category?: string;
+  citySlug?: string;
+  sourceName?: string;
+  q?: string;
+  sort?: DiscoverySortOption;
   page?: number;
   limit?: number;
 }): Promise<PaginatedDiscoveryResult> {
@@ -41,35 +154,133 @@ export async function getDiscoveredContentPaginated({
   const from = (safePage - 1) * safeLimit;
   const to = from + safeLimit - 1;
 
-  let countQuery = supabaseAdmin
-    .from("discovered_content")
-    .select("id", { count: "exact", head: true });
+  const hasCatCol = await hasDiscoveryCategoryColumn();
+  const selectCols = hasCatCol
+    ? "id, title, source_url, source_name, snippet, content_type, category, status, city_slug, cover_image, published_at_source, discovered_at, raw_payload"
+    : "id, title, source_url, source_name, snippet, content_type, status, city_slug, cover_image, published_at_source, discovered_at, raw_payload";
 
-  let dataQuery = supabaseAdmin
-    .from("discovered_content")
-    .select(
-      "id, title, source_url, source_name, snippet, content_type, status, city_slug, discovered_at, raw_payload"
-    )
-    .order("discovered_at", { ascending: false })
-    .range(from, to);
-
-  if (status) {
-    countQuery = countQuery.eq("status", status);
-    dataQuery = dataQuery.eq("status", status);
-  }
-
-  if (contentType && contentType !== "unknown" && contentType !== "skip") {
-    if (contentType === "news") {
-      countQuery = countQuery.or("content_type.eq.news,raw_payload->>inferred_content_type.eq.news");
-      dataQuery = dataQuery.or("content_type.eq.news,raw_payload->>inferred_content_type.eq.news");
-    } else if (contentType === "article") {
-      countQuery = countQuery.eq("content_type", "article").neq("raw_payload->>inferred_content_type", "news");
-      dataQuery = dataQuery.eq("content_type", "article").neq("raw_payload->>inferred_content_type", "news");
-    } else {
-      countQuery = countQuery.eq("content_type", contentType);
-      dataQuery = dataQuery.eq("content_type", contentType);
+  const applyFilters = <TQuery extends any>(query: TQuery): TQuery => {
+    let qBuilder = query as any;
+    if (status) {
+      qBuilder = qBuilder.eq("status", status);
     }
+
+    if (contentType && contentType !== "unknown" && contentType !== "skip") {
+      if (contentType === "news") {
+        qBuilder = qBuilder.or(
+          "content_type.eq.news,raw_payload->>inferred_content_type.eq.news"
+        );
+      } else if (contentType === "article") {
+        qBuilder = qBuilder
+          .eq("content_type", "article")
+          .neq("raw_payload->>inferred_content_type", "news");
+      } else {
+        qBuilder = qBuilder.eq("content_type", contentType);
+      }
+    }
+
+    if (category) {
+      const aliases = contentType
+        ? [category]
+        : getCategoryFilterAliases(category);
+
+      if (hasCatCol) {
+        if (aliases.length === 1) {
+          qBuilder = qBuilder.or(
+            `category.eq.${aliases[0]},and(category.is.null,raw_payload->>category.eq.${aliases[0]})`
+          );
+        } else {
+          const orClauses = aliases
+            .flatMap((a) => [
+              `category.eq.${a}`,
+              `raw_payload->>category.eq.${a}`,
+            ])
+            .join(",");
+          qBuilder = qBuilder.or(orClauses);
+        }
+      } else {
+        if (aliases.length === 1) {
+          qBuilder = qBuilder.eq("raw_payload->>category", aliases[0]);
+        } else {
+          qBuilder = qBuilder.or(
+            aliases.map((a) => `raw_payload->>category.eq.${a}`).join(",")
+          );
+        }
+      }
+    }
+
+    if (citySlug) {
+      qBuilder = qBuilder.eq("city_slug", citySlug);
+    }
+
+    if (sourceName) {
+      qBuilder = qBuilder.eq("source_name", sourceName);
+    }
+
+    const cleanSearch = q ? sanitizePostgrestSearchTerm(q) : "";
+    if (cleanSearch) {
+      qBuilder = qBuilder.or(
+        `title.ilike.%${cleanSearch}%,snippet.ilike.%${cleanSearch}%`
+      );
+    }
+
+    return qBuilder;
+  };
+
+  if (sort === "confidence") {
+    const dataQuery = applyFilters(
+      supabaseAdmin
+        .from("discovered_content")
+        .select(selectCols)
+        .order("discovered_at", { ascending: false })
+        .range(0, 799)
+    );
+    const { data, error } = await dataQuery;
+    if (error) {
+      console.error("getDiscoveredContent confidence query error:", error.message);
+    }
+
+    const rows = (data || []) as any[];
+    rows.sort((a, b) => {
+      const confDiff =
+        Number(b.raw_payload?.confidence ?? 0) -
+        Number(a.raw_payload?.confidence ?? 0);
+      if (confDiff !== 0) return confDiff;
+      return Date.parse(b.discovered_at) - Date.parse(a.discovered_at);
+    });
+
+    const total = rows.length;
+    const totalPages = Math.ceil(total / safeLimit) || 1;
+    const sliced = rows.slice(from, to + 1);
+
+    return {
+      items: sliced.map(mapDiscoveryRow),
+      totalCount: total,
+      totalPages,
+      page: safePage,
+      limit: safeLimit,
+    };
   }
+
+  const countQuery = applyFilters(
+    supabaseAdmin
+      .from("discovered_content")
+      .select("id", { count: "exact", head: true })
+  );
+
+  let dataQuery = applyFilters(
+    supabaseAdmin.from("discovered_content").select(selectCols)
+  );
+
+  if (sort === "published") {
+    dataQuery = dataQuery
+      .order("published_at_source", { ascending: false, nullsFirst: false })
+      .order("discovered_at", { ascending: false });
+  } else {
+    dataQuery = dataQuery.order("discovered_at", { ascending: false });
+  }
+
+  dataQuery = dataQuery.range(from, to);
 
   const [{ count, error: countErr }, { data, error: dataErr }] =
     await Promise.all([countQuery, dataQuery]);
@@ -84,31 +295,243 @@ export async function getDiscoveredContentPaginated({
   const total = count || 0;
   const totalPages = Math.ceil(total / safeLimit) || 1;
 
-  const mappedItems: AdminDiscoveryListItem[] = (data || []).map((row: any) => {
-    let effectiveType: DiscoveryContentType = row.content_type;
-    if (row.content_type === "article" && row.raw_payload?.inferred_content_type === "news") {
-      effectiveType = "news";
-    }
-    return {
-      id: row.id,
-      title: row.title,
-      source_url: row.source_url,
-      source_name: row.source_name,
-      snippet: row.snippet,
-      content_type: effectiveType,
-      status: row.status,
-      city_slug: row.city_slug,
-      discovered_at: row.discovered_at,
-    };
-  });
-
   return {
-    items: mappedItems,
+    items: (data || []).map(mapDiscoveryRow),
     totalCount: total,
     totalPages,
     page: safePage,
     limit: safeLimit,
   };
+}
+
+function mapDiscoveryRow(row: any): AdminDiscoveryListItem {
+  const effectiveType = resolveRowEffectiveType(row);
+  const effectiveCategory = resolveRowEffectiveCategory({
+    title: row.title,
+    snippet: row.snippet,
+    source_name: row.source_name,
+    content_type: effectiveType,
+    category: row.category,
+    raw_payload: row.raw_payload,
+  });
+  const rawConf = row.raw_payload?.confidence;
+  const confidence =
+    typeof rawConf === "number" && Number.isFinite(rawConf) ? rawConf : null;
+
+  return {
+    id: row.id,
+    title: row.title,
+    source_url: row.source_url,
+    source_name: row.source_name,
+    snippet: row.snippet,
+    content_type: effectiveType,
+    category: effectiveCategory,
+    confidence,
+    status: row.status,
+    city_slug: row.city_slug,
+    cover_image:
+      row.cover_image ||
+      (typeof row.raw_payload?.image_url === "string"
+        ? row.raw_payload.image_url
+        : null),
+    published_at_source: row.published_at_source || null,
+    discovered_at: row.discovered_at,
+  };
+}
+
+export async function getDiscoveryFacetCounts({
+  status = "pending_review",
+  contentType,
+}: {
+  status?: DiscoveryStatus;
+  contentType?: DiscoveryContentType;
+}): Promise<DiscoveryFacetCounts> {
+  const hasCatCol = await hasDiscoveryCategoryColumn();
+  const cols = hasCatCol
+    ? "title, source_name, content_type, category, city_slug, raw_payload"
+    : "title, source_name, content_type, city_slug, raw_payload";
+
+  let query = supabaseAdmin
+    .from("discovered_content")
+    .select(cols)
+    .eq("status", status)
+    .range(0, 2999);
+
+  if (contentType && contentType !== "unknown" && contentType !== "skip") {
+    if (contentType === "news") {
+      query = query.or(
+        "content_type.eq.news,raw_payload->>inferred_content_type.eq.news"
+      );
+    } else if (contentType === "article") {
+      query = query
+        .eq("content_type", "article")
+        .neq("raw_payload->>inferred_content_type", "news");
+    } else {
+      query = query.eq("content_type", contentType);
+    }
+  }
+
+  const { data, error } = await query;
+  if (error || !data) {
+    return { total: 0, byCategory: {}, cities: [], sources: [] };
+  }
+
+  const byCategory: Record<string, number> = {};
+  const cityMap = new Map<string, number>();
+  const sourceMap = new Map<string, number>();
+
+  for (const row of data as any[]) {
+    const effectiveType = resolveRowEffectiveType(row);
+    const cat = resolveRowEffectiveCategory({
+      title: row.title || "",
+      source_name: row.source_name,
+      content_type: effectiveType,
+      category: row.category,
+      raw_payload: row.raw_payload,
+    });
+    if (cat) {
+      byCategory[cat] = (byCategory[cat] || 0) + 1;
+      if (!contentType) {
+        // Also populate canonical grouped counts if viewing all types
+        if (cat === "sergi") {
+          byCategory["muze_sergi"] = (byCategory["muze_sergi"] || 0) + 1;
+        } else if (cat === "festival") {
+          byCategory["festival_haberleri"] =
+            (byCategory["festival_haberleri"] || 0) + 1;
+        }
+      }
+    }
+
+    if (typeof row.city_slug === "string" && row.city_slug) {
+      cityMap.set(row.city_slug, (cityMap.get(row.city_slug) || 0) + 1);
+    }
+    if (typeof row.source_name === "string" && row.source_name.trim()) {
+      const name = row.source_name.trim();
+      sourceMap.set(name, (sourceMap.get(name) || 0) + 1);
+    }
+  }
+
+  const cities = Array.from(cityMap.entries())
+    .map(([slug, count]) => ({ slug, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const sources = Array.from(sourceMap.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 40);
+
+  return {
+    total: data.length,
+    byCategory,
+    cities,
+    sources,
+  };
+}
+
+const GAP_RADAR_CATEGORIES: Array<{
+  category: DiscoveryCategory;
+  targetType: "news" | "event";
+  aliases: string[];
+}> = [
+  { category: "sinema", targetType: "news", aliases: ["sinema"] },
+  { category: "edebiyat", targetType: "news", aliases: ["edebiyat"] },
+  { category: "arkeoloji", targetType: "news", aliases: ["arkeoloji"] },
+  { category: "restorasyon", targetType: "news", aliases: ["restorasyon"] },
+  {
+    category: "muze_sergi",
+    targetType: "news",
+    aliases: ["muze_sergi", "sergi"],
+  },
+  { category: "tiyatro", targetType: "event", aliases: ["tiyatro"] },
+  { category: "konser", targetType: "event", aliases: ["konser"] },
+  {
+    category: "festival_haberleri",
+    targetType: "news",
+    aliases: ["festival_haberleri", "festival"],
+  },
+];
+
+export async function getPublishedCategoryGapStats(
+  days = 7
+): Promise<CategoryGapStat[]> {
+  const sinceIso = new Date(Date.now() - days * 86400_000).toISOString();
+
+  const [newsRes, eventsRes, pendingFacets] = await Promise.all([
+    supabaseAdmin
+      .from("cultural_news")
+      .select("category")
+      .eq("is_published", true)
+      .gte("published_at", sinceIso),
+    supabaseAdmin
+      .from("cultural_events")
+      .select("event_type")
+      .eq("status", "published")
+      .gte("published_at", sinceIso),
+    getDiscoveryFacetCounts({ status: "pending_review" }),
+  ]);
+
+  const pubCounts = new Map<string, number>();
+  for (const row of newsRes.data || []) {
+    const c = (row as any).category as string | undefined;
+    if (c) pubCounts.set(c, (pubCounts.get(c) || 0) + 1);
+  }
+  for (const row of eventsRes.data || []) {
+    const t = (row as any).event_type as string | undefined;
+    if (t === "sergi") {
+      pubCounts.set("muze_sergi", (pubCounts.get("muze_sergi") || 0) + 1);
+    } else if (t === "festival") {
+      pubCounts.set(
+        "festival_haberleri",
+        (pubCounts.get("festival_haberleri") || 0) + 1
+      );
+    } else if (t) {
+      pubCounts.set(t, (pubCounts.get(t) || 0) + 1);
+    }
+  }
+
+  return GAP_RADAR_CATEGORIES.map((item) => {
+    const meta = getCategoryMeta(item.category);
+    const publishedLast7Days = pubCounts.get(item.category) || 0;
+    const pendingInDiscovery = item.aliases.reduce(
+      (sum, key) => sum + (pendingFacets.byCategory[key] || 0),
+      0
+    );
+
+    return {
+      category: item.category,
+      label: meta?.label || item.category,
+      shortLabel: meta?.shortLabel || item.category,
+      emoji: meta?.emoji || "📰",
+      publishedLast7Days,
+      pendingInDiscovery,
+      targetType: item.targetType,
+    };
+  }).sort((a, b) => {
+    if (a.publishedLast7Days !== b.publishedLast7Days) {
+      return a.publishedLast7Days - b.publishedLast7Days;
+    }
+    return b.pendingInDiscovery - a.pendingInDiscovery;
+  });
+}
+
+export async function getDiscoverySourcesWithDetails(): Promise<
+  AdminDiscoverySourceItem[]
+> {
+  const { data, error } = await supabaseAdmin
+    .from("discovery_sources")
+    .select("*")
+    .order("is_active", { ascending: false })
+    .order("name", { ascending: true });
+
+  if (error || !data) {
+    console.error("getDiscoverySourcesWithDetails error:", error?.message);
+    return [];
+  }
+
+  return (data as DiscoverySourceRow[]).map((row) => ({
+    ...row,
+    effectiveCategory: inferSourceDefaultCategory(row),
+  }));
 }
 
 export async function getDiscoveredContent(
@@ -134,9 +557,7 @@ export async function countPendingDiscoveries(): Promise<number> {
   return count || 0;
 }
 
-export async function getDiscoveredContentById(
-  id: string
-): Promise<DiscoveredContentRow | null> {
+export async function getDiscoveredContentById(id: string) {
   const { data, error } = await supabaseAdmin
     .from("discovered_content")
     .select("*")
@@ -144,10 +565,10 @@ export async function getDiscoveredContentById(
     .maybeSingle();
 
   if (error || !data) return null;
-  const row = data as DiscoveredContentRow;
+  const row = data as any;
   if (
     row.content_type === "article" &&
-    (row.raw_payload as any)?.inferred_content_type === "news"
+    row.raw_payload?.inferred_content_type === "news"
   ) {
     row.content_type = "news";
   }
