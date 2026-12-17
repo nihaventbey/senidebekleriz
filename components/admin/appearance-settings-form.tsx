@@ -66,8 +66,8 @@ const FONT_OPTIONS: Array<{
 }> = [
   {
     value: "default",
-    label: "Varsayılan (Karma)",
-    description: "Arayüzde Plus Jakarta Sans, köşe yazılarında Newsreader serif.",
+    label: "Varsayılan (Modern)",
+    description: "Arayüz ve içeriklerde modern Plus Jakarta Sans yazı tipi.",
   },
   {
     value: "serif",
@@ -76,8 +76,8 @@ const FONT_OPTIONS: Array<{
   },
   {
     value: "sans",
-    label: "Modern (Sans)",
-    description: "Tüm metinlerde net, düz ve yalın modern yazı tipi.",
+    label: "Daktilo (Mono)",
+    description: "Tüm metinlerde editoryal daktilo (IBM Plex Mono) yazı tipi.",
   },
   {
     value: "dyslexia",

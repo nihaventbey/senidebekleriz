@@ -573,6 +573,7 @@ export function AdminColumnsList({
                           >
                             <Link
                               href={`/kose/${col.slug}`}
+                              prefetch={false}
                               target="_blank"
                               rel="noopener noreferrer"
                             >

@@ -127,6 +127,10 @@ export function DiscoveryPreviewDrawer({
         }
         if (action === "multi") {
           const res = await disaggregateDiscoveryBulletin(item.id);
+          if (!res.ok) {
+            toast.error("Bülten ayrıştırılamadı", res.error);
+            return;
+          }
           toast.success(`${res.extractedCount} alt etkinlik ayrıştırıldı`);
           onClose();
           router.push("/yonetim/etkinlikler?durum=pending_review");
@@ -140,7 +144,12 @@ export function DiscoveryPreviewDrawer({
             ? await importDiscoveryAsArticle(item.id)
             : await importDiscoveryAsEvent(item.id);
 
-        if (res?.slug) {
+        if (!res.ok) {
+          toast.error("İşlem başarısız", res.error);
+          return;
+        }
+
+        if (res.slug) {
           onClose();
           if (action === "news") {
             toast.success("Haber taslağı oluşturuldu");

@@ -353,7 +353,7 @@ export function normalizeDiscoveryCategory(
 }
 
 const CINEMA_SIGNAL_REGEX =
-  /(sinema|sinematek|film\s+festivali|kısa\s+film|uzun\s+metraj|belgesel|vizyon|yönetmen|senaryo|senarist|filmekimi|altın\s+portakal|altın\s+koza|başka\s+sinema|cannes|berlinale|venedik\s+film|oscar|box\s+office|altyazı\s+sinema|fragman|animasyon\s+filmi|gösterime\s+girecek|filmi\s+izleyiciyle|sinemalarda)/i;
+  /(sinema|sinematek|film\s+festivali|kısa\s+film|uzun\s+metraj|belgesel|vizyon|yönetmen|senaryo|senarist|filmekimi|altın\s+portakal|altın\s+koza|başka\s+sinema|cannes|berlinale|venedik\s+film|oscar\s+(?:ödül|aday|tören|heykel|yarış)|box\s+office|altyazı\s+sinema|fragman|animasyon\s+filmi|gösterime\s+girecek|filmi\s+izleyiciyle|sinemalarda)/i;
 
 const ARCHAEOLOGY_SIGNAL_REGEX =
   /(arkeoloji|arkeolojik|kazı\s+çalışma|kazıda|antik\s+kent|höyük|mozaik|lahit|tümülüs|nekropol|sikke|buluntu|gün\s+yüzüne\s+çıkar|ören\s+yeri|arkeofili)/i;
@@ -447,6 +447,9 @@ export function inferDiscoveryCategory(input: {
   }
 
   // 5. Performing arts / Music / Theatre / Exhibitions / Festivals
+  if (input.contentType === "news" && FESTIVAL_SIGNAL_REGEX.test(input.title || "")) {
+    return "festival_haberleri";
+  }
   if (THEATRE_SIGNAL_REGEX.test(fullText)) {
     return normalizeDiscoveryCategory("tiyatro", input.contentType);
   }

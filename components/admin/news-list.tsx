@@ -420,6 +420,7 @@ export function AdminNewsList({ newsList }: Props) {
                       <div className="flex items-center gap-1.5">
                         <Link
                           href={`/haber/${item.slug}`}
+                          prefetch={false}
                           target="_blank"
                           className="hover:underline hover:text-primary font-bold line-clamp-1 max-w-[320px]"
                           title={item.title}

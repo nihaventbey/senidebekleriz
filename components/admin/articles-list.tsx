@@ -344,6 +344,7 @@ export function ArticlesList({ articles }: Props) {
                       <div className="truncate max-w-[340px]" title={`${article.title} (Sitede Görüntüle)`}>
                         <Link
                           href={`/blog/${article.slug}`}
+                          prefetch={false}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="hover:underline hover:text-primary flex items-center gap-1.5"
@@ -372,6 +373,7 @@ export function ArticlesList({ articles }: Props) {
                       <div className="truncate max-w-[220px] font-mono text-[11px] text-muted-foreground" title={article.slug}>
                         <Link
                           href={`/blog/${article.slug}`}
+                          prefetch={false}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="hover:underline"

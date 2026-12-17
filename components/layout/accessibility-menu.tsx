@@ -81,7 +81,7 @@ export function AccessibilityPanel({
     SITE_FONT_SIZE_OPTIONS.find((s) => s.key === prefs.fontSize)?.label || "A";
   const activeFontLabel =
     SITE_FONT_FAMILY_OPTIONS.find((f) => f.key === prefs.fontFamily)?.label ||
-    "Varsayılan";
+    "Varsayılan (Modern)";
 
   return (
     <div className="space-y-4">

@@ -5,6 +5,14 @@ import * as discovery from "@/lib/discovery/service";
 import type { DeleteDiscoveryFilter } from "@/lib/discovery/service";
 import type { DiscoverySourceType } from "@/lib/discovery/types";
 
+export type DiscoveryImportActionResult =
+  | { ok: true; slug: string }
+  | { ok: false; error: string };
+
+export type DiscoveryDisaggregateActionResult =
+  | { ok: true; extractedCount: number }
+  | { ok: false; error: string };
+
 export async function runDiscoverySync() {
   await requireAdmin();
   return discovery.runDiscoverySync();
@@ -20,19 +28,61 @@ export async function updateDiscoveryCategory(id: string, nextCategory: string) 
   return discovery.updateDiscoveryCategory(id, nextCategory);
 }
 
-export async function importDiscoveryAsEvent(id: string) {
+export async function importDiscoveryAsEvent(
+  id: string
+): Promise<DiscoveryImportActionResult> {
   await requireAdmin();
-  return discovery.importDiscoveryAsEvent(id);
+  try {
+    const res = await discovery.importDiscoveryAsEvent(id);
+    return { ok: true, slug: res.slug };
+  } catch (err) {
+    console.error("[action:importDiscoveryAsEvent]", id, err);
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Etkinlik taslağı oluşturulurken beklenmeyen bir hata oluştu.",
+    };
+  }
 }
 
-export async function importDiscoveryAsArticle(id: string) {
+export async function importDiscoveryAsArticle(
+  id: string
+): Promise<DiscoveryImportActionResult> {
   await requireAdmin();
-  return discovery.importDiscoveryAsArticle(id);
+  try {
+    const res = await discovery.importDiscoveryAsArticle(id);
+    return { ok: true, slug: res.slug };
+  } catch (err) {
+    console.error("[action:importDiscoveryAsArticle]", id, err);
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Gezi rehberi taslağı oluşturulurken beklenmeyen bir hata oluştu.",
+    };
+  }
 }
 
-export async function importDiscoveryAsNews(id: string) {
+export async function importDiscoveryAsNews(
+  id: string
+): Promise<DiscoveryImportActionResult> {
   await requireAdmin();
-  return discovery.importDiscoveryAsNews(id);
+  try {
+    const res = await discovery.importDiscoveryAsNews(id);
+    return { ok: true, slug: res.slug };
+  } catch (err) {
+    console.error("[action:importDiscoveryAsNews]", id, err);
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Kültür haberi taslağı oluşturulurken beklenmeyen bir hata oluştu.",
+    };
+  }
 }
 
 export async function bulkImportDiscovery(
@@ -60,9 +110,23 @@ export async function deleteAllDiscoveredContentByFilter(
   return discovery.deleteAllDiscoveredContentByFilter(filter);
 }
 
-export async function disaggregateDiscoveryBulletin(id: string) {
+export async function disaggregateDiscoveryBulletin(
+  id: string
+): Promise<DiscoveryDisaggregateActionResult> {
   await requireAdmin();
-  return discovery.disaggregateDiscoveryBulletin(id);
+  try {
+    const res = await discovery.disaggregateDiscoveryBulletin(id);
+    return { ok: true, extractedCount: res.extractedCount };
+  } catch (err) {
+    console.error("[action:disaggregateDiscoveryBulletin]", id, err);
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Bülten ayrıştırılırken beklenmeyen bir hata oluştu.",
+    };
+  }
 }
 
 export async function createDiscoverySource(input: {

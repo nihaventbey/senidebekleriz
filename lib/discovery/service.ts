@@ -443,7 +443,12 @@ export async function importDiscoveryAsNews(
   const slug = await allocateUniqueNewsSlug(cleanTitle);
 
   const rawCover = draft.cover_image || coverImageHint || null;
-  const storedCoverImage = await ensureStoredCoverImage(rawCover, "news", slug);
+  const alreadyStoredInMedia =
+    typeof rawCover === "string" &&
+    rawCover.includes(".supabase.co/storage/v1/object/public/media/");
+  const storedCoverImage = alreadyStoredInMedia
+    ? rawCover
+    : await ensureStoredCoverImage(rawCover, "news", slug);
 
   const { data, error } = await supabaseAdmin
     .from("cultural_news")

@@ -99,9 +99,9 @@ export const SITE_FONT_FAMILY_OPTIONS: Array<{
   key: SiteFontFamily;
   label: string;
 }> = [
-  { key: "default", label: "Varsayılan" },
+  { key: "default", label: "Varsayılan (Modern)" },
   { key: "serif", label: "Edebi (Serif)" },
-  { key: "sans", label: "Modern (Sans)" },
+  { key: "sans", label: "Daktilo (Mono)" },
   { key: "dyslexia", label: "Disleksi Dostu" },
 ];
 

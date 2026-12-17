@@ -320,6 +320,10 @@ export function DiscoveryList({
     startTransition(async () => {
       try {
         const result = await fn();
+        if (result && typeof result === "object" && "ok" in result && !result.ok) {
+          toast.error("İşlem başarısız", result.error);
+          return;
+        }
         if (action === "reject") {
           toast.success("Keşif kaydı reddedildi");
           router.refresh();

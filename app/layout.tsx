@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -28,6 +28,13 @@ const newsreader = Newsreader({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600", "700"],
   style: ["normal", "italic"],
+  display: "swap",
+});
+
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -105,7 +112,7 @@ export default async function RootLayout({
   return (
     <html
       lang="tr"
-      className={`${jakarta.variable} ${newsreader.variable} h-full antialiased`}
+      className={`${jakarta.variable} ${newsreader.variable} ${plexMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

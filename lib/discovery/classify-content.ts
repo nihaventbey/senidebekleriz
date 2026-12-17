@@ -347,7 +347,7 @@ export function heuristicClassify(input: {
 
   // 2. Clearly news reports (archaeology, restoration, completed/past-tense events, minister statements, awards, book releases, cinema releases)
   const isStrongNews =
-    /(kazı|arkeoloji|arkeolojik|antik kent|höyük|restorasyon|restore edildi|konservasyon|gün yüzüne|iade edildi|tescil|ödüller sahiplerini buldu|ödül aldı|ödülü aldı|ödül kazandı|ödüller verildi|edebiyat ödülü|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|nobel edebiyat|yayımlandı|raflarda|sona erdi|dolu final|yönetimine devrediliyor|ziyaretçi rekoru|müze ve sergi alanı oluyor|merkezlerine dönüşecek|sahne aldı|gösteri yaptı|hayranlarıyla buluştu|kutladı|vizyona giriyor|vizyonda|fragmanı yayınlandı|kısa film yarışması)/.test(
+    /(kazı|arkeoloji|arkeolojik|antik kent|höyük|restorasyon|restore edildi|konservasyon|gün yüzüne|iade edildi|tescil|ödüller sahiplerini buldu|ödül aldı|ödülü aldı|ödül kazandı|ödüller verildi|ödülleri verildi|edebiyat ödülü|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|nobel edebiyat|yayımlandı|raflarda|sona erdi|son buldu|kapanış yaptı|perdesini kapattı|perde kapattı|dolu final|senfonik final|muhteşem final|görkemli final|unutulmaz final|coşkulu final|final yaptı|salon doldu|dakikalarca sürdü|ayakta alkışlandı|alkışlandı|büyüledi|coşturdu|damga vurdu|yankı uyandırdı|sahnedeydi|yönetimine devrediliyor|ziyaretçi rekoru|müze ve sergi alanı oluyor|merkezlerine dönüşecek|sahne aldı|gösteri yaptı|hayranlarıyla buluştu|kutladı|vizyona giriyor|vizyonda|fragmanı yayınlandı|kısa film yarışması)/.test(
       titleLower
     ) || /^bakan\s+[a-zçğıöşü]+\s*:/.test(titleLower);
 

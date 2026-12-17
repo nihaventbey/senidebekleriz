@@ -7,6 +7,7 @@ import {
 } from "@/lib/discovery/categories";
 import { heuristicClassify } from "@/lib/discovery/classify-content";
 import { clusterDiscoveryItems } from "@/lib/discovery/clustering";
+import { isNonEventTitle } from "@/lib/events/artist-matcher";
 
 describe("discovery-categories", () => {
   it("classifies cinema, film festival, documentary and Altyazı items into sinema", () => {
@@ -107,6 +108,26 @@ describe("discovery-categories", () => {
     expect(newsOpts).toContain("sinema");
     expect(newsOpts).toContain("arkeoloji");
     expect(newsOpts).not.toContain("konser");
+  });
+
+  it("rejects past-tense festival finales and concert recaps from events and classifies them as news", () => {
+    const finaleTitle =
+      "Antalya Piyano Festivali’ne Senfonik Final! Salon Doldu, Alkışlar Dakikalarca Sürdü";
+    expect(isNonEventTitle(finaleTitle)).toBe(true);
+    expect(
+      isNonEventTitle("Ünlü piyanist İstanbullu sanatseverleri büyüledi, ayakta alkışlandı")
+    ).toBe(true);
+    expect(
+      isNonEventTitle("Şehir Tiyatrosu seyircisini coşturdu, salon doldu")
+    ).toBe(true);
+
+    const classified = heuristicClassify({
+      title: finaleTitle,
+      snippet: "Festival senfonik final konseriyle sona erdi.",
+      sourceName: "Akdeniz Gerçek",
+    });
+    expect(classified.content_type).toBe("news");
+    expect(classified.category).toBe("festival_haberleri");
   });
 });
 

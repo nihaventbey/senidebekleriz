@@ -68,13 +68,28 @@ export function isNonEventTitle(title: string): boolean {
   // Completed / past-final / past-tense news headlines (excluding ongoing exhibitions)
   if (
     (lower.includes("sona erdi") ||
-      lower.includes("dolu final") ||
-      lower.includes("ödüller sahiplerini buldu") ||
+      lower.includes("son buldu") ||
       lower.includes("tamamlandı") ||
-      /(?:^|[\s"'“(])(sahne aldı|gösteri yaptı|düzenlendi|hayranlarıyla buluştu|kutladı|gerçekleşti|gerçekleştirildi)(?=$|[\s.,;:!?…"'’”)])/.test(
+      lower.includes("kapanış yaptı") ||
+      lower.includes("perdesini kapattı") ||
+      lower.includes("perde kapattı") ||
+      lower.includes("dolu final") ||
+      lower.includes("senfonik final") ||
+      lower.includes("muhteşem final") ||
+      lower.includes("görkemli final") ||
+      lower.includes("unutulmaz final") ||
+      lower.includes("coşkulu final") ||
+      lower.includes("final yaptı") ||
+      (lower.includes("büyük final") &&
+        !/(sürecek|hazırlan|sayılı günler|az kaldı)/i.test(lower)) ||
+      lower.includes("salon doldu") ||
+      lower.includes("dakikalarca sürdü") ||
+      lower.includes("ayakta alkışlandı") ||
+      lower.includes("ödüller sahiplerini buldu") ||
+      /(?:^|[\s"'“(])(sahnedeydi|sahne aldı|gösteri yaptı|düzenlendi|hayranlarıyla buluştu|izleyiciyle buluştu|kutladı|gerçekleşti|gerçekleştirildi|büyüledi|coşturdu|damga vurdu|yankı uyandırdı|alkışlandı|ödül aldı|ödülü aldı|ödül kazandı|ödüller verildi|ödülleri verildi)(?=$|[\s.,;:!?…"'’”)])/.test(
         lower
       )) &&
-    !lower.includes("sergi")
+    !(lower.includes("sergi") && !lower.includes("sona erdi"))
   ) {
     return true;
   }

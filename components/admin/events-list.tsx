@@ -492,6 +492,7 @@ export function EventsList({ events, filter, statusLinks }: Props) {
                       <div className="flex items-center gap-1.5 max-w-[320px]" title={event.title}>
                         <Link
                           href={`/etkinlik/${event.slug}`}
+                          prefetch={false}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="hover:underline hover:text-primary flex items-center gap-1.5 min-w-0"
