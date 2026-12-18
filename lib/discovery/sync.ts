@@ -483,12 +483,13 @@ export async function discoverContent(
             sourceDefaultCategory,
           });
 
-        if (targetAliasSet && !targetAliasSet.has(itemCategory)) {
+        if (targetAliasSet && (!itemCategory || !targetAliasSet.has(itemCategory))) {
           result.itemsSkipped += 1;
           continue;
         }
 
-        const catCount = insertedPerCategory.get(itemCategory) || 0;
+        const catKey = itemCategory ?? "article";
+        const catCount = insertedPerCategory.get(catKey) || 0;
         if (catCount >= perCategoryCap) {
           result.itemsSkipped += 1;
           continue;
@@ -520,7 +521,7 @@ export async function discoverContent(
           if (inserted) {
             result.itemsInserted += 1;
             insertedThisRun += 1;
-            insertedPerCategory.set(itemCategory, catCount + 1);
+            insertedPerCategory.set(catKey, catCount + 1);
           } else {
             result.itemsSkipped += 1;
           }

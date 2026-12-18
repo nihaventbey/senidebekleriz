@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -20,10 +19,10 @@ import {
   EyeOff,
   Loader2,
   Pencil,
-  Search,
+  ScanEye,
+  Compass,
   MapPinned,
   BookOpen,
-  Zap,
   CheckSquare,
   Square,
   Trash2,
@@ -37,7 +36,9 @@ import {
 import { getCityName } from "@/lib/cities/lookup";
 import type { AdminArticleListItem } from "@/lib/data/admin-articles";
 import { toast } from "@/lib/toast";
-import { UniversalUrlImportModal } from "@/components/admin/universal-url-import-modal";
+import { AdminTableToolbar } from "@/components/admin/data-table/admin-table-toolbar";
+import { AdminBulkActionBar } from "@/components/admin/data-table/admin-bulk-action-bar";
+import { AdminContentPreviewDrawer } from "@/components/admin/data-table/admin-content-preview-drawer";
 
 type Props = {
   articles: AdminArticleListItem[];
@@ -46,8 +47,8 @@ type Props = {
 export function ArticlesList({ articles }: Props) {
   const router = useRouter();
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const [activeTab, setActiveTab] = useState<"all" | "guides" | "blog">("all");
@@ -175,118 +176,78 @@ export function ArticlesList({ articles }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Category Tabs & Search Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border bg-card p-3 shadow-xs">
-        <div className="flex items-center gap-1 rounded-lg bg-muted/60 p-1">
-          <button
-            onClick={() => setActiveTab("all")}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === "all"
-                ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Tümü ({articles.length})
-          </button>
-          <button
-            onClick={() => setActiveTab("guides")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === "guides"
-                ? "bg-background text-primary shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <MapPinned className="h-3.5 w-3.5 text-primary" />
-            <span>Şehir Gezi Rehberleri ({cityGuides.length})</span>
-          </button>
-          <button
-            onClick={() => setActiveTab("blog")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-              activeTab === "blog"
-                ? "bg-background text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5 text-purple-500" />
-            <span>Tematik Bloglar ({thematicBlogs.length})</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsImportModalOpen(true)}
-            className="gap-1.5 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/5 shrink-0 h-8.5"
-          >
-            <Zap className="h-3.5 w-3.5 text-amber-500" />
-            URL&apos;den Rehber Çek
+      <AdminTableToolbar
+        statusTabs={[
+          {
+            key: "all",
+            label: `Tümü (${articles.length})`,
+            active: activeTab === "all",
+            onClick: () => setActiveTab("all"),
+          },
+          {
+            key: "guides",
+            label: `Şehir Gezi Rehberleri (${cityGuides.length})`,
+            active: activeTab === "guides",
+            onClick: () => setActiveTab("guides"),
+          },
+          {
+            key: "blog",
+            label: `Tematik Bloglar (${thematicBlogs.length})`,
+            active: activeTab === "blog",
+            onClick: () => setActiveTab("blog"),
+          },
+        ]}
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Başlık veya şehir ara..."
+        extraFilterSlot={
+          <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 text-xs font-semibold shrink-0">
+            <Link href="/yonetim/kesif?tip=article">
+              <Compass className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Keşiften Çek →</span>
+            </Link>
           </Button>
+        }
+      />
 
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder="Başlık veya şehir ara..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-8.5 pl-8 text-xs"
-            />
-          </div>
-        </div>
-      </div>
-
-      {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5">
-          <span className="text-xs font-semibold text-primary">
-            {selectedIds.size} yazı seçildi
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={isPending}
-              onClick={() => handleBulkPublish(true)}
-              className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-            >
-              <Check className="h-3.5 w-3.5" />
-              Yayınla
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isPending}
-              onClick={() => handleBulkPublish(false)}
-              className="h-7 text-xs gap-1"
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-              Taslağa Al
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={isPending}
-              onClick={handleBulkDelete}
-              className="h-7 text-xs gap-1"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Sil
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={isPending}
-              onClick={() => setSelectedIds(new Set())}
-              className="h-7 text-xs"
-            >
-              Seçimi Kaldır
-            </Button>
-          </div>
-        </div>
-      )}
+      <AdminBulkActionBar
+        selectedCount={selectedIds.size}
+        entityLabel="yazı"
+        onClearSelection={() => setSelectedIds(new Set())}
+      >
+        <Button
+          type="button"
+          size="sm"
+          disabled={isPending}
+          onClick={() => handleBulkPublish(true)}
+          className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+        >
+          <Check className="h-3.5 w-3.5" />
+          Yayınla
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => handleBulkPublish(false)}
+          className="h-7 text-xs gap-1"
+        >
+          <EyeOff className="h-3.5 w-3.5" />
+          Taslağa Al
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          disabled={isPending}
+          onClick={handleBulkDelete}
+          className="h-7 text-xs gap-1"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Sil
+        </Button>
+      </AdminBulkActionBar>
 
       {filteredArticles.length === 0 ? (
         <div className="rounded-lg border py-12 text-center text-muted-foreground text-sm">
@@ -341,17 +302,27 @@ export function ArticlesList({ articles }: Props) {
                       </button>
                     </TableCell>
                     <TableCell className="font-medium">
-                      <div className="truncate max-w-[340px]" title={`${article.title} (Sitede Görüntüle)`}>
-                        <Link
-                          href={`/blog/${article.slug}`}
-                          prefetch={false}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:underline hover:text-primary flex items-center gap-1.5"
-                        >
-                          <span className="truncate">{article.title}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
-                        </Link>
+                      <div className="truncate max-w-[340px]" title={article.is_published ? `${article.title} (Sitede Görüntüle)` : "Taslağı hızlı önizle"}>
+                        {article.is_published ? (
+                          <Link
+                            href={`/blog/${article.slug}`}
+                            prefetch={false}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:underline hover:text-primary flex items-center gap-1.5"
+                          >
+                            <span className="truncate">{article.title}</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewId(article.id)}
+                            className="hover:underline hover:text-primary flex items-center gap-1.5 text-left w-full cursor-pointer"
+                          >
+                            <span className="truncate">{article.title}</span>
+                          </button>
+                        )}
                       </div>
                     </TableCell>
 
@@ -371,15 +342,26 @@ export function ArticlesList({ articles }: Props) {
 
                     <TableCell>
                       <div className="truncate max-w-[220px] font-mono text-[11px] text-muted-foreground" title={article.slug}>
-                        <Link
-                          href={`/blog/${article.slug}`}
-                          prefetch={false}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:underline"
-                        >
-                          {article.slug}
-                        </Link>
+                        {article.is_published ? (
+                          <Link
+                            href={`/blog/${article.slug}`}
+                            prefetch={false}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:underline"
+                          >
+                            {article.slug}
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewId(article.id)}
+                            className="hover:underline text-left truncate max-w-full cursor-pointer"
+                            title="Taslağı hızlı önizle"
+                          >
+                            {article.slug}
+                          </button>
+                        )}
                       </div>
                     </TableCell>
 
@@ -391,6 +373,15 @@ export function ArticlesList({ articles }: Props) {
 
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setPreviewId(article.id)}
+                          title="Hızlı Önizleme"
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-primary"
+                        >
+                          <ScanEye className="h-3.5 w-3.5" />
+                        </Button>
                         {!article.is_published ? (
                           <Button
                             size="sm"
@@ -438,11 +429,14 @@ export function ArticlesList({ articles }: Props) {
         </div>
       )}
 
-      <UniversalUrlImportModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        defaultTarget="article"
-        title="URL'den Gezi Rehberi Çek"
+      <AdminContentPreviewDrawer
+        kind="article"
+        itemId={previewId}
+        onClose={() => setPreviewId(null)}
+        togglingPublish={isPending && pendingId === previewId}
+        onTogglePublish={(payload) =>
+          payload.isPublished ? handleUnpublish(payload.id) : handlePublish(payload.id)
+        }
       />
     </div>
   );

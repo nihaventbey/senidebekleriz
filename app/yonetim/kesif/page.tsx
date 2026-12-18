@@ -2,15 +2,15 @@ import Link from "next/link";
 import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, Calendar, Layers, Rss } from "lucide-react";
+import { AlertTriangle, Layers, Rss } from "lucide-react";
 import {
-  countPendingDiscoveries,
   getDiscoveredContentPaginated,
   getDiscoveryFacetCounts,
   getDiscoverySourcesWithDetails,
   getPublishedCategoryGapStats,
   type DiscoverySortOption,
 } from "@/lib/data/admin-discovery";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { DiscoveryList } from "@/components/admin/discovery-list";
 import { DiscoverySyncButton } from "@/components/admin/discovery-sync-button";
 import { DiscoverySourcesPanel } from "@/components/admin/discovery-sources-panel";
@@ -64,8 +64,15 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
       ? durum
       : "pending_review";
 
+  // Default to "news" when `tip` is omitted so 1:1 news subcategories load immediately;
+  // explicit `tip=all` views all types together.
+  const selectedTipParam = tip || "news";
   const contentType: DiscoveryContentType | undefined =
-    tip === "news" || tip === "event" || tip === "article" ? tip : undefined;
+    selectedTipParam === "news" ||
+    selectedTipParam === "event" ||
+    selectedTipParam === "article"
+      ? selectedTipParam
+      : undefined;
 
   const sortBy: DiscoverySortOption =
     sirala === "published" || sirala === "confidence" ? sirala : "discovered";
@@ -75,63 +82,104 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
 
   const categoryOptions = getCategoryOptionsForType(contentType);
 
-  const [pendingCount, sources] = await Promise.all([
-    countPendingDiscoveries(),
+  const [facets, sources] = await Promise.all([
+    getDiscoveryFacetCounts({ status, contentType }),
     getDiscoverySourcesWithDetails(),
   ]);
 
-  const statusFilters = [
-    { key: "pending_review", label: "⏳ Onay Bekleyen" },
-    { key: "imported", label: "✅ İçe Aktarılan" },
-    { key: "rejected", label: "❌ Reddedilen" },
+  const defaultImportTarget =
+    contentType === "news" || contentType === "event" || contentType === "article"
+      ? contentType
+      : "auto";
+
+  const workspaceTabs = [
+    {
+      key: "news",
+      label: `📰 Haberler (${facets.typeCounts.news})`,
+      href: `/yonetim/kesif?durum=${status}&tip=news`,
+      active: activeTab === "liste" && contentType === "news",
+    },
+    {
+      key: "event",
+      label: `🎭 Etkinlikler (${facets.typeCounts.event})`,
+      href: `/yonetim/kesif?durum=${status}&tip=event`,
+      active: activeTab === "liste" && contentType === "event",
+    },
+    {
+      key: "article",
+      label: `🗺️ Gezi & Rehber (${facets.typeCounts.article})`,
+      href: `/yonetim/kesif?durum=${status}&tip=article`,
+      active: activeTab === "liste" && contentType === "article",
+    },
+    {
+      key: "all",
+      label: `Tümü (${facets.typeCounts.all})`,
+      href: `/yonetim/kesif?durum=${status}&tip=all`,
+      active: activeTab === "liste" && !contentType,
+    },
   ] as const;
 
-  const typeFilters = [
-    { key: undefined, label: "Tüm Tipler" },
-    { key: "news", label: "📰 Kültür Haberleri" },
-    { key: "event", label: "🎭 Etkinlikler" },
-    { key: "article", label: "🗺️ Gezi & Rehber" },
-  ] as const;
+  const headerBlock = (
+    <AdminPageHeader
+      title="İçerik Keşfi"
+      description={`Aktif Dönem: ${quarterInfo.label} · Tüm URL çekme, RSS ve biletleme taramaları bu merkezden yönetilir.`}
+      badge={
+        facets.typeCounts.all > 0 ? (
+          <Badge variant="secondary" className="text-xs font-semibold">
+            {facets.typeCounts.all.toLocaleString("tr-TR")}{" "}
+            {status === "pending_review"
+              ? "onay bekliyor"
+              : status === "imported"
+              ? "içe aktarıldı"
+              : "reddedildi"}
+          </Badge>
+        ) : null
+      }
+      actions={<DiscoverySyncButton defaultImportTarget={defaultImportTarget} />}
+    />
+  );
+
+  const tabsStrip = (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {workspaceTabs.map((tab) => (
+          <Button
+            key={tab.key}
+            variant={tab.active ? "default" : "outline"}
+            size="sm"
+            asChild
+            className="h-8 text-xs"
+          >
+            <Link href={tab.href}>{tab.label}</Link>
+          </Button>
+        ))}
+      </div>
+
+      <Button
+        variant={activeTab === "kaynaklar" ? "default" : "outline"}
+        size="sm"
+        asChild
+        className="h-8 text-xs gap-1.5"
+      >
+        <Link href="/yonetim/kesif?sekme=kaynaklar">
+          <Rss className="h-3.5 w-3.5" />
+          <span>Kaynaklar ({sources.length})</span>
+        </Link>
+      </Button>
+    </div>
+  );
 
   if (activeTab === "kaynaklar") {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">İçerik Keşfi</h1>
-            <p className="text-muted-foreground">
-              RSS ve Google Haberler kaynaklarını yönetin, yeni sinema/kültür akışları ekleyin.
-              {pendingCount > 0 && (
-                <Badge variant="secondary" className="ml-2">
-                  {pendingCount} onay bekliyor
-                </Badge>
-              )}
-            </p>
-          </div>
-          <DiscoverySyncButton />
-        </div>
-
-        <div className="flex items-center gap-2 border-b pb-3">
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/yonetim/kesif" className="gap-1.5">
-              <Layers className="h-4 w-4" />
-              <span>İçerik Kuyruğu ({pendingCount})</span>
-            </Link>
-          </Button>
-          <Button variant="default" size="sm" asChild>
-            <Link href="/yonetim/kesif?sekme=kaynaklar" className="gap-1.5">
-              <Rss className="h-4 w-4" />
-              <span>Kaynaklar ({sources.length})</span>
-            </Link>
-          </Button>
-        </div>
-
+      <div className="space-y-5">
+        {headerBlock}
+        {tabsStrip}
         <DiscoverySourcesPanel sources={sources} />
       </div>
     );
   }
 
-  const [paginated, facets, gapStats] = await Promise.all([
+  const [paginated, gapStats] = await Promise.all([
     getDiscoveredContentPaginated({
       status,
       contentType,
@@ -143,15 +191,18 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
       page: currentPage,
       limit: pageSize,
     }),
-    getDiscoveryFacetCounts({ status, contentType }),
     getPublishedCategoryGapStats(7),
   ]);
+
+  const lowGapStats = gapStats.filter(
+    (s) => s.publishedLast7Days <= 1 && s.pendingInDiscovery > 0
+  );
 
   function buildFilterHref(overrides: Record<string, string | undefined>) {
     const params = new URLSearchParams();
     const state: Record<string, string | undefined> = {
       durum: status,
-      tip: contentType,
+      tip: selectedTipParam,
       kategori,
       sehir,
       kaynak,
@@ -166,191 +217,131 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">İçerik Keşfi</h1>
-          <p className="text-muted-foreground">
-            Kategorize kültür-sanat, sinema, edebiyat ve etkinlik tarama kokpiti.
-            {pendingCount > 0 && (
-              <Badge variant="secondary" className="ml-2">
-                {pendingCount} onay bekliyor
-              </Badge>
-            )}
-          </p>
-          <div className="flex items-center gap-2 mt-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              <Calendar className="h-3.5 w-3.5" />
-              Aktif Dönem: {quarterInfo.label}
-            </span>
-            <span className="text-xs text-muted-foreground hidden sm:inline">
-              · Yalnızca {quarterInfo.year} {quarterInfo.quarter}. çeyrek haberleri taranır
-            </span>
-          </div>
-        </div>
-        <DiscoverySyncButton />
-      </div>
+    <div className="space-y-4">
+      {headerBlock}
+      {tabsStrip}
 
-      {/* Top Section Tabs: Queue vs Sources */}
-      <div className="flex items-center gap-2 border-b pb-3">
-        <Button variant="default" size="sm" asChild>
-          <Link href="/yonetim/kesif" className="gap-1.5">
-            <Layers className="h-4 w-4" />
-            <span>İçerik Kuyruğu ({pendingCount})</span>
-          </Link>
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/yonetim/kesif?sekme=kaynaklar" className="gap-1.5">
-            <Rss className="h-4 w-4" />
-            <span>Kaynaklar ({sources.length})</span>
-          </Link>
-        </Button>
-      </div>
+      {/* Slim 1-Line Gap Alert with collapsible full balance drawer */}
+      {gapStats.length > 0 && (
+        <details className="rounded-xl border border-border/70 bg-card/60 px-3.5 py-2 text-xs">
+          <summary className="flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none select-none">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground shrink-0">
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                Son 7 Gün Yayın Dengesi:
+              </span>
+              {lowGapStats.length > 0 ? (
+                <span className="text-muted-foreground truncate">
+                  Az yayın:{" "}
+                  {lowGapStats.slice(0, 4).map((s, idx) => (
+                    <span key={`${s.targetType}-${s.category}`}>
+                      {idx > 0 && " · "}
+                      <strong className="text-foreground">
+                        {s.emoji} {s.shortLabel}
+                      </strong>{" "}
+                      ({s.publishedLast7Days} yayın / {s.pendingInDiscovery} hazır)
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                  Tüm ana kategorilerde bu hafta aktif yayın bulunuyor.
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] font-medium text-primary shrink-0">
+              Tüm Dengeyi Gör ▾
+            </span>
+          </summary>
 
-      {/* Idea 1: Published Category Gap Radar (Last 7 Days) */}
-      <div className="rounded-2xl border bg-card/70 p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5 font-semibold text-foreground">
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-            <span>Son 7 Gün Yayın Dengesi &amp; Hazır Keşifler</span>
-          </div>
-          <span className="text-[11px] text-muted-foreground">
-            Eksik kalan kategoriye tıklayıp bekleyen içerikleri anında açabilirsiniz
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {gapStats.map((stat) => {
-            const isLow = stat.publishedLast7Days === 0;
-            const isActive = kategori === stat.category;
-            return (
-              <Link
-                key={stat.category}
-                href={`/yonetim/kesif?durum=pending_review&tip=${stat.targetType}&kategori=${stat.category}`}
-                className={`inline-flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors ${
-                  isActive
-                    ? "border-primary bg-primary/10 text-foreground font-semibold"
-                    : isLow
-                    ? "border-amber-500/35 bg-amber-500/8 hover:bg-amber-500/15"
-                    : "border-border/70 bg-background hover:bg-muted"
-                }`}
-              >
-                <span>{stat.emoji}</span>
-                <span className="font-medium">{stat.shortLabel}</span>
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                    isLow
-                      ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
-                      : "bg-muted text-muted-foreground"
+          <div className="flex flex-wrap gap-1.5 pt-2.5 mt-2 border-t border-border/60">
+            {gapStats.map((stat) => {
+              const isLow = stat.publishedLast7Days === 0;
+              const isActive =
+                kategori === stat.category && contentType === stat.targetType;
+              return (
+                <Link
+                  key={`${stat.targetType}-${stat.category}`}
+                  href={`/yonetim/kesif?durum=pending_review&tip=${stat.targetType}&kategori=${stat.category}`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition-colors ${
+                    isActive
+                      ? "border-primary bg-primary/10 text-foreground font-semibold"
+                      : isLow
+                      ? "border-amber-500/35 bg-amber-500/8 hover:bg-amber-500/15"
+                      : "border-border/70 bg-background hover:bg-muted"
                   }`}
                 >
-                  {stat.publishedLast7Days} yayın
-                </span>
-                <span className="text-[10px] text-primary font-semibold">
-                  {stat.pendingInDiscovery} hazır
+                  <span>{stat.emoji}</span>
+                  <span className="font-medium">{stat.shortLabel}</span>
+                  <span className="text-muted-foreground">
+                    {stat.publishedLast7Days} yayın
+                  </span>
+                  <span className="text-primary font-semibold">
+                    {stat.pendingInDiscovery} hazır
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </details>
+      )}
+
+      {/* Layer 2: 1:1 Subcategory Chips (ONLY shown for news or event queues) */}
+      {categoryOptions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-muted/20 p-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground px-1">
+            <Layers className="h-3 w-3" />
+            Kategori:
+          </span>
+          <Link
+            href={buildFilterHref({ kategori: undefined, sayfa: undefined })}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+              !kategori
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-background text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span>Tümü</span>
+            <span className="text-[10px] opacity-80">
+              ({facets.total.toLocaleString("tr-TR")})
+            </span>
+          </Link>
+
+          {categoryOptions.map((cat) => {
+            const count = facets.byCategory[cat.value] || 0;
+            const active = kategori === cat.value;
+            return (
+              <Link
+                key={cat.value}
+                href={buildFilterHref({ kategori: cat.value, sayfa: undefined })}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? "border-primary bg-primary text-primary-foreground font-semibold"
+                    : count > 0
+                    ? "border-border bg-background text-foreground hover:bg-muted"
+                    : "border-border/50 bg-background/50 text-muted-foreground/70 hover:text-foreground"
+                }`}
+              >
+                <span>{cat.emoji}</span>
+                <span>{cat.shortLabel}</span>
+                <span
+                  className={`text-[10px] ${
+                    active ? "opacity-90" : "text-muted-foreground"
+                  }`}
+                >
+                  ({count})
                 </span>
               </Link>
             );
           })}
         </div>
-      </div>
+      )}
 
-      {/* Status Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {statusFilters.map((f) => (
-          <Button
-            key={f.key}
-            variant={status === f.key ? "default" : "outline"}
-            size="sm"
-            asChild
-          >
-            <Link
-              href={buildFilterHref({
-                durum: f.key,
-                sayfa: undefined,
-              })}
-            >
-              {f.label}
-            </Link>
-          </Button>
-        ))}
-      </div>
-
-      {/* Content Type Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {typeFilters.map((f) => (
-          <Button
-            key={f.label}
-            variant={
-              (!contentType && !f.key) || contentType === f.key
-                ? "default"
-                : "outline"
-            }
-            size="sm"
-            asChild
-          >
-            <Link
-              href={buildFilterHref({
-                tip: f.key,
-                kategori: undefined,
-                sayfa: undefined,
-              })}
-            >
-              {f.label}
-            </Link>
-          </Button>
-        ))}
-      </div>
-
-      {/* Subcategory Chips with Live Counts */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-muted/20 p-2.5">
-        <span className="text-[11px] font-semibold text-muted-foreground px-1">
-          Alt Kategori:
-        </span>
-        <Link
-          href={buildFilterHref({ kategori: undefined, sayfa: undefined })}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-            !kategori
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <span>Tümü</span>
-          <span className="text-[10px] opacity-80">({facets.total})</span>
-        </Link>
-
-        {categoryOptions.map((cat) => {
-          const count = facets.byCategory[cat.value] || 0;
-          const active = kategori === cat.value;
-          return (
-            <Link
-              key={cat.value}
-              href={buildFilterHref({ kategori: cat.value, sayfa: undefined })}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                active
-                  ? "border-primary bg-primary text-primary-foreground font-semibold"
-                  : count > 0
-                  ? "border-border bg-background text-foreground hover:bg-muted"
-                  : "border-border/50 bg-background/50 text-muted-foreground/70 hover:text-foreground"
-              }`}
-            >
-              <span>{cat.emoji}</span>
-              <span>{cat.shortLabel}</span>
-              <span
-                className={`text-[10px] ${
-                  active ? "opacity-90" : "text-muted-foreground"
-                }`}
-              >
-                ({count})
-              </span>
-            </Link>
-          );
-        })}
-      </div>
-
+      {/* Layer 3: Compact Operations Bar + Discovery Table */}
       <DiscoveryList
         items={paginated.items}
         filter={status}
-        typeFilter={contentType}
+        typeFilter={selectedTipParam}
         categoryFilter={kategori}
         cityFilter={sehir}
         sourceFilter={kaynak}

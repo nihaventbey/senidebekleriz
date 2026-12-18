@@ -4,6 +4,7 @@ import {
   getCategoryMeta,
   inferDiscoveryCategory,
   inferSourceDefaultCategory,
+  normalizeDiscoveryCategory,
 } from "@/lib/discovery/categories";
 import type {
   DiscoveryCategory,
@@ -40,6 +41,12 @@ export type PaginatedDiscoveryResult = {
 
 export type DiscoveryFacetCounts = {
   total: number;
+  typeCounts: {
+    all: number;
+    news: number;
+    event: number;
+    article: number;
+  };
   byCategory: Record<string, number>;
   cities: Array<{ slug: string; count: number }>;
   sources: Array<{ name: string; count: number }>;
@@ -103,7 +110,11 @@ function resolveRowEffectiveCategory(row: {
   category?: string | null;
   raw_payload?: Record<string, unknown> | null;
 }): DiscoveryCategory | null {
-  if (row.content_type === "skip" || row.content_type === "unknown") {
+  if (
+    row.content_type === "article" ||
+    row.content_type === "skip" ||
+    row.content_type === "unknown"
+  ) {
     return null;
   }
   const explicit =
@@ -112,8 +123,8 @@ function resolveRowEffectiveCategory(row: {
       row.raw_payload.category.trim()) ||
     null;
 
-  if (explicit && getCategoryMeta(explicit)) {
-    return explicit as DiscoveryCategory;
+  if (explicit && getCategoryMeta(explicit, row.content_type)) {
+    return normalizeDiscoveryCategory(explicit, row.content_type);
   }
 
   return inferDiscoveryCategory({
@@ -339,6 +350,29 @@ function mapDiscoveryRow(row: any): AdminDiscoveryListItem {
   };
 }
 
+async function fetchAllDiscoveryFacetRows(status: DiscoveryStatus) {
+  const hasCatCol = await hasDiscoveryCategoryColumn();
+  const cols = hasCatCol
+    ? "title, source_name, content_type, category, city_slug, raw_payload"
+    : "title, source_name, content_type, city_slug, raw_payload";
+
+  const rows: any[] = [];
+  const batchSize = 1000;
+  for (let offset = 0; offset < 5000; offset += batchSize) {
+    const { data, error } = await supabaseAdmin
+      .from("discovered_content")
+      .select(cols)
+      .eq("status", status)
+      .order("discovered_at", { ascending: false })
+      .range(offset, offset + batchSize - 1);
+
+    if (error || !data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < batchSize) break;
+  }
+  return rows;
+}
+
 export async function getDiscoveryFacetCounts({
   status = "pending_review",
   contentType,
@@ -346,42 +380,32 @@ export async function getDiscoveryFacetCounts({
   status?: DiscoveryStatus;
   contentType?: DiscoveryContentType;
 }): Promise<DiscoveryFacetCounts> {
-  const hasCatCol = await hasDiscoveryCategoryColumn();
-  const cols = hasCatCol
-    ? "title, source_name, content_type, category, city_slug, raw_payload"
-    : "title, source_name, content_type, city_slug, raw_payload";
+  const allRows = await fetchAllDiscoveryFacetRows(status);
 
-  let query = supabaseAdmin
-    .from("discovered_content")
-    .select(cols)
-    .eq("status", status)
-    .range(0, 2999);
-
-  if (contentType && contentType !== "unknown" && contentType !== "skip") {
-    if (contentType === "news") {
-      query = query.or(
-        "content_type.eq.news,raw_payload->>inferred_content_type.eq.news"
-      );
-    } else if (contentType === "article") {
-      query = query
-        .eq("content_type", "article")
-        .neq("raw_payload->>inferred_content_type", "news");
-    } else {
-      query = query.eq("content_type", contentType);
-    }
-  }
-
-  const { data, error } = await query;
-  if (error || !data) {
-    return { total: 0, byCategory: {}, cities: [], sources: [] };
-  }
-
+  const typeCounts = { all: 0, news: 0, event: 0, article: 0 };
   const byCategory: Record<string, number> = {};
   const cityMap = new Map<string, number>();
   const sourceMap = new Map<string, number>();
+  let filteredTotal = 0;
 
-  for (const row of data as any[]) {
+  for (const row of allRows) {
     const effectiveType = resolveRowEffectiveType(row);
+    typeCounts.all += 1;
+    if (effectiveType === "news") typeCounts.news += 1;
+    else if (effectiveType === "event") typeCounts.event += 1;
+    else if (effectiveType === "article") typeCounts.article += 1;
+
+    if (
+      contentType &&
+      contentType !== "unknown" &&
+      contentType !== "skip" &&
+      effectiveType !== contentType
+    ) {
+      continue;
+    }
+
+    filteredTotal += 1;
+
     const cat = resolveRowEffectiveCategory({
       title: row.title || "",
       source_name: row.source_name,
@@ -391,15 +415,6 @@ export async function getDiscoveryFacetCounts({
     });
     if (cat) {
       byCategory[cat] = (byCategory[cat] || 0) + 1;
-      if (!contentType) {
-        // Also populate canonical grouped counts if viewing all types
-        if (cat === "sergi") {
-          byCategory["muze_sergi"] = (byCategory["muze_sergi"] || 0) + 1;
-        } else if (cat === "festival") {
-          byCategory["festival_haberleri"] =
-            (byCategory["festival_haberleri"] || 0) + 1;
-        }
-      }
     }
 
     if (typeof row.city_slug === "string" && row.city_slug) {
@@ -421,7 +436,8 @@ export async function getDiscoveryFacetCounts({
     .slice(0, 40);
 
   return {
-    total: data.length,
+    total: filteredTotal,
+    typeCounts,
     byCategory,
     cities,
     sources,
@@ -431,32 +447,26 @@ export async function getDiscoveryFacetCounts({
 const GAP_RADAR_CATEGORIES: Array<{
   category: DiscoveryCategory;
   targetType: "news" | "event";
-  aliases: string[];
 }> = [
-  { category: "sinema", targetType: "news", aliases: ["sinema"] },
-  { category: "edebiyat", targetType: "news", aliases: ["edebiyat"] },
-  { category: "arkeoloji", targetType: "news", aliases: ["arkeoloji"] },
-  { category: "restorasyon", targetType: "news", aliases: ["restorasyon"] },
-  {
-    category: "muze_sergi",
-    targetType: "news",
-    aliases: ["muze_sergi", "sergi"],
-  },
-  { category: "tiyatro", targetType: "event", aliases: ["tiyatro"] },
-  { category: "konser", targetType: "event", aliases: ["konser"] },
-  {
-    category: "festival_haberleri",
-    targetType: "news",
-    aliases: ["festival_haberleri", "festival"],
-  },
+  { category: "sinema", targetType: "news" },
+  { category: "tiyatro", targetType: "news" },
+  { category: "muzik", targetType: "news" },
+  { category: "edebiyat", targetType: "news" },
+  { category: "arkeoloji", targetType: "news" },
+  { category: "restorasyon", targetType: "news" },
+  { category: "muze_sergi", targetType: "news" },
+  { category: "festival_haberleri", targetType: "news" },
+  { category: "konser", targetType: "event" },
+  { category: "atolye", targetType: "event" },
 ];
 
 export async function getPublishedCategoryGapStats(
-  days = 7
+  days = 7,
+  precomputedPending?: DiscoveryFacetCounts
 ): Promise<CategoryGapStat[]> {
   const sinceIso = new Date(Date.now() - days * 86400_000).toISOString();
 
-  const [newsRes, eventsRes, pendingFacets] = await Promise.all([
+  const [newsRes, eventsRes, pendingRows] = await Promise.all([
     supabaseAdmin
       .from("cultural_news")
       .select("category")
@@ -467,35 +477,47 @@ export async function getPublishedCategoryGapStats(
       .select("event_type")
       .eq("status", "published")
       .gte("published_at", sinceIso),
-    getDiscoveryFacetCounts({ status: "pending_review" }),
+    precomputedPending
+      ? Promise.resolve(null)
+      : fetchAllDiscoveryFacetRows("pending_review"),
   ]);
 
   const pubCounts = new Map<string, number>();
   for (const row of newsRes.data || []) {
     const c = (row as any).category as string | undefined;
-    if (c) pubCounts.set(c, (pubCounts.get(c) || 0) + 1);
+    if (c) pubCounts.set(`news:${c}`, (pubCounts.get(`news:${c}`) || 0) + 1);
   }
   for (const row of eventsRes.data || []) {
     const t = (row as any).event_type as string | undefined;
-    if (t === "sergi") {
-      pubCounts.set("muze_sergi", (pubCounts.get("muze_sergi") || 0) + 1);
-    } else if (t === "festival") {
-      pubCounts.set(
-        "festival_haberleri",
-        (pubCounts.get("festival_haberleri") || 0) + 1
-      );
-    } else if (t) {
-      pubCounts.set(t, (pubCounts.get(t) || 0) + 1);
+    if (t) pubCounts.set(`event:${t}`, (pubCounts.get(`event:${t}`) || 0) + 1);
+  }
+
+  const pendingByTypeAndCat = new Map<string, number>();
+  if (pendingRows) {
+    for (const row of pendingRows) {
+      const effType = resolveRowEffectiveType(row);
+      if (effType !== "news" && effType !== "event") continue;
+      const cat = resolveRowEffectiveCategory({
+        title: row.title || "",
+        source_name: row.source_name,
+        content_type: effType,
+        category: row.category,
+        raw_payload: row.raw_payload,
+      });
+      if (cat) {
+        const key = `${effType}:${cat}`;
+        pendingByTypeAndCat.set(key, (pendingByTypeAndCat.get(key) || 0) + 1);
+      }
     }
   }
 
   return GAP_RADAR_CATEGORIES.map((item) => {
-    const meta = getCategoryMeta(item.category);
-    const publishedLast7Days = pubCounts.get(item.category) || 0;
-    const pendingInDiscovery = item.aliases.reduce(
-      (sum, key) => sum + (pendingFacets.byCategory[key] || 0),
-      0
-    );
+    const meta = getCategoryMeta(item.category, item.targetType);
+    const key = `${item.targetType}:${item.category}`;
+    const publishedLast7Days = pubCounts.get(key) || 0;
+    const pendingInDiscovery = precomputedPending
+      ? precomputedPending.byCategory[item.category] || 0
+      : pendingByTypeAndCat.get(key) || 0;
 
     return {
       category: item.category,

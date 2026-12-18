@@ -75,7 +75,33 @@ describe("discovery-categories", () => {
         title: "Efes Antik Kenti gezi rehberi: Görülmesi gereken yapılar",
         contentType: "article",
       })
-    ).toBe("antik_kent");
+    ).toBeNull();
+  });
+
+  it("classifies tiyatro and muzik news as well as sinema and atolye events cleanly", () => {
+    expect(
+      inferDiscoveryCategory({
+        title: "Devlet Tiyatroları yeni sezonda 5 yeni oyun sahneleyecek",
+        contentType: "news",
+      })
+    ).toBe("tiyatro");
+
+    expect(
+      inferDiscoveryCategory({
+        title: "Cumhurbaşkanlığı Senfoni Orkestrası sezon açılış konserini verdi",
+        contentType: "news",
+      })
+    ).toBe("muzik");
+
+    expect(
+      inferDiscoveryCategory({
+        title: "Pera Müzesi'nde çocuklar ve yetişkinler için seramik atölyesi",
+        contentType: "event",
+      })
+    ).toBe("atolye");
+
+    const articleOpts = getCategoryOptionsForType("article");
+    expect(articleOpts).toEqual([]);
   });
 
   it("keeps heuristicClassify accepting cinema news including international festival coverage", () => {
@@ -106,8 +132,16 @@ describe("discovery-categories", () => {
 
     const newsOpts = getCategoryOptionsForType("news").map((c) => c.value);
     expect(newsOpts).toContain("sinema");
+    expect(newsOpts).toContain("tiyatro");
+    expect(newsOpts).toContain("muzik");
     expect(newsOpts).toContain("arkeoloji");
     expect(newsOpts).not.toContain("konser");
+
+    const eventOpts = getCategoryOptionsForType("event").map((c) => c.value);
+    expect(eventOpts).toContain("sinema");
+    expect(eventOpts).toContain("atolye");
+    expect(eventOpts).toContain("konser");
+    expect(eventOpts).not.toContain("muzik");
   });
 
   it("rejects past-tense festival finales and concert recaps from events and classifies them as news", () => {

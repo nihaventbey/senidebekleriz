@@ -255,6 +255,9 @@ export function DiscoveryList({
     });
   }
 
+  const effectiveTypeFilter =
+    typeFilter && typeFilter !== "all" ? typeFilter : undefined;
+
   function getActiveScopeLabel(): string {
     const parts: string[] = [
       filter === "pending_review"
@@ -265,17 +268,17 @@ export function DiscoveryList({
         ? "Reddedilen"
         : "Tüm Durumlar",
     ];
-    if (typeFilter) {
+    if (effectiveTypeFilter) {
       parts.push(
-        typeFilter === "news"
+        effectiveTypeFilter === "news"
           ? "Haberler"
-          : typeFilter === "event"
+          : effectiveTypeFilter === "event"
           ? "Etkinlikler"
           : "Gezi Rehberleri"
       );
     }
     if (categoryFilter) {
-      const meta = getCategoryMeta(categoryFilter);
+      const meta = getCategoryMeta(categoryFilter, effectiveTypeFilter);
       parts.push(meta ? meta.label : categoryFilter);
     }
     return parts.join(" › ");
@@ -293,7 +296,7 @@ export function DiscoveryList({
       try {
         const res = await deleteAllDiscoveredContentByFilter({
           status: filter,
-          contentType: typeFilter,
+          contentType: effectiveTypeFilter,
           category: categoryFilter,
           olderThanDays,
         });
@@ -380,7 +383,7 @@ export function DiscoveryList({
       item.snippet && item.snippet.length > 125
         ? `${item.snippet.slice(0, 125).trim()}...`
         : item.snippet;
-    const catMeta = getCategoryMeta(item.category);
+    const catMeta = getCategoryMeta(item.category, item.content_type);
     const isExpanded = expandedClusters.has(item.id);
 
     return (
@@ -728,19 +731,39 @@ export function DiscoveryList({
 
   return (
     <div className="space-y-3">
-      {/* Editorial Filter Bar (Search + City + Source + Sort + Clustering) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 rounded-2xl border bg-card/60 p-3">
-        <form onSubmit={handleSearchSubmit} className="lg:col-span-4 flex gap-1.5">
+      {/* Single-line Operations Bar (Status + Search + City + Source + Sort + Clustering) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 rounded-2xl border bg-card/60 p-2.5">
+        <div className="lg:col-span-2">
+          <select
+            aria-label="Durum filtresi"
+            value={filter}
+            onChange={(e) =>
+              router.push(
+                buildUrlWithUpdates({
+                  durum: e.target.value,
+                  sayfa: undefined,
+                })
+              )
+            }
+            className="h-8 w-full rounded-md border bg-background px-2 text-xs font-medium"
+          >
+            <option value="pending_review">⏳ Onay Bekleyen</option>
+            <option value="imported">✅ İçe Aktarılan</option>
+            <option value="rejected">❌ Reddedilen</option>
+          </select>
+        </div>
+
+        <form onSubmit={handleSearchSubmit} className="lg:col-span-3 flex gap-1.5">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Başlık veya anahtar kelime ara..."
+              placeholder="Başlık veya kelime ara..."
               className="h-8 pl-8 text-xs bg-background"
             />
           </div>
-          <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs">
+          <Button type="submit" size="sm" variant="secondary" className="h-8 px-2.5 text-xs">
             Ara
           </Button>
         </form>
@@ -814,13 +837,13 @@ export function DiscoveryList({
           </select>
         </div>
 
-        <div className="lg:col-span-2 flex items-center justify-end gap-1.5">
+        <div className="lg:col-span-1 flex items-center justify-end gap-1">
           <Button
             type="button"
             size="sm"
             variant={clusterSimilar ? "secondary" : "outline"}
             onClick={() => setClusterSimilar((prev) => !prev)}
-            className="h-8 text-[11px] gap-1 w-full lg:w-auto"
+            className="h-8 px-2 text-[11px] gap-1 w-full lg:w-auto"
             title="Aynı haberi veren farklı siteleri tek satırda toplar"
           >
             <GitMerge className="h-3.5 w-3.5" />
@@ -832,7 +855,7 @@ export function DiscoveryList({
               size="sm"
               variant="ghost"
               asChild
-              className="h-8 px-2 text-[11px]"
+              className="h-8 px-1.5 text-[11px]"
               title="Alt filtreleri sıfırla"
             >
               <Link
@@ -845,7 +868,7 @@ export function DiscoveryList({
                 })}
                 onClick={() => setSearchInput("")}
               >
-                Sıfırla
+                <X className="h-3.5 w-3.5" />
               </Link>
             </Button>
           )}

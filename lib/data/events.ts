@@ -11,6 +11,10 @@ import {
   type ArtistInfoCard,
 } from "@/lib/events/artist-info-card";
 import type { CulturalEventRow, EventType } from "@/lib/events/types";
+import {
+  CANONICAL_EVENT_HUB_SLUGS,
+  isValidEventType,
+} from "@/lib/taxonomy/event-types";
 
 export type PublicEvent = {
   id: string;
@@ -63,13 +67,21 @@ function mapEvent(row: CulturalEventRow): PublicEvent {
       `${row.title} ${row.summary || ""} ${row.description || ""}`
     );
 
+  const rawInferred = row.raw_payload?.inferred_event_type;
+  const effectiveEventType: EventType =
+    row.event_type === "diger" &&
+    typeof rawInferred === "string" &&
+    isValidEventType(rawInferred)
+      ? rawInferred
+      : row.event_type;
+
   return {
     id: row.id,
     title: row.title,
     slug: row.slug,
     summary: row.summary || row.title,
     description: row.description,
-    eventType: row.event_type,
+    eventType: effectiveEventType,
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     ticketUrl: row.ticket_url,
@@ -182,7 +194,9 @@ export async function getPublishedEvents(options?: {
   }
 
   if (options?.eventType) {
-    query = query.eq("event_type", options.eventType);
+    query = query.or(
+      `event_type.eq.${options.eventType},raw_payload->>inferred_event_type.eq.${options.eventType}`
+    );
   }
 
   if (options?.isFree) {
@@ -239,6 +253,12 @@ export async function getPublishedEventSlugs(options?: { includePast?: boolean }
     slug: row.slug,
     updatedAt: row.updated_at,
   }));
+}
+
+export async function getActiveEventCategorySlugs(): Promise<EventType[]> {
+  const activeEvents = await getPublishedEvents({ limit: 500 });
+  const activeSet = new Set<EventType>(activeEvents.map((e) => e.eventType));
+  return CANONICAL_EVENT_HUB_SLUGS.filter((slug) => activeSet.has(slug));
 }
 
 export const getEventBySlug = cache(

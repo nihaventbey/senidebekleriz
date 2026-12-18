@@ -33,6 +33,13 @@ import {
   resolveTargetLength,
 } from "@/lib/ai/editorial";
 
+import {
+  NEWS_CATEGORIES,
+  VALID_NEWS_CATEGORY_SET,
+  isValidNewsCategory,
+  type NewsCategory,
+} from "@/lib/taxonomy/news-categories";
+
 export type NewsDepth = "standard" | "deep" | "comprehensive";
 
 export type GenerateNewsInput = {
@@ -41,6 +48,7 @@ export type GenerateNewsInput = {
   cityName?: string;
   fallbackText?: string;
   coverImageHint?: string | null;
+  preferredCategory?: NewsCategory | null;
   depth?: NewsDepth;
 };
 
@@ -49,15 +57,7 @@ export type GeneratedNewsDraft = {
   slug: string;
   summary: string;
   content: string;
-  category:
-    | "arkeoloji"
-    | "restorasyon"
-    | "muze_sergi"
-    | "sinema"
-    | "edebiyat"
-    | "kultur_sanat"
-    | "festival_haberleri"
-    | "genel";
+  category: NewsCategory;
   cover_image?: string | null;
   inline_images?: string[];
   inline_image_count?: number;
@@ -66,16 +66,7 @@ export type GeneratedNewsDraft = {
   word_count?: number;
 };
 
-const VALID_CATEGORIES = new Set([
-  "arkeoloji",
-  "restorasyon",
-  "muze_sergi",
-  "sinema",
-  "edebiyat",
-  "kultur_sanat",
-  "festival_haberleri",
-  "genel",
-]);
+const VALID_CATEGORIES = VALID_NEWS_CATEGORY_SET;
 
 const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -97,16 +88,7 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
     },
     category: {
       type: "string",
-      enum: [
-        "arkeoloji",
-        "restorasyon",
-        "muze_sergi",
-        "sinema",
-        "edebiyat",
-        "kultur_sanat",
-        "festival_haberleri",
-        "genel",
-      ],
+      enum: NEWS_CATEGORIES.map((c) => c.value),
     },
     city_slug: {
       type: ["string", "null"],
@@ -159,11 +141,25 @@ export function inferNewsCategory(
     return "muze_sergi";
   }
   if (
-    /(sinema|film|yönetmen|senaryo|vizyon|altın portakal|altın koza|berlinale|cannes|oscar|kısa film|belgesel|oyuncu|başrol|gişe|sinematek|animasyon)/.test(
+    /(sinema|film|yönetmen|senaryo|vizyon|altın portakal|altın koza|berlinale|cannes|kısa film|belgesel|gişe|sinematek|animasyon)/.test(
       lower
     )
   ) {
     return "sinema";
+  }
+  if (
+    /(tiyatro|opera|bale|prömiyer|sahne sanatları|devlet tiyatroları|şehir tiyatroları|koreografi|dans topluluğu)/.test(
+      lower
+    )
+  ) {
+    return "tiyatro";
+  }
+  if (
+    /(senfoni|filarmoni|orkestra|konser|resital|koro|caz|müzik dünyası|albüm)/.test(
+      lower
+    )
+  ) {
+    return "muzik";
   }
   if (
     /(edebiyat|kitap|yazar|roman|şiir|öykü|yayınevi|yayıncılık|imza günü|kitap fuarı|sait faik|orhan kemal|yunus nadi|cevdet kudret|sedat simavi|attilâ ilhan|nobel edebiyat|booker|baskı|çeviri ödülü)/.test(
@@ -318,7 +314,7 @@ function sanitizeGeneratedNewsFields(
     }
   }
 
-  const category = VALID_CATEGORIES.has(raw.category as string)
+  const category = isValidNewsCategory(raw.category as string)
     ? (raw.category as GeneratedNewsDraft["category"])
     : inferNewsCategory(`${cleanTitle} ${rawPageText}`);
 
@@ -404,6 +400,9 @@ export async function generateNewsDraft(
   const userPrompt = [
     topic !== "Kültür ve Sanat Haberi" ? `Haber Konusu / Odak: ${topic}` : null,
     input.cityName ? `İlgili Şehir: ${input.cityName}` : null,
+    input.preferredCategory && isValidNewsCategory(input.preferredCategory)
+      ? `Tercih Edilen Kategori: ${input.preferredCategory}`
+      : null,
     sourceBlock ||
       "Türkiye kültür ve sanat gündemine uygun, somut bilgilere dayalı kurumsal bir haber metni oluştur.",
     `EDİTÖRYAL YÖNERGE:

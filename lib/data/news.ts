@@ -6,15 +6,9 @@ import {
 } from "@/lib/data/authors";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-export type NewsCategory =
-  | "arkeoloji"
-  | "restorasyon"
-  | "muze_sergi"
-  | "sinema"
-  | "edebiyat"
-  | "kultur_sanat"
-  | "festival_haberleri"
-  | "genel";
+import type { NewsCategory } from "@/lib/taxonomy/news-categories";
+
+export type { NewsCategory };
 
 const NEWS_CARD_FIELDS =
   "id, title, slug, summary, cover_image, city_slug, category, source_name, source_url, is_published, is_featured, published_at, created_at, updated_at";

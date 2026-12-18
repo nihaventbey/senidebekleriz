@@ -13,19 +13,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { NewsCard, FeaturedNewsHero, NEWS_CATEGORY_LABELS } from "@/components/news/news-card";
+import { NEWS_CATEGORIES } from "@/lib/taxonomy/news-categories";
 import type { PublicNewsArticle, NewsCategory } from "@/lib/data/news";
 
 type City = { id: string; name: string; slug: string };
 
 const CATEGORY_TABS = [
   { key: "all", label: "Tüm Haberler", emoji: "📰" },
-  { key: "arkeoloji", label: "Arkeoloji & Kazı", emoji: "🏛️" },
-  { key: "restorasyon", label: "Tarihi Miras & Restorasyon", emoji: "🏰" },
-  { key: "muze_sergi", label: "Müze & Sergi", emoji: "🖼️" },
-  { key: "sinema", label: "Sinema & Görsel Sanatlar", emoji: "🎬" },
-  { key: "edebiyat", label: "Edebiyat & Kitap", emoji: "📚" },
-  { key: "kultur_sanat", label: "Kültür & Sanat", emoji: "🎨" },
-  { key: "festival_haberleri", label: "Festival Gündemi", emoji: "🎪" },
+  ...NEWS_CATEGORIES.filter((c) => c.value !== "genel").map((c) => ({
+    key: c.value,
+    label: c.label,
+    emoji: c.emoji,
+  })),
 ] as const;
 
 type Props = {

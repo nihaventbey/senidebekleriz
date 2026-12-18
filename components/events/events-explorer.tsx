@@ -27,18 +27,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { PublicEvent } from "@/lib/data/events";
+import {
+  EVENT_TYPES as TAXONOMY_EVENT_TYPES,
+  EVENT_TYPE_COLORS,
+  EVENT_TYPE_LABELS,
+} from "@/lib/taxonomy/event-types";
 import { parseCoverImage } from "@/lib/media/cover-position";
 
 type City = { id: string; name: string; slug: string };
 
 const TYPE_FILTERS = [
   { slug: "all", label: "Tümü", emoji: "✨" },
-  { slug: "tiyatro", label: "Tiyatro", emoji: "🎭" },
-  { slug: "konser", label: "Konser", emoji: "🎵" },
-  { slug: "sergi", label: "Sergi", emoji: "🎨" },
-  { slug: "festival", label: "Festival", emoji: "🎪" },
-  { slug: "edebiyat", label: "İmza & Söyleşi", emoji: "📚" },
-  { slug: "duyuru", label: "Gösteri & Duyuru", emoji: "📢" },
+  ...TAXONOMY_EVENT_TYPES.filter((t) => t.value !== "diger").map((t) => ({
+    slug: t.value,
+    label: t.shortLabel,
+    emoji: t.emoji,
+  })),
 ] as const;
 
 const DATE_FILTERS = [
@@ -60,25 +64,9 @@ const POPULAR_CITIES = [
   { slug: "trabzon", name: "Trabzon" },
 ];
 
-const TYPE_COLORS: Record<string, string> = {
-  tiyatro: "bg-purple-600 text-white",
-  konser: "bg-blue-600 text-white",
-  sergi: "bg-amber-600 text-white",
-  festival: "bg-emerald-600 text-white",
-  edebiyat: "bg-indigo-600 text-white",
-  duyuru: "bg-rose-600 text-white",
-  diger: "bg-slate-700 text-white",
-};
+const TYPE_COLORS: Record<string, string> = EVENT_TYPE_COLORS;
 
-const TYPE_LABELS: Record<string, string> = {
-  tiyatro: "Tiyatro",
-  konser: "Konser",
-  sergi: "Sergi",
-  festival: "Festival",
-  edebiyat: "İmza & Söyleşi",
-  duyuru: "Duyuru",
-  diger: "Kültür",
-};
+const TYPE_LABELS: Record<string, string> = EVENT_TYPE_LABELS;
 
 function parseDateComponents(iso: string | null) {
   if (!iso) return null;

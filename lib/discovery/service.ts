@@ -181,8 +181,7 @@ export async function importDiscoveryAsEvent(
     item.category || (item.raw_payload?.category as string | undefined)
   );
   const safeEventType =
-    (rawSafeEventType === "diger" || rawSafeEventType === "duyuru") &&
-    hintEventType
+    hintEventType && hintEventType !== "diger" && hintEventType !== "duyuru"
       ? hintEventType
       : rawSafeEventType;
 
@@ -389,23 +388,23 @@ export async function importDiscoveryAsNews(
   const coverImageHint =
     item.cover_image || (item.raw_payload as any)?.image_url || null;
 
+  const hintNewsCategory = mapDiscoveryCategoryToNewsCategory(
+    item.category || (item.raw_payload?.category as string | undefined)
+  );
+
   const draft = await generateNewsDraft({
     topic: item.title,
     sourceUrl: publisherUrl,
     fallbackText: item.snippet || undefined,
     cityName,
     coverImageHint,
+    preferredCategory: hintNewsCategory,
   });
 
-  const hintNewsCategory = mapDiscoveryCategoryToNewsCategory(
-    item.category || (item.raw_payload?.category as string | undefined)
-  );
   const resolvedNewsCategory =
-    (!draft.category ||
-      draft.category === "genel" ||
-      draft.category === "kultur_sanat") &&
     hintNewsCategory &&
-    hintNewsCategory !== "genel"
+    hintNewsCategory !== "genel" &&
+    hintNewsCategory !== "kultur_sanat"
       ? hintNewsCategory
       : draft.category || hintNewsCategory || "genel";
 
@@ -563,7 +562,7 @@ export async function updateDiscoveryCategory(
     item.content_type === "event" || item.content_type === "article"
       ? item.content_type
       : "news";
-  const normalizedCategory: DiscoveryCategory = normalizeDiscoveryCategory(
+  const normalizedCategory = normalizeDiscoveryCategory(
     nextCategory,
     effectiveType
   );

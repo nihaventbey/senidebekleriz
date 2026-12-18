@@ -80,7 +80,7 @@ const MULTI_EVENT_SCHEMA: Record<string, unknown> = {
           description: { type: "string" },
           event_type: {
             type: "string",
-            enum: ["tiyatro", "konser", "sergi", "festival", "edebiyat", "duyuru", "diger"],
+            enum: ["tiyatro", "konser", "sergi", "festival", "sinema", "edebiyat", "atolye", "duyuru", "diger"],
           },
           city_slug: { type: ["string", "null"] },
           venue_name: { type: ["string", "null"] },
@@ -130,9 +130,9 @@ Kurallar:
 1. KOPYALAMA YASAĞI: Bülten metnindeki cümleleri kelimesi kelimesine kopyalamak YASAKTIR. Her etkinliğin title, summary ve description alanlarını kendi özgün kurumsal Türkçe cümlelerinle yeniden yaz. Kısaltmaları daima büyük harf yaz (AKM, CSO, SSM, IAAF, PSM, CRR, İKSV).
 2. Metinde birden fazla etkinlik varsa her bir farklı etkinliği ayrı bir obje olarak çıkar (en fazla 12 adet). Metinde tek bir etkinlik veya festival haberi bile olsa onu 1 elemanlı dizi olarak çıkar; ASLA boş dizi döndürme.
 3. Şehir (city_slug): Metindeki Türkiye şehrini tespit et. Şu slug'lardan biri olmalıdır: ${CITY_SLUGS} (veya null).
-4. event_type: "tiyatro" | "konser" | "sergi" | "festival" | "edebiyat" | "duyuru" | "diger"
+4. event_type: "tiyatro" | "konser" | "sergi" | "festival" | "sinema" | "edebiyat" | "atolye" | "duyuru" | "diger"
    - Dikkat: Konser ve müzik etkinliklerinde metinde "sahne alacak" geçse bile event_type MUTLAKA "konser" olmalıdır!
-   - Yazar imza günü, kitap fuarı, yazar söyleşisi, kitap lansmanı ve şiir dinletileri MUTLAKA "edebiyat" olmalıdır.
+   - Film gösterimleri ve Sinematek seçkileri "sinema"; atölyeler, paneller ve konferanslar "atolye"; yazar imza günü ve kitap fuarları "edebiyat" olmalıdır.
 5. starts_at & ends_at: ISO 8601 (YYYY-MM-DDTHH:mm:ss+03:00) formatında olmalıdır.
    - Saat yoksa tiyatro/konser için 20:00, sergi/müze için 10:00, festival için 12:00, imza günü/söyleşi ("edebiyat") için 14:00 varsay.
    - ÇOK ÖNEMLİ (SERGİLER): Sergiler 1 günde bitmez. Kapanış tarihi hiç verilmemişse açılış tarihinden en az 45 gün sonrasını ends_at yap.

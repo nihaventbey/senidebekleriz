@@ -31,6 +31,7 @@ import { toast } from "@/lib/toast";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import { Calendar, Link2, Loader2, RotateCw, Sparkles } from "lucide-react";
 import type { CulturalEventRow, EventType } from "@/lib/events/types";
+import { EVENT_TYPES as TAXONOMY_EVENT_TYPES } from "@/lib/taxonomy/event-types";
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { EventActionResult } from "@/lib/actions/events";
 
@@ -47,15 +48,11 @@ type EventFormProps = {
   globalShowArtistInfoCards?: boolean;
 };
 
-const EVENT_TYPES: Array<{ value: EventType; label: string }> = [
-  { value: "tiyatro", label: "Tiyatro" },
-  { value: "konser", label: "Konser" },
-  { value: "sergi", label: "Sergi" },
-  { value: "festival", label: "Festival" },
-  { value: "edebiyat", label: "İmza Günü & Söyleşi" },
-  { value: "duyuru", label: "Duyuru" },
-  { value: "diger", label: "Diğer Kültür" },
-];
+const EVENT_TYPES: Array<{ value: EventType; label: string }> =
+  TAXONOMY_EVENT_TYPES.map((t) => ({
+    value: t.value,
+    label: t.label,
+  }));
 
 function toIstanbulDatetimeLocal(iso: string | null | undefined): string {
   if (!iso) return "";

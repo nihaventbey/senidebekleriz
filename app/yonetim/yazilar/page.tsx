@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import { getAdminArticles } from "@/lib/data/admin-articles";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { ArticlesList } from "@/components/admin/articles-list";
-import { Plus } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Yazılar",
+  title: "Gezi Rehberi & Blog Yazıları",
 };
 
 export const dynamic = "force-dynamic";
@@ -16,20 +17,31 @@ export default async function AdminArticlesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Blog Yazıları</h1>
-          <p className="text-muted-foreground">
-            Özgün Markdown içerikler — AdSense için editoryal yazılar.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/yonetim/yazilar/yeni">
-            <Plus className="mr-2 h-4 w-4" />
-            Yeni Yazı
-          </Link>
-        </Button>
-      </div>
+      <AdminPageHeader
+        title="Gezi Rehberi & Blog Yazıları"
+        description="Özgün Markdown içerikler — şehir rehberleri ve editoryal dosyalar."
+        actions={
+          <>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/5"
+            >
+              <Link href="/yonetim/kesif?tip=article">
+                <span>Keşiften Çek</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
+            <Button asChild size="sm" className="h-9 gap-1.5 text-xs font-semibold shadow-xs">
+              <Link href="/yonetim/yazilar/yeni">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Yeni Yazı</span>
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
       <ArticlesList articles={articles} />
     </div>

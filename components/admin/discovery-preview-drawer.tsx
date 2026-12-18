@@ -84,7 +84,7 @@ export function DiscoveryPreviewDrawer({
 
   if (!item) return null;
 
-  const categoryMeta = getCategoryMeta(selectedCategory);
+  const categoryMeta = getCategoryMeta(selectedCategory, item.content_type);
   const categoryOptions = getCategoryOptionsForType(
     item.content_type === "event" || item.content_type === "article"
       ? item.content_type
@@ -315,28 +315,30 @@ export function DiscoveryPreviewDrawer({
               </a>
             </div>
 
-            <div className="pt-2 border-t flex flex-wrap items-center justify-between gap-2">
-              <label
-                htmlFor="drawer-category-select"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground"
-              >
-                <Tag className="h-3.5 w-3.5 text-primary" />
-                Alt Kategori Düzelt:
-              </label>
-              <select
-                id="drawer-category-select"
-                value={selectedCategory}
-                disabled={isPending}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                className="h-8 rounded-lg border bg-background px-2.5 text-xs font-medium text-foreground"
-              >
-                {categoryOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.emoji} {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {categoryOptions.length > 0 && (
+              <div className="pt-2 border-t flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="drawer-category-select"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                >
+                  <Tag className="h-3.5 w-3.5 text-primary" />
+                  Alt Kategori Düzelt:
+                </label>
+                <select
+                  id="drawer-category-select"
+                  value={selectedCategory}
+                  disabled={isPending}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  className="h-8 rounded-lg border bg-background px-2.5 text-xs font-medium text-foreground"
+                >
+                  {categoryOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.emoji} {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Similar / Clustered Duplicates */}

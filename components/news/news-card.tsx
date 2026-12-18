@@ -5,27 +5,12 @@ import type { PublicNewsArticle, NewsCategory } from "@/lib/data/news";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { parseCoverImage } from "@/lib/media/cover-position";
 
-export const NEWS_CATEGORY_LABELS: Record<NewsCategory, string> = {
-  arkeoloji: "🏛️ Arkeoloji & Kazı",
-  restorasyon: "🏰 Tarihi Miras & Restorasyon",
-  muze_sergi: "🖼️ Müze & Sergi",
-  sinema: "🎬 Sinema & Görsel Sanatlar",
-  edebiyat: "📚 Edebiyat & Kitap",
-  kultur_sanat: "🎨 Kültür & Sanat",
-  festival_haberleri: "🎪 Festival Gündemi",
-  genel: "📰 Genel Kültür",
-};
+import {
+  NEWS_CATEGORY_COLORS,
+  NEWS_CATEGORY_LABELS,
+} from "@/lib/taxonomy/news-categories";
 
-export const NEWS_CATEGORY_COLORS: Record<NewsCategory, string> = {
-  arkeoloji: "bg-amber-600 text-white",
-  restorasyon: "bg-stone-700 text-white",
-  muze_sergi: "bg-blue-600 text-white",
-  sinema: "bg-rose-600 text-white",
-  edebiyat: "bg-indigo-600 text-white",
-  kultur_sanat: "bg-purple-600 text-white",
-  festival_haberleri: "bg-emerald-600 text-white",
-  genel: "bg-slate-700 text-white",
-};
+export { NEWS_CATEGORY_LABELS, NEWS_CATEGORY_COLORS };
 
 function formatNewsDate(iso: string) {
   return new Date(iso).toLocaleDateString("tr-TR", {

@@ -2,6 +2,10 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPublishedEvents } from "@/lib/data/events";
 import type { EventType } from "@/lib/events/types";
+import {
+  CANONICAL_EVENT_HUB_SLUGS,
+  EVENT_TYPES,
+} from "@/lib/taxonomy/event-types";
 import { getAllCities } from "@/lib/data/cities";
 import { EventsExplorer } from "@/components/events/events-explorer";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
@@ -22,118 +26,26 @@ export const EVENT_CATEGORY_META: Record<
     heading: string;
     badge: string;
   }
-> = {
-  sergi: {
-    title: "Güncel Sergi ve Müze Etkinlikleri Takvimi",
-    description:
-      "Türkiye genelindeki güncel resim, heykel, çağdaş sanat sergileri, müze açılışları ve galeri etkinlikleri takvimi.",
-    typeSlug: "sergi",
-    heading: "Sergiler & Müze Etkinlikleri",
-    badge: "🎨 Sergi & Galeri",
-  },
-  sergiler: {
-    title: "Güncel Sergi ve Müze Etkinlikleri Takvimi",
-    description:
-      "Türkiye genelindeki güncel resim, heykel, çağdaş sanat sergileri, müze açılışları ve galeri etkinlikleri takvimi.",
-    typeSlug: "sergi",
-    heading: "Sergiler & Müze Etkinlikleri",
-    badge: "🎨 Sergi & Galeri",
-  },
-  tiyatro: {
-    title: "Tiyatro Oyunları & Sahne Sanatları Takvimi",
-    description:
-      "Devlet Tiyatroları, Şehir Tiyatroları ve özel sahnelerin güncel tiyatro oyunları, prömiyerleri ve bilet bilgileri.",
-    typeSlug: "tiyatro",
-    heading: "Tiyatro & Sahne Sanatları",
-    badge: "🎭 Tiyatro",
-  },
-  tiyatrolar: {
-    title: "Tiyatro Oyunları & Sahne Sanatları Takvimi",
-    description:
-      "Devlet Tiyatroları, Şehir Tiyatroları ve özel sahnelerin güncel tiyatro oyunları, prömiyerleri ve bilet bilgileri.",
-    typeSlug: "tiyatro",
-    heading: "Tiyatro & Sahne Sanatları",
-    badge: "🎭 Tiyatro",
-  },
-  konser: {
-    title: "Konser ve Canlı Müzik Etkinlikleri Takvimi",
-    description:
-      "Türkiye genelinde klasik müzik, caz, senfoni ve canlı performans konser takvimi ve biletleri.",
-    typeSlug: "konser",
-    heading: "Konserler & Canlı Müzik",
-    badge: "🎵 Konser",
-  },
-  konserler: {
-    title: "Konser ve Canlı Müzik Etkinlikleri Takvimi",
-    description:
-      "Türkiye genelinde klasik müzik, caz, senfoni ve canlı performans konser takvimi ve biletleri.",
-    typeSlug: "konser",
-    heading: "Konserler & Canlı Müzik",
-    badge: "🎵 Konser",
-  },
-  festival: {
-    title: "Kültür Yolu & Şehir Festivalleri Takvimi",
-    description:
-      "Türkiye Kültür Yolu Festivalleri, film festivalleri ve kültür-sanat şenlikleri programı.",
-    typeSlug: "festival",
-    heading: "Festivaller & Şenlikler",
-    badge: "🎪 Festival",
-  },
-  festivaller: {
-    title: "Kültür Yolu & Şehir Festivalleri Takvimi",
-    description:
-      "Türkiye Kültür Yolu Festivalleri, film festivalleri ve kültür-sanat şenlikleri programı.",
-    typeSlug: "festival",
-    heading: "Festivaller & Şenlikler",
-    badge: "🎪 Festival",
-  },
-  edebiyat: {
-    title: "Yazar İmza Günleri, Söyleşiler & Kitap Fuarları",
-    description:
-      "Türkiye genelindeki yazar imza günleri, kitap lansmanları, edebiyat söyleşileri ve kitap fuarları takvimi.",
-    typeSlug: "edebiyat",
-    heading: "İmza Günleri & Edebiyat Buluşmaları",
-    badge: "📚 İmza & Söyleşi",
-  },
-  "imza-gunleri": {
-    title: "Yazar İmza Günleri Takvimi",
-    description:
-      "Türkiye genelindeki güncel yazar imza günleri, kitap fuarı buluşmaları ve okur etkinlikleri.",
-    typeSlug: "edebiyat",
-    heading: "Yazar İmza Günleri",
-    badge: "📚 İmza Günü",
-  },
-  "imza-gunu": {
-    title: "Yazar İmza Günleri Takvimi",
-    description:
-      "Türkiye genelindeki güncel yazar imza günleri, kitap fuarı buluşmaları ve okur etkinlikleri.",
-    typeSlug: "edebiyat",
-    heading: "Yazar İmza Günleri",
-    badge: "📚 İmza Günü",
-  },
-  soylesi: {
-    title: "Edebiyat Söyleşileri & Kitap Lansmanları",
-    description:
-      "Yazar söyleşileri, imza etkinlikleri, okuma günleri ve yeni kitap tanıtım buluşmaları.",
-    typeSlug: "edebiyat",
-    heading: "Edebiyat Söyleşileri & Lansmanlar",
-    badge: "📚 Söyleşi",
-  },
-  "kitap-fuari": {
-    title: "Kitap Fuarları & İmza Günleri Takvimi",
-    description:
-      "Türkiye'deki kitap fuarları, yayınevi stant programları ve yazar imza saatleri.",
-    typeSlug: "edebiyat",
-    heading: "Kitap Fuarları & İmza Takvimi",
-    badge: "📚 Kitap Fuarı",
-  },
-};
+> = Object.fromEntries(
+  EVENT_TYPES.flatMap((t) =>
+    t.aliases.map((alias) => [
+      alias,
+      {
+        title: t.seoTitle,
+        description: t.seoDescription,
+        typeSlug: t.value,
+        heading: t.heading,
+        badge: `${t.emoji} ${t.shortLabel}`,
+      },
+    ])
+  )
+);
 
 type Props = {
   params: Promise<{ kategori: string }>;
 };
 
-const CANONICAL_EVENT_CATEGORY_SLUGS = ["sergi", "tiyatro", "konser", "festival", "edebiyat"] as const;
+const CANONICAL_EVENT_CATEGORY_SLUGS = CANONICAL_EVENT_HUB_SLUGS;
 
 export async function generateStaticParams() {
   const categorySlugs = CANONICAL_EVENT_CATEGORY_SLUGS.map((kategori) => ({
@@ -154,9 +66,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (EVENT_CATEGORY_META[lower]) {
     const meta = EVENT_CATEGORY_META[lower];
     const canonicalPath = `/etkinlikler/${meta.typeSlug}`;
+    const categoryEvents = await getPublishedEvents({
+      eventType: meta.typeSlug as EventType,
+      limit: 1,
+    });
+    const hasEvents = categoryEvents.length > 0;
     return {
       title: meta.title,
       description: meta.description,
+      ...(hasEvents ? {} : { robots: { index: false, follow: true } }),
       alternates: {
         canonical: canonicalPath,
       },

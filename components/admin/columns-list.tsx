@@ -13,7 +13,7 @@ import {
   Loader2,
   Pencil,
   Plus,
-  Search,
+  ScanEye,
   Square,
   Star,
   Trash2,
@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -38,6 +37,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { AdminTableToolbar } from "@/components/admin/data-table/admin-table-toolbar";
+import { AdminBulkActionBar } from "@/components/admin/data-table/admin-bulk-action-bar";
+import { AdminContentPreviewDrawer } from "@/components/admin/data-table/admin-content-preview-drawer";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
 import {
   bulkDeleteColumns,
@@ -78,6 +80,7 @@ export function AdminColumnsList({
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [authorFilter, setAuthorFilter] = useState<string>("all");
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
 
@@ -281,43 +284,38 @@ export function AdminColumnsList({
         </div>
       )}
 
-      {/* Birleşik Filtre Kartı */}
-      <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-xs">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["all", `Tümü (${columns.length})`],
-                [
-                  "published",
-                  `Yayında (${columns.filter((c) => c.is_published).length})`,
-                ],
-                [
-                  "draft",
-                  `Taslak (${columns.filter((c) => !c.is_published).length})`,
-                ],
-                [
-                  "featured",
-                  `Vitrin (${columns.filter((c) => c.is_featured).length})`,
-                ],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setStatusFilter(key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  statusFilter === key
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <AdminTableToolbar
+        statusTabs={[
+          {
+            key: "all",
+            label: `Tümü (${columns.length})`,
+            active: statusFilter === "all",
+            onClick: () => setStatusFilter("all"),
+          },
+          {
+            key: "published",
+            label: `Yayında (${columns.filter((c) => c.is_published).length})`,
+            active: statusFilter === "published",
+            onClick: () => setStatusFilter("published"),
+          },
+          {
+            key: "draft",
+            label: `Taslak (${columns.filter((c) => !c.is_published).length})`,
+            active: statusFilter === "draft",
+            onClick: () => setStatusFilter("draft"),
+          },
+          {
+            key: "featured",
+            label: `Vitrin (${columns.filter((c) => c.is_featured).length})`,
+            active: statusFilter === "featured",
+            onClick: () => setStatusFilter("featured"),
+          },
+        ]}
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Yazı veya yazar ara..."
+        extraFilterSlot={
+          <>
             <Select
               value={categoryFilter}
               onValueChange={(val) => setCategoryFilter(val || "all")}
@@ -370,62 +368,46 @@ export function AdminColumnsList({
                 ))}
               </SelectContent>
             </Select>
+          </>
+        }
+      />
 
-            <div className="relative w-full sm:w-56">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Yazı veya yazar ara..."
-                className="h-9 pl-8 text-xs"
-              />
-            </div>
-          </div>
-        </div>
-
-        {selectedIds.size > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
-            <span className="text-xs font-semibold text-foreground">
-              {selectedIds.size} yazı seçildi
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isPending}
-                onClick={() => handleBulkPublish(true)}
-                className="h-8 text-xs"
-              >
-                Yayınla
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isPending}
-                onClick={() => handleBulkPublish(false)}
-                className="h-8 text-xs"
-              >
-                Taslağa Al
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                disabled={isPending}
-                onClick={handleBulkDelete}
-                className="h-8 text-xs"
-              >
-                Sil
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
+      <AdminBulkActionBar
+        selectedCount={selectedIds.size}
+        entityLabel="köşe yazısı"
+        onClearSelection={() => setSelectedIds(new Set())}
+      >
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => handleBulkPublish(true)}
+          className="h-7 text-xs"
+        >
+          Yayınla
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => handleBulkPublish(false)}
+          className="h-7 text-xs"
+        >
+          Taslağa Al
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          disabled={isPending}
+          onClick={handleBulkDelete}
+          className="h-7 text-xs"
+        >
+          Sil
+        </Button>
+      </AdminBulkActionBar>
 
       {/* Tablo / Boş Durum */}
       {filtered.length === 0 ? (
@@ -506,12 +488,31 @@ export function AdminColumnsList({
                       </button>
                     </TableCell>
                     <TableCell className="max-w-md">
-                      <Link
-                        href={`/yonetim/kose/${col.slug}/duzenle`}
-                        className="font-semibold text-foreground hover:text-primary hover:underline line-clamp-1"
-                      >
-                        {col.title}
-                      </Link>
+                      <div className="flex items-center gap-1.5">
+                        {col.is_published ? (
+                          <>
+                            <Link
+                              href={`/kose/${col.slug}`}
+                              prefetch={false}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-foreground hover:text-primary hover:underline line-clamp-1"
+                            >
+                              {col.title}
+                            </Link>
+                            <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewId(col.id)}
+                            className="text-left font-semibold text-foreground hover:text-primary hover:underline line-clamp-1 cursor-pointer"
+                            title="Taslağı hızlı önizle"
+                          >
+                            {col.title}
+                          </button>
+                        )}
+                      </div>
                       <p className="text-[11px] text-muted-foreground line-clamp-1">
                         {col.author_name ? `${col.author_name} · ` : ""}
                         /kose/{col.slug}
@@ -563,6 +564,15 @@ export function AdminColumnsList({
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-primary"
+                          onClick={() => setPreviewId(col.id)}
+                          title="Hızlı Önizleme"
+                        >
+                          <ScanEye className="h-3.5 w-3.5" />
+                        </Button>
                         {col.is_published && (
                           <Button
                             variant="ghost"
@@ -654,6 +664,16 @@ export function AdminColumnsList({
           </Table>
         </div>
       )}
+
+      <AdminContentPreviewDrawer
+        kind="column"
+        itemId={previewId}
+        onClose={() => setPreviewId(null)}
+        togglingPublish={isPending && pendingId === previewId}
+        onTogglePublish={(payload) =>
+          handleTogglePublish(payload.id, payload.isPublished)
+        }
+      />
     </div>
   );
 }

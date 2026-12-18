@@ -26,17 +26,10 @@ import {
 import { formatSeoSummary } from "@/lib/utils";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import type { EventType, NormalizedEventDraft, RawFeedItem } from "@/lib/events/types";
+import { VALID_EVENT_TYPE_SET } from "@/lib/taxonomy/event-types";
 import { cleanTicketUrl } from "@/lib/events/ticket-url";
 
-const VALID_EVENT_TYPES = new Set<EventType>([
-  "tiyatro",
-  "konser",
-  "sergi",
-  "festival",
-  "edebiyat",
-  "duyuru",
-  "diger",
-]);
+const VALID_EVENT_TYPES = VALID_EVENT_TYPE_SET;
 
 function normalizeTurkishLower(str: string): string {
   return (str || "")
@@ -90,6 +83,16 @@ export function sanitizeEventType(
     ) {
       return "edebiyat";
     }
+    if (
+      /(sinema|sinematek|film gösterimi|belgesel gösterimi|kısa film seçkisi|açık hava sineması)/.test(
+        titleLower
+      )
+    ) {
+      return "sinema";
+    }
+    if (/(atölye|atolye|panel|sempozyum|konferans|seminer|küratör turu|söyleşi)/.test(titleLower)) {
+      return "atolye";
+    }
   }
 
   // 2. Explicit valid event_type from AI / caller
@@ -113,8 +116,11 @@ export function sanitizeEventType(
     if (/(edebiyat|imza|kitap|yazar|söyleşi|soylesi|şiir|siir|okur)/i.test(lower)) {
       return "edebiyat";
     }
-    if (/(atölye|atolye|panel|sinema|film|gösterim)/i.test(lower)) {
-      return "diger";
+    if (/(sinema|film|sinematek|belgesel|gösterim|gosterim)/i.test(lower)) {
+      return "sinema";
+    }
+    if (/(atölye|atolye|panel|seminer|konferans|sempozyum)/i.test(lower)) {
+      return "atolye";
     }
   }
 
@@ -174,7 +180,7 @@ const EVENT_RESPONSE_SCHEMA: Record<string, unknown> = {
     description: { type: "string" },
     event_type: {
       type: "string",
-      enum: ["tiyatro", "konser", "sergi", "festival", "edebiyat", "duyuru", "diger"],
+      enum: ["tiyatro", "konser", "sergi", "festival", "sinema", "edebiyat", "atolye", "duyuru", "diger"],
     },
     city_slug: { type: ["string", "null"] },
     venue_name: { type: ["string", "null"] },
@@ -224,9 +230,9 @@ Kurallar:
 
 2. Şehir ve Tür:
    - city_slug yalnızca şu 81 il slug'ından biri olabilir veya tespit edilemezse null: ${CITY_SLUGS}
-   - event_type: "tiyatro" | "konser" | "sergi" | "festival" | "edebiyat" | "duyuru" | "diger"
+   - event_type: "tiyatro" | "konser" | "sergi" | "festival" | "sinema" | "edebiyat" | "atolye" | "duyuru" | "diger"
      * Dikkat: Konser ve müzik etkinliklerinde metinde "sahne alacak" geçse bile event_type MUTLAKA "konser" olmalıdır!
-     * Yazar imza günü, kitap fuarı, yazar söyleşisi, kitap lansmanı ve şiir dinletileri MUTLAKA "edebiyat" olmalıdır.
+     * Film gösterimleri, Sinematek ve belgesel seçkileri "sinema"; müze atölyeleri, paneller ve söyleşiler "atolye"; yazar imza günü ve kitap fuarları "edebiyat" olmalıdır.
 
 3. Tarih ve Saat Algılama (starts_at & ends_at):
    - Metindeki etkinlik başlangıç ve bitiş tarihlerini eksiksiz tespit et.

@@ -279,9 +279,9 @@ Kategori Kuralları:
    - Otobiyografi, deneme, kitap/albüm incelemesi, vefat yıldönümü, marka PR, moda defilesi, Türkiye dışı haberler, tablo satış sayfaları, siyaset, asayiş, spor, magazin
 
 - category: İçerik tipine göre tek bir alt kategori slug'ı seç:
-  * news için: 'sinema' | 'arkeoloji' | 'restorasyon' | 'muze_sergi' | 'edebiyat' | 'festival_haberleri' | 'kultur_sanat' | 'genel'
-  * event için: 'konser' | 'tiyatro' | 'sergi' | 'festival' | 'sinema' | 'edebiyat' | 'diger'
-  * article için: 'antik_kent' | 'sehir_rotasi' | 'muze_rehberi' | 'diger'
+  * news için: 'arkeoloji' | 'restorasyon' | 'muze_sergi' | 'sinema' | 'tiyatro' | 'muzik' | 'edebiyat' | 'festival_haberleri' | 'kultur_sanat' | 'genel'
+  * event için: 'tiyatro' | 'konser' | 'sergi' | 'festival' | 'sinema' | 'edebiyat' | 'atolye' | 'duyuru' | 'diger'
+  * article için: null
   * skip için: null
 - city_slug: Türkiye'nin 81 ilinden biri (örn: 'istanbul', 'adiyaman', 'sanliurfa') veya tespit edilemezse null: ${CITY_SLUGS}
 - confidence: 0.0 ile 1.0 arası güven puanı
@@ -511,17 +511,18 @@ Sana verilen içerik listesini incele ve her bir öğeyi JSON dizisi olarak sın
 Kategori Kuralları:
 1. 📰 KÜLTÜR HABERİ (content_type: "news"):
    - sinema: Vizyon, yönetmen, film festivali haberleri, belgesel, kısa film
+   - tiyatro: Devlet/Şehir Tiyatroları, özel tiyatrolar, opera, bale, sahne haberleri
+   - muzik: Senfoni, filarmoni, orkestra, konser ve müzik gündemi haberleri
    - arkeoloji: Kazı keşifleri, antik kent buluntuları
    - restorasyon: Restorasyon, tarihi miras, eser iadesi, tescil
    - muze_sergi: Müze ve sergi haberleri
    - edebiyat: Yeni kitaplar, yayıncılık, edebiyat ödülleri
    - festival_haberleri: Festival haberleri ve değerlendirmeleri
-   - kultur_sanat: Tiyatro, konser, opera haberleri
+   - kultur_sanat: Kültür politikası ve genel sanat haberleri
    - genel: Diğer kültür haberleri
 2. 🎭 KÜLTÜR ETKİNLİĞİ (content_type: "event"):
-   - konser, tiyatro, sergi, festival, sinema (film gösterimi/festivali), edebiyat (imza günü, kitap fuarı, söyleşi), diger
-3. 🗺️ GEZİ REHBERİ & DERLEME (content_type: "article"):
-   - antik_kent, sehir_rotasi, muze_rehberi, diger
+   - tiyatro, konser, sergi, festival, sinema (film gösterimi/festivali), edebiyat (imza günü, kitap fuarı, söyleşi), atolye (sanat atölyesi, panel, konferans, küratör turu), duyuru, diger
+3. 🗺️ GEZİ REHBERİ & DERLEME (content_type: "article"): category: null
 4. 🚫 ATLA / İLGİSİZ (content_type: "skip"): category: null
 
 Kurallar:

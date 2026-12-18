@@ -1,11 +1,6 @@
-export type EventType =
-  | "tiyatro"
-  | "konser"
-  | "sergi"
-  | "festival"
-  | "edebiyat"
-  | "duyuru"
-  | "diger";
+import type { EventType } from "@/lib/taxonomy/event-types";
+
+export type { EventType };
 
 export type EventStatus =
   | "pending_review"

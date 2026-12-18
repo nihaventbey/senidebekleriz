@@ -26,19 +26,14 @@ import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
 import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { NewsActionResult } from "@/lib/actions/news";
+import { NEWS_CATEGORIES } from "@/lib/taxonomy/news-categories";
 
 type CityOption = { slug: string; name: string };
 
-const CATEGORY_OPTIONS = [
-  { value: "arkeoloji", label: "Arkeoloji & Kazı" },
-  { value: "restorasyon", label: "Tarihi Miras & Restorasyon" },
-  { value: "muze_sergi", label: "Müze & Sergi" },
-  { value: "sinema", label: "Sinema & Görsel Sanatlar" },
-  { value: "edebiyat", label: "Edebiyat & Kitap" },
-  { value: "kultur_sanat", label: "Kültür & Sanat" },
-  { value: "festival_haberleri", label: "Festival Gündemi" },
-  { value: "genel", label: "Genel Kültür" },
-];
+const CATEGORY_OPTIONS = NEWS_CATEGORIES.map((c) => ({
+  value: c.value,
+  label: c.label,
+}));
 
 type NewsFormProps = {
   action: (formData: FormData) => Promise<NewsActionResult>;

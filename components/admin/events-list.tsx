@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -20,11 +19,10 @@ import {
   Loader2,
   Pencil,
   X,
-  Search,
   ExternalLink,
   Calendar,
   MapPin,
-  Sparkles,
+  ScanEye,
   CheckSquare,
   Square,
   Trash2,
@@ -42,33 +40,17 @@ import {
 import { getCityName } from "@/lib/cities/lookup";
 import type { AdminEventListItem } from "@/lib/data/admin-events";
 import { toast } from "@/lib/toast";
+import {
+  EVENT_TYPES,
+  EVENT_TYPE_LABELS,
+  EVENT_TYPE_COLORS,
+} from "@/lib/taxonomy/event-types";
+import { AdminTableToolbar } from "@/components/admin/data-table/admin-table-toolbar";
+import { AdminBulkActionBar } from "@/components/admin/data-table/admin-bulk-action-bar";
+import { AdminContentPreviewDrawer } from "@/components/admin/data-table/admin-content-preview-drawer";
 
-const STATUS_LABELS: Record<string, string> = {
-  pending_review: "Onay Bekliyor",
-  published: "Yayında",
-  rejected: "Reddedildi",
-  expired: "Süresi Doldu",
-};
-
-const TYPE_LABELS: Record<string, string> = {
-  tiyatro: "Tiyatro",
-  konser: "Konser",
-  sergi: "Sergi",
-  festival: "Festival",
-  edebiyat: "İmza Günü & Söyleşi",
-  duyuru: "Duyuru",
-  diger: "Kültür",
-};
-
-const TYPE_COLORS: Record<string, string> = {
-  tiyatro: "bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border-purple-200",
-  konser: "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border-blue-200",
-  sergi: "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200",
-  festival: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200",
-  edebiyat: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border-indigo-200",
-  duyuru: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border-rose-200",
-  diger: "bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900/60 dark:text-slate-300 dark:border-slate-700",
-};
+const TYPE_LABELS: Record<string, string> = EVENT_TYPE_LABELS;
+const TYPE_COLORS: Record<string, string> = EVENT_TYPE_COLORS;
 
 function formatDate(iso: string | null) {
   if (!iso) return "Tarih Belirsiz";
@@ -97,6 +79,7 @@ type Props = {
 export function EventsList({ events, filter, statusLinks }: Props) {
   const router = useRouter();
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
 
@@ -289,129 +272,93 @@ export function EventsList({ events, filter, statusLinks }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Unified Filter & Search Toolbar */}
-      <div className="space-y-3 rounded-2xl border bg-card p-3.5 shadow-xs">
-        {statusLinks && statusLinks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-3">
-            {statusLinks.map((tab) => (
-              <Link
-                key={tab.key}
-                href={tab.href}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  tab.active
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-muted/60 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tab.label}
-              </Link>
+      <AdminTableToolbar
+        statusTabs={(statusLinks || []).map((tab) => ({
+          key: tab.key,
+          label: tab.label,
+          href: tab.href,
+          active: tab.active,
+        }))}
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Etkinlik veya şehir ara..."
+        extraFilterSlot={
+          <select
+            value={selectedType}
+            onChange={(e) => setSelectedType(e.target.value)}
+            aria-label="Etkinlik türü filtresi"
+            className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            <option value="all">Tüm Türler</option>
+            {EVENT_TYPES.map((type) => (
+              <option key={type.value} value={type.value}>
+                {type.emoji} {type.label}
+              </option>
             ))}
-          </div>
-        )}
+          </select>
+        }
+      />
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1">
-            {["all", "tiyatro", "konser", "sergi", "festival", "edebiyat", "duyuru"].map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setSelectedType(type)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
-                  selectedType === type
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "bg-muted/60 text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {type === "all" ? "Tüm Türler" : TYPE_LABELS[type] || type}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder="Etkinlik veya şehir ara..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 pl-8 text-xs"
-            />
-          </div>
-        </div>
-      </div>
-
-      {selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5">
-          <span className="text-xs font-semibold text-primary">
-            {selectedIds.size} etkinlik seçildi
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={isPending}
-              onClick={() => handleBulkStatus("published")}
-              className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
-            >
-              <Check className="h-3.5 w-3.5" />
-              Onayla &amp; Yayınla
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isPending}
-              onClick={() => handleBulkStatus("pending_review")}
-              className="h-7 text-xs gap-1"
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-              Taslağa Al
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isPending}
-              onClick={() => handleBulkFeatured(true)}
-              className="h-7 text-xs gap-1 text-amber-600 border-amber-300"
-            >
-              <Star className="h-3.5 w-3.5 fill-current" />
-              Vitrine Ekle (Slider)
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isPending}
-              onClick={() => handleBulkStatus("rejected")}
-              className="h-7 text-xs gap-1 text-destructive border-destructive/30"
-            >
-              <X className="h-3.5 w-3.5" />
-              Reddet
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={isPending}
-              onClick={handleBulkDelete}
-              className="h-7 text-xs gap-1"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Sil
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={isPending}
-              onClick={() => setSelectedIds(new Set())}
-              className="h-7 text-xs"
-            >
-              Seçimi Kaldır
-            </Button>
-          </div>
-        </div>
-      )}
+      <AdminBulkActionBar
+        selectedCount={selectedIds.size}
+        entityLabel="etkinlik"
+        onClearSelection={() => setSelectedIds(new Set())}
+      >
+        <Button
+          type="button"
+          size="sm"
+          disabled={isPending}
+          onClick={() => handleBulkStatus("published")}
+          className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+        >
+          <Check className="h-3.5 w-3.5" />
+          Onayla &amp; Yayınla
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => handleBulkStatus("pending_review")}
+          className="h-7 text-xs gap-1"
+        >
+          <EyeOff className="h-3.5 w-3.5" />
+          Taslağa Al
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => handleBulkFeatured(true)}
+          className="h-7 text-xs gap-1 text-amber-600 border-amber-300"
+        >
+          <Star className="h-3.5 w-3.5 fill-current" />
+          Vitrine Ekle (Slider)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending}
+          onClick={() => handleBulkStatus("rejected")}
+          className="h-7 text-xs gap-1 text-destructive border-destructive/30"
+        >
+          <X className="h-3.5 w-3.5" />
+          Reddet
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          disabled={isPending}
+          onClick={handleBulkDelete}
+          className="h-7 text-xs gap-1"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Sil
+        </Button>
+      </AdminBulkActionBar>
 
       {filteredEvents.length === 0 ? (
         <div className="rounded-lg border py-12 text-center text-muted-foreground text-sm">
@@ -490,16 +437,27 @@ export function EventsList({ events, filter, statusLinks }: Props) {
                     {/* Title & Source */}
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-1.5 max-w-[320px]" title={event.title}>
-                        <Link
-                          href={`/etkinlik/${event.slug}`}
-                          prefetch={false}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="hover:underline hover:text-primary flex items-center gap-1.5 min-w-0"
-                        >
-                          <span className="truncate">{event.title}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
-                        </Link>
+                        {event.status === "published" ? (
+                          <Link
+                            href={`/etkinlik/${event.slug}`}
+                            prefetch={false}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:underline hover:text-primary flex items-center gap-1.5 min-w-0"
+                          >
+                            <span className="truncate">{event.title}</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewId(event.id)}
+                            className="text-left hover:underline hover:text-primary flex items-center gap-1.5 min-w-0 cursor-pointer"
+                            title="Taslağı hızlı önizle"
+                          >
+                            <span className="truncate">{event.title}</span>
+                          </button>
+                        )}
                         {event.is_featured && (
                           <Badge
                             variant="outline"
@@ -545,6 +503,15 @@ export function EventsList({ events, filter, statusLinks }: Props) {
                     {/* Actions */}
                     <TableCell className="text-right">
                       <div className="flex justify-end items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setPreviewId(event.id)}
+                          title="Hızlı Önizleme"
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-primary"
+                        >
+                          <ScanEye className="h-3.5 w-3.5" />
+                        </Button>
                         <Button
                           size="sm"
                           variant="ghost"
@@ -618,6 +585,16 @@ export function EventsList({ events, filter, statusLinks }: Props) {
           </Table>
         </div>
       )}
+
+      <AdminContentPreviewDrawer
+        kind="event"
+        itemId={previewId}
+        onClose={() => setPreviewId(null)}
+        togglingPublish={isPending && pendingId === previewId}
+        onTogglePublish={(payload) =>
+          payload.isPublished ? handleUnpublish(payload.id) : handleApprove(payload.id)
+        }
+      />
     </div>
   );
 }

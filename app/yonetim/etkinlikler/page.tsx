@@ -6,9 +6,7 @@ import { getAdminEvents, countPendingEvents } from "@/lib/data/admin-events";
 import { getArtistCardSettings } from "@/lib/data/site-settings";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { EventsList } from "@/components/admin/events-list";
-import { EventImportModalButton } from "@/components/admin/event-import-modal-button";
-import { TicketingSyncButton } from "@/components/admin/ticketing-sync-button";
-import { Globe2, Plus } from "lucide-react";
+import { ArrowRight, Globe2, Plus } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Etkinlikler",
@@ -111,8 +109,17 @@ export default async function AdminEventsPage({ searchParams }: Props) {
                 {artistCardSettings.showArtistInfoCards ? "Açık" : "Gizli"}
               </strong>
             </Link>
-            <TicketingSyncButton />
-            <EventImportModalButton />
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 text-xs font-semibold text-primary border-primary/30 hover:bg-primary/5"
+            >
+              <Link href="/yonetim/kesif?tip=event">
+                <span>Keşiften Çek</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
             <Button asChild size="sm" className="h-9 gap-1.5 text-xs font-semibold shadow-xs">
               <Link href="/yonetim/etkinlikler/yeni">
                 <Plus className="h-4 w-4" aria-hidden="true" />

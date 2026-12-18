@@ -2,7 +2,10 @@ import { MetadataRoute } from "next";
 import { getAllCities } from "@/lib/data/cities";
 import { getAllPageSlugs } from "@/lib/data/pages";
 import { getPublishedArticleSitemapEntries } from "@/lib/data/articles";
-import { getPublishedEventSlugs } from "@/lib/data/events";
+import {
+  getActiveEventCategorySlugs,
+  getPublishedEventSlugs,
+} from "@/lib/data/events";
 import { getNewsSlugs } from "@/lib/data/news";
 import { getColumnSlugs } from "@/lib/data/columns";
 import { getActiveAuthorSlugs } from "@/lib/data/authors";
@@ -39,36 +42,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
     },
     {
-      url: `${baseUrl}/etkinlikler/konser`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/etkinlikler/tiyatro`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/etkinlikler/sergi`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/etkinlikler/festival`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/etkinlikler/edebiyat`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
-      priority: 0.8,
-    },
-    {
       url: `${baseUrl}/haberler`,
       lastModified: new Date(),
       changeFrequency: "daily",
@@ -82,16 +55,34 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  const [cities, pageSlugs, articles, eventSlugs, newsSlugs, columnSlugs, authorSlugs] =
-    await Promise.all([
-      getAllCities(),
-      getAllPageSlugs(),
-      getPublishedArticleSitemapEntries(),
-      getPublishedEventSlugs({ includePast: false }),
-      getNewsSlugs(),
-      getColumnSlugs(),
-      getActiveAuthorSlugs(),
-    ]);
+  const [
+    cities,
+    pageSlugs,
+    articles,
+    eventSlugs,
+    activeEventCategories,
+    newsSlugs,
+    columnSlugs,
+    authorSlugs,
+  ] = await Promise.all([
+    getAllCities(),
+    getAllPageSlugs(),
+    getPublishedArticleSitemapEntries(),
+    getPublishedEventSlugs({ includePast: false }),
+    getActiveEventCategorySlugs(),
+    getNewsSlugs(),
+    getColumnSlugs(),
+    getActiveAuthorSlugs(),
+  ]);
+
+  for (const catSlug of activeEventCategories) {
+    routes.push({
+      url: `${baseUrl}/etkinlikler/${catSlug}`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.8,
+    });
+  }
 
   for (const city of cities) {
     routes.push({
