@@ -48,6 +48,10 @@ import {
   NEWS_CATEGORY_COLORS,
 } from "@/components/news/news-card";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import {
+  cleanSourceDisplayName,
+  isPrimaryOfficialSourceUrl,
+} from "@/lib/news/source-attribution";
 
 // 24 hours Edge CDN caching (revalidated on-demand when edited)
 export const revalidate = 86400;
@@ -202,6 +206,8 @@ export default async function NewsDetailPage({ params }: Props) {
 
   // Only show archive banner if the article itself was published more than 90 days ago
   const isOldNews = isNewsOlderThanDays(news.publishedAt, 90);
+  const cleanSourceName = cleanSourceDisplayName(news.sourceName);
+  const showOfficialSourceLink = isPrimaryOfficialSourceUrl(news.sourceUrl);
 
   return (
     <div className="container mx-auto px-4 py-8 md:py-12">
@@ -411,31 +417,57 @@ export default async function NewsDetailPage({ params }: Props) {
         />
 
 
-        {/* Source Box */}
-        {(news.sourceName || news.sourceUrl) && (
-          <Card className="rounded-2xl border-border/60 bg-muted/30 p-5 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                  <Newspaper className="h-4 w-4" />
-                  Haber Kaynağı
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Bu haber <strong>{news.sourceName || "Resmi Basın Bülteni"}</strong> verileri esas alınarak editoryal olarak hazırlanmıştır.
-                </p>
+        {/* Editorial Attribution & Primary Official Source Box (AdSense & E-E-A-T friendly) */}
+        <Card className="rounded-2xl border-border/60 bg-muted/25 p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                <Newspaper className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Editoryal Not &amp; Kaynak</span>
               </div>
-
-              {news.sourceUrl && (
-                <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs font-medium shrink-0">
-                  <a href={news.sourceUrl} target="_blank" rel="noopener noreferrer">
-                    Orijinal Kaynağı Gör
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </Button>
-              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {cleanSourceName ? (
+                  <>
+                    Bu haber, <strong>{cleanSourceName}</strong> verileri esas alınarak{" "}
+                  </>
+                ) : (
+                  <>Bu haber, </>
+                )}
+                {news.author ? (
+                  <Link
+                    href={`/kose/yazar/${news.author.slug}`}
+                    className="font-semibold text-foreground hover:text-primary hover:underline"
+                  >
+                    {news.author.name}
+                  </Link>
+                ) : (
+                  <span className="font-semibold text-foreground">
+                    Seni de Bekleriz Editör Masası
+                  </span>
+                )}
+                {" "}tarafından Seni de Bekleriz için özgün olarak hazırlanmıştır.
+              </p>
             </div>
-          </Card>
-        )}
+
+            {showOfficialSourceLink && news.sourceUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                asChild
+                className="w-fit shrink-0 gap-1.5 text-xs font-medium"
+              >
+                <a
+                  href={news.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>Resmi Kaynak</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </Button>
+            )}
+          </div>
+        </Card>
       </article>
 
       {/* Related News Section */}
