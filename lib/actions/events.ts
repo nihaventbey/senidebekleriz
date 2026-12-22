@@ -59,6 +59,7 @@ function revalidateEventPaths(slug?: string, authorSlug?: string | null) {
     revalidatePath("/");
     revalidatePath("/etkinlikler");
     revalidatePath("/yonetim/etkinlikler");
+    revalidatePath("/sitemap.xml");
     if (slug) {
       revalidatePath(`/etkinlik/${slug}`);
       revalidatePath(`/yonetim/etkinlikler/${slug}/duzenle`);

@@ -68,6 +68,7 @@ function revalidateArticlePaths(slug?: string) {
   revalidatePath("/blog");
   revalidatePath("/");
   revalidatePath("/yonetim/yazilar");
+  revalidatePath("/sitemap.xml");
   if (slug) revalidatePath(`/blog/${slug}`);
 }
 

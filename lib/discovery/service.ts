@@ -59,6 +59,7 @@ function revalidateDiscoveryPaths() {
     revalidatePath("/yonetim/haberler");
     revalidatePath("/haberler");
     revalidatePath("/etkinlikler");
+    revalidatePath("/sitemap.xml");
     revalidatePath("/");
   } catch (err) {
     console.warn("revalidateDiscoveryPaths skipped:", err);
