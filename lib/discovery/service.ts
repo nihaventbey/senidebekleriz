@@ -31,6 +31,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { slugify } from "@/lib/slugify";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
+import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
 import {
   allocateUniqueEventSlug,
   allocateUniqueNewsSlug,
@@ -408,6 +409,9 @@ export async function importDiscoveryAsNews(
       ? hintNewsCategory
       : draft.category || hintNewsCategory || "genel";
 
+  const normalizedTags = normalizeTags(draft.tags);
+  const normalizedKeyPoints = normalizeKeyPoints(draft.key_points);
+
   if (existingNews) {
     const rawCover =
       draft.cover_image || existingNews.cover_image || coverImageHint || null;
@@ -418,18 +422,36 @@ export async function importDiscoveryAsNews(
     );
 
     const cleanTitle = cleanPublisherText(draft.title || item.title || "Kültür Haberi");
-    const { error: updateErr } = await supabaseAdmin
+    const updateBase = {
+      title: cleanTitle,
+      summary: cleanPublisherText(draft.summary) || cleanTitle,
+      content: draft.content,
+      cover_image: storedCoverImage,
+      category: resolvedNewsCategory,
+      city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
+      updated_at: new Date().toISOString(),
+    };
+    let { error: updateErr } = await supabaseAdmin
       .from("cultural_news")
       .update({
-        title: cleanTitle,
-        summary: cleanPublisherText(draft.summary) || cleanTitle,
-        content: draft.content,
-        cover_image: storedCoverImage,
-        category: resolvedNewsCategory,
-        city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
-        updated_at: new Date().toISOString(),
+        ...updateBase,
+        tags: normalizedTags.tags,
+        tag_slugs: normalizedTags.tagSlugs,
+        key_points: normalizedKeyPoints,
       })
       .eq("id", existingNews.id);
+
+    if (
+      updateErr &&
+      updateErr.code === "42703" &&
+      /(tags|tag_slugs|key_points)/.test(updateErr.message || "")
+    ) {
+      const retry = await supabaseAdmin
+        .from("cultural_news")
+        .update(updateBase)
+        .eq("id", existingNews.id);
+      updateErr = retry.error;
+    }
 
     if (updateErr) throw new Error(updateErr.message);
 
@@ -449,35 +471,56 @@ export async function importDiscoveryAsNews(
     ? rawCover
     : await ensureStoredCoverImage(rawCover, "news", slug);
 
-  const { data, error } = await supabaseAdmin
+  const insertBase = {
+    title: cleanTitle,
+    slug,
+    summary: cleanPublisherText(draft.summary) || cleanTitle,
+    content: draft.content,
+    cover_image: storedCoverImage,
+    category: resolvedNewsCategory,
+    city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
+    source_name: item.source_name,
+    source_url: publisherUrl,
+    is_published: publish,
+    published_at: publish ? new Date().toISOString() : undefined,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("cultural_news")
     .insert({
-      title: cleanTitle,
-      slug,
-      summary: cleanPublisherText(draft.summary) || cleanTitle,
-      content: draft.content,
-      cover_image: storedCoverImage,
-      category: resolvedNewsCategory,
-      city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
-      source_name: item.source_name,
-      source_url: publisherUrl,
-      is_published: publish,
-      published_at: publish ? new Date().toISOString() : undefined,
-      updated_at: new Date().toISOString(),
+      ...insertBase,
+      tags: normalizedTags.tags,
+      tag_slugs: normalizedTags.tagSlugs,
+      key_points: normalizedKeyPoints,
     })
     .select("id, slug")
     .single();
 
-  if (error) {
+  if (
+    error &&
+    error.code === "42703" &&
+    /(tags|tag_slugs|key_points)/.test(error.message || "")
+  ) {
+    const retry = await supabaseAdmin
+      .from("cultural_news")
+      .insert(insertBase)
+      .select("id, slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
     if (
-      error.message?.includes("cultural_news") ||
-      error.message?.includes("schema cache")
+      error?.message?.includes("cultural_news") ||
+      error?.message?.includes("schema cache")
     ) {
       throw new Error(
         "Veritabanında 'cultural_news' tablosu eksik. Lütfen Supabase SQL Editor'da '015_cultural_news.sql' migration dosyasını çalıştırın."
       );
     }
-    throw new Error(error.message);
+    throw new Error(error?.message || "Haber kaydedilemedi");
   }
 
   await markDiscoveryImported(id, "cultural_news", data.id);

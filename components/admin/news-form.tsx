@@ -16,7 +16,7 @@ import {
 import { SwitchControl } from "@/components/ui/switch-control";
 import { DisclosureSection } from "@/components/admin/editorial/disclosure-section";
 import { EditorialShell } from "@/components/admin/editorial/editorial-shell";
-import { Link2, Loader2, RotateCw, Sparkles } from "lucide-react";
+import { Link2, Loader2, Plus, RotateCw, Sparkles, Tag, X } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { slugify } from "@/lib/slugify";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
@@ -27,8 +27,15 @@ import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-e
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { NewsActionResult } from "@/lib/actions/news";
 import { NEWS_CATEGORIES } from "@/lib/taxonomy/news-categories";
+import {
+  MAX_NEWS_KEY_POINTS,
+  MAX_NEWS_TAGS,
+  normalizeKeyPoints,
+  normalizeTags,
+} from "@/lib/taxonomy/tags";
 
 type CityOption = { slug: string; name: string };
+type PopularTagOption = { slug: string; label: string; count: number };
 
 const CATEGORY_OPTIONS = NEWS_CATEGORIES.map((c) => ({
   value: c.value,
@@ -39,6 +46,7 @@ type NewsFormProps = {
   action: (formData: FormData) => Promise<NewsActionResult>;
   cities: CityOption[];
   authors?: AdminAuthorItem[];
+  popularTags?: PopularTagOption[];
   currentSlug?: string;
   initialSourceUrl?: string;
   deleteAction?: () => Promise<void>;
@@ -48,6 +56,8 @@ type NewsFormProps = {
     summary?: string;
     content?: string;
     category?: string;
+    tags?: string[];
+    key_points?: string[];
     cover_image?: string | null;
     city_slug?: string | null;
     source_name?: string | null;
@@ -62,6 +72,7 @@ export function NewsForm({
   action,
   cities,
   authors = [],
+  popularTags = [],
   currentSlug,
   initialSourceUrl,
   deleteAction,
@@ -75,6 +86,13 @@ export function NewsForm({
   const [summary, setSummary] = useState(defaultValues.summary || "");
   const [content, setContent] = useState(defaultValues.content || "");
   const [category, setCategory] = useState(defaultValues.category || "kultur_sanat");
+  const [tags, setTags] = useState<string[]>(() => normalizeTags(defaultValues.tags).tags);
+  const [tagInput, setTagInput] = useState("");
+  const [keyPoints, setKeyPoints] = useState<string[]>(() =>
+    Array.isArray(defaultValues.key_points)
+      ? defaultValues.key_points.slice(0, MAX_NEWS_KEY_POINTS)
+      : []
+  );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
   const [authorId, setAuthorId] = useState(defaultValues.author_id || "none");
@@ -92,6 +110,30 @@ export function NewsForm({
   const [aiSourceUrl, setAiSourceUrl] = useState(initialSourceUrl || defaultValues.source_url || "");
   const [aiTopic, setAiTopic] = useState("");
   const [aiDepth, setAiDepth] = useState<"standard" | "deep" | "comprehensive">("standard");
+
+  function handleAddTag(rawValue: string) {
+    const merged = normalizeTags([...tags, ...rawValue.split(",")], MAX_NEWS_TAGS);
+    setTags(merged.tags);
+    setTagInput("");
+  }
+
+  function handleRemoveTag(target: string) {
+    setTags((prev) => prev.filter((t) => t !== target));
+  }
+
+  function handleKeyPointChange(index: number, value: string) {
+    setKeyPoints((prev) => prev.map((item, i) => (i === index ? value : item)));
+  }
+
+  function handleAddKeyPoint() {
+    setKeyPoints((prev) =>
+      prev.length >= MAX_NEWS_KEY_POINTS ? prev : [...prev, ""]
+    );
+  }
+
+  function handleRemoveKeyPoint(index: number) {
+    setKeyPoints((prev) => prev.filter((_, i) => i !== index));
+  }
 
   function handleTitleChange(value: string) {
     setTitle(value);
@@ -133,6 +175,12 @@ export function NewsForm({
         if (data.summary) setSummary(data.summary);
         if (data.content) setContent(data.content);
         if (data.category) setCategory(data.category);
+        if (Array.isArray(data.tags) && data.tags.length > 0) {
+          setTags(normalizeTags(data.tags).tags);
+        }
+        if (Array.isArray(data.key_points) && data.key_points.length > 0) {
+          setKeyPoints(normalizeKeyPoints(data.key_points));
+        }
         if (data.cover_image) setCoverImage(data.cover_image);
         if (data.city_slug && citySlug === "none") setCitySlug(data.city_slug);
         if (data.source_name) setSourceName(data.source_name);
@@ -439,6 +487,64 @@ export function NewsForm({
                 />
               </div>
 
+              <input
+                type="hidden"
+                name="key_points"
+                value={JSON.stringify(keyPoints.filter((p) => p.trim()))}
+              />
+              <div className="space-y-2.5 rounded-xl border border-border/70 bg-muted/25 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Label className="text-xs font-semibold">
+                      Kısa Özet Maddeleri (Öne Çıkanlar)
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Sabırsız okuyucu için kapak görselinin altında gösterilir (BBC Türkçe / T24 standardı).
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddKeyPoint}
+                    disabled={keyPoints.length >= MAX_NEWS_KEY_POINTS}
+                    className="h-7 gap-1 text-[11px]"
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />
+                    Madde Ekle ({keyPoints.length}/{MAX_NEWS_KEY_POINTS})
+                  </Button>
+                </div>
+
+                {keyPoints.length > 0 && (
+                  <div className="space-y-2">
+                    {keyPoints.map((point, idx) => (
+                      <div key={idx} className="flex items-start gap-2">
+                        <span className="mt-2 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/12 text-[10px] font-bold text-primary">
+                          {idx + 1}
+                        </span>
+                        <Input
+                          value={point}
+                          onChange={(e) => handleKeyPointChange(idx, e.target.value)}
+                          placeholder={`${idx + 1}. madde: Somut tarih, yer, kişi veya sonuç içeren tek cümle...`}
+                          maxLength={220}
+                          className="h-9 text-xs"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveKeyPoint(idx)}
+                          aria-label={`${idx + 1}. özet maddesini sil`}
+                          className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <input type="hidden" name="content" value={content} />
               <div className="border-t border-border/60 pt-4">
                 <EditorialMarkdownEditor
@@ -543,6 +649,92 @@ export function NewsForm({
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2 border-t border-border/60 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="news-tag-input" className="text-xs font-semibold flex items-center gap-1.5">
+                    <Tag className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Konu Etiketleri (Site İçi Linkleme)
+                  </Label>
+                  <span className="text-[11px] text-muted-foreground">
+                    {tags.length}/{MAX_NEWS_TAGS}
+                  </span>
+                </div>
+                <input type="hidden" name="tags" value={JSON.stringify(tags)} />
+                <div className="flex gap-1.5">
+                  <Input
+                    id="news-tag-input"
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === ",") {
+                        e.preventDefault();
+                        if (tagInput.trim()) handleAddTag(tagInput);
+                      }
+                    }}
+                    placeholder="Örn: Göbeklitepe, İKSV..."
+                    disabled={tags.length >= MAX_NEWS_TAGS}
+                    className="h-8.5 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!tagInput.trim() || tags.length >= MAX_NEWS_TAGS}
+                    onClick={() => handleAddTag(tagInput)}
+                    className="h-8.5 px-2.5 text-xs shrink-0"
+                  >
+                    Ekle
+                  </Button>
+                </div>
+
+                {tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/8 px-2.5 py-0.5 text-[11px] font-semibold text-primary"
+                      >
+                        #{tag}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTag(tag)}
+                          aria-label={`${tag} etiketini kaldır`}
+                          className="rounded-full p-0.5 hover:bg-primary/15"
+                        >
+                          <X className="h-2.5 w-2.5" aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {popularTags.length > 0 && tags.length < MAX_NEWS_TAGS && (
+                  <div className="space-y-1 pt-1">
+                    <p className="text-[10px] font-medium text-muted-foreground">
+                      Sık kullanılan konular:
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {popularTags
+                        .filter((pt) => !tags.some((t) => t.toLocaleLowerCase("tr-TR") === pt.label.toLocaleLowerCase("tr-TR")))
+                        .slice(0, 8)
+                        .map((pt) => (
+                          <button
+                            key={pt.slug}
+                            type="button"
+                            onClick={() => handleAddTag(pt.label)}
+                            className="rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                          >
+                            + {pt.label}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+                <p className="text-[10px] leading-snug text-muted-foreground">
+                  3+ içerikli konular otomatik olarak Google dizinine açılır ve metin içinde /konu/ linkine dönüşür.
+                </p>
               </div>
 
               <SwitchControl

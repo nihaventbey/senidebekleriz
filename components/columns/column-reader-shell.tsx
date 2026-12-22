@@ -749,10 +749,10 @@ export function ColumnReaderShell({
             role="region"
             aria-label="Zen modu görünüm ve erişilebilirlik ayarları"
             className={cn(
-              "fixed right-4 z-[70] w-[min(25rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border p-4 shadow-2xl backdrop-blur-md sm:right-6",
+              "fixed inset-x-3 z-[70] overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl border p-4 shadow-2xl backdrop-blur-md sm:inset-x-auto sm:right-6 sm:w-[25rem]",
               cookieBannerVisible
-                ? "bottom-24 max-h-[72vh] sm:bottom-24"
-                : "bottom-4 max-h-[82vh] sm:bottom-6"
+                ? "bottom-24 max-h-[72dvh] sm:bottom-24"
+                : "bottom-[max(1rem,env(safe-area-inset-bottom))] max-h-[min(82dvh,calc(100dvh-2rem))] sm:bottom-6"
             )}
             style={{
               borderColor: "var(--reader-border)",

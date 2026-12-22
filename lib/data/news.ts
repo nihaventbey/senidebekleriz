@@ -23,6 +23,9 @@ export type PublicNewsArticle = {
   citySlug: string | null;
   cityName: string | null;
   category: NewsCategory;
+  tags: string[];
+  tagSlugs: string[];
+  keyPoints: string[];
   sourceName: string | null;
   sourceUrl: string | null;
   authorId?: string | null;
@@ -41,6 +44,9 @@ export type CulturalNewsRow = {
   cover_image: string | null;
   city_slug: string | null;
   category: string;
+  tags?: string[] | null;
+  tag_slugs?: string[] | null;
+  key_points?: string[] | null;
   source_name: string | null;
   source_url: string | null;
   author_id?: string | null;
@@ -56,7 +62,18 @@ function isMissingAuthorIdColumnError(
 ): boolean {
   if (!err) return false;
   const msg = err.message || "";
-  return err.code === "42703" || msg.includes("author_id");
+  return err.code === "42703" && msg.includes("author_id");
+}
+
+function isMissingTaxonomyColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return (
+    err.code === "42703" &&
+    (msg.includes("tags") || msg.includes("tag_slugs") || msg.includes("key_points"))
+  );
 }
 
 function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): PublicNewsArticle {
@@ -70,6 +87,9 @@ function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): Pub
     citySlug: row.city_slug,
     cityName: getCityName(row.city_slug),
     category: (row.category as NewsCategory) || "genel",
+    tags: Array.isArray(row.tags) ? row.tags.filter(Boolean) : [],
+    tagSlugs: Array.isArray(row.tag_slugs) ? row.tag_slugs.filter(Boolean) : [],
+    keyPoints: Array.isArray(row.key_points) ? row.key_points.filter(Boolean) : [],
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     authorId: row.author_id ?? null,
@@ -205,26 +225,121 @@ export async function getPublishedNewsByAuthor(
   return (data || []).map((r) => mapNews(r as CulturalNewsRow));
 }
 
+export type RelatedNewsOptions = {
+  category?: string;
+  citySlug?: string | null;
+  tagSlugs?: string[];
+  excludeSlugs?: string[];
+  limit?: number;
+};
+
 export async function getRelatedNews(
   currentSlug: string,
-  category?: string,
-  limit = 4
+  categoryOrOptions?: string | RelatedNewsOptions,
+  legacyLimit = 4
 ): Promise<PublicNewsArticle[]> {
-  let query = supabaseAdmin
+  const opts: RelatedNewsOptions =
+    typeof categoryOrOptions === "string"
+      ? { category: categoryOrOptions, limit: legacyLimit }
+      : categoryOrOptions || { limit: legacyLimit };
+
+  const limit = opts.limit ?? legacyLimit;
+  const excludeSet = new Set([currentSlug, ...(opts.excludeSlugs || [])]);
+  const targetTags = new Set(opts.tagSlugs || []);
+
+  const poolLimit = Math.max(40, limit * 8);
+  let rows: CulturalNewsRow[] = [];
+
+  const withTagsRes = await supabaseAdmin
     .from("cultural_news")
-    .select(NEWS_CARD_FIELDS)
+    .select(`${NEWS_CARD_FIELDS}, tags, tag_slugs`)
     .eq("is_published", true)
     .neq("slug", currentSlug)
-    .order("published_at", { ascending: false })
-    .limit(limit);
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(poolLimit);
 
-  if (category) {
-    query = query.eq("category", category);
+  if (withTagsRes.error && isMissingTaxonomyColumnError(withTagsRes.error)) {
+    const basicRes = await supabaseAdmin
+      .from("cultural_news")
+      .select(NEWS_CARD_FIELDS)
+      .eq("is_published", true)
+      .neq("slug", currentSlug)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(poolLimit);
+    if (basicRes.error) return [];
+    rows = (basicRes.data || []) as CulturalNewsRow[];
+  } else if (withTagsRes.error) {
+    return [];
+  } else {
+    rows = (withTagsRes.data || []) as CulturalNewsRow[];
   }
 
-  const { data, error } = await query;
-  if (error) return [];
-  return (data || []).map((r) => mapNews(r as CulturalNewsRow));
+  const scored = rows
+    .filter((row) => !excludeSet.has(row.slug))
+    .map((row) => {
+      let score = 0;
+      if (targetTags.size > 0 && Array.isArray(row.tag_slugs)) {
+        for (const t of row.tag_slugs) {
+          if (targetTags.has(t)) score += 3;
+        }
+      }
+      if (opts.citySlug && row.city_slug === opts.citySlug) {
+        score += 2;
+      }
+      if (opts.category && row.category === opts.category) {
+        score += 1;
+      }
+      const pubTime = new Date(row.published_at || row.created_at).getTime() || 0;
+      return { row, score, pubTime };
+    });
+
+  // Sort by relevance score desc, then newest first
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return b.pubTime - a.pubTime;
+  });
+
+  // Prefer articles with score > 0 first; fall back to newest if pool is sparse
+  const matched = scored.filter((s) => s.score > 0);
+  const chosen = matched.length >= limit ? matched : scored;
+
+  return chosen.slice(0, limit).map((s) => mapNews(s.row));
+}
+
+export async function getNewsCityCrossLinks(
+  citySlug: string | null | undefined
+): Promise<{
+  upcomingEventCount: number;
+  guide: { title: string; slug: string } | null;
+}> {
+  if (!citySlug) {
+    return { upcomingEventCount: 0, guide: null };
+  }
+
+  const nowIso = new Date().toISOString();
+  const [eventsRes, guideRes] = await Promise.all([
+    supabaseAdmin
+      .from("cultural_events")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "published")
+      .eq("city_slug", citySlug)
+      .gte("starts_at", nowIso),
+    supabaseAdmin
+      .from("articles")
+      .select("title, slug")
+      .eq("is_published", true)
+      .eq("city_slug", citySlug)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  return {
+    upcomingEventCount: eventsRes.count ?? 0,
+    guide: guideRes.data
+      ? { title: guideRes.data.title, slug: guideRes.data.slug }
+      : null,
+  };
 }
 
 export async function getNewsSlugs(): Promise<

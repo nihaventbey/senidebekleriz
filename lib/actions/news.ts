@@ -10,6 +10,7 @@ import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import { allocateUniqueNewsSlug } from "@/lib/slug/unique-slug";
 import { polishMarkdown } from "@/lib/ai/editorial";
+import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
 
 export type NewsActionResult = {
   success: boolean;
@@ -17,9 +18,14 @@ export type NewsActionResult = {
   slug?: string;
 };
 
-function revalidateNewsPaths(slug?: string, authorSlug?: string | null) {
+function revalidateNewsPaths(
+  slug?: string,
+  authorSlug?: string | null,
+  tagSlugs?: string[]
+) {
   revalidatePath("/haberler");
   revalidatePath("/yonetim/haberler");
+  revalidatePath("/sitemap.xml");
   revalidatePath("/");
   if (slug) {
     revalidatePath(`/haber/${slug}`);
@@ -28,12 +34,26 @@ function revalidateNewsPaths(slug?: string, authorSlug?: string | null) {
   if (authorSlug) {
     revalidatePath(`/kose/yazar/${authorSlug}`);
   }
+  if (tagSlugs && tagSlugs.length > 0) {
+    for (const tagSlug of new Set(tagSlugs)) {
+      if (tagSlug) revalidatePath(`/konu/${tagSlug}`);
+    }
+  }
 }
 
 function isMissingNewsAuthorIdColumn(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
   const msg = err.message || "";
-  return err.code === "42703" || msg.includes("author_id");
+  return err.code === "42703" && msg.includes("author_id");
+}
+
+function isMissingNewsTaxonomyColumn(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return (
+    err.code === "42703" &&
+    (msg.includes("tags") || msg.includes("tag_slugs") || msg.includes("key_points"))
+  );
 }
 
 async function resolveNewsAuthorSlug(authorId: string | null): Promise<string | null> {
@@ -59,6 +79,8 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
   const sourceUrl = String(formData.get("source_url") || "").trim() || null;
   const rawAuthorId = String(formData.get("author_id") || "").trim();
   const authorId = rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+  const { tags, tagSlugs } = normalizeTags(formData.get("tags") as string | null);
+  const keyPoints = normalizeKeyPoints(formData.get("key_points") as string | null);
   const isPublished = formData.get("is_published") === "on" || formData.get("is_published") === "true";
   const isFeatured = formData.get("is_featured") === "on" || formData.get("is_featured") === "true";
 
@@ -96,11 +118,31 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
     updated_at: new Date().toISOString(),
   };
 
+  let payload: Record<string, unknown> = {
+    ...baseInsert,
+    author_id: authorId,
+    tags,
+    tag_slugs: tagSlugs,
+    key_points: keyPoints,
+  };
+
   let { data, error } = await supabaseAdmin
     .from("cultural_news")
-    .insert({ ...baseInsert, author_id: authorId })
+    .insert(payload)
     .select("slug")
     .single();
+
+  if (error && isMissingNewsTaxonomyColumn(error)) {
+    const { tags: _t, tag_slugs: _ts, key_points: _kp, ...withoutTax } = payload;
+    payload = withoutTax;
+    const retryRes = await supabaseAdmin
+      .from("cultural_news")
+      .insert(payload)
+      .select("slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
 
   if (error && isMissingNewsAuthorIdColumn(error)) {
     if (authorId) {
@@ -109,9 +151,10 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
         error: "Haberlere editör atamak için Supabase SQL Editor'da 'supabase/migrations/023_masthead_and_content_authors.sql' dosyasını çalıştırın.",
       };
     }
+    const { author_id: _a, ...withoutAuthor } = payload;
     const retryRes = await supabaseAdmin
       .from("cultural_news")
-      .insert(baseInsert)
+      .insert(withoutAuthor)
       .select("slug")
       .single();
     data = retryRes.data;
@@ -132,7 +175,7 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
   }
 
   const authorSlug = await resolveNewsAuthorSlug(authorId);
-  revalidateNewsPaths(data.slug, authorSlug);
+  revalidateNewsPaths(data.slug, authorSlug, tagSlugs);
   return { success: true, slug: data.slug };
 }
 
@@ -152,6 +195,8 @@ export async function updateNews(
   const sourceUrl = String(formData.get("source_url") || "").trim() || null;
   const rawAuthorId = String(formData.get("author_id") || "").trim();
   const authorId = rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+  const { tags, tagSlugs } = normalizeTags(formData.get("tags") as string | null);
+  const keyPoints = normalizeKeyPoints(formData.get("key_points") as string | null);
   const isPublished = formData.get("is_published") === "on" || formData.get("is_published") === "true";
   const isFeatured = formData.get("is_featured") === "on" || formData.get("is_featured") === "true";
 
@@ -177,11 +222,22 @@ export async function updateNews(
   const coverImage = await ensureStoredCoverImage(coverImageRaw, "news", slug);
 
   // Fetch existing record to ensure published_at is set properly when published
-  const { data: existingNews } = await supabaseAdmin
+  let existingNews: { published_at?: string | null; tag_slugs?: string[] | null } | null = null;
+  const existingWithTags = await supabaseAdmin
     .from("cultural_news")
-    .select("published_at")
+    .select("published_at, tag_slugs")
     .eq("slug", originalSlug)
     .maybeSingle();
+  if (existingWithTags.error && isMissingNewsTaxonomyColumn(existingWithTags.error)) {
+    const existingBasic = await supabaseAdmin
+      .from("cultural_news")
+      .select("published_at")
+      .eq("slug", originalSlug)
+      .maybeSingle();
+    existingNews = existingBasic.data;
+  } else {
+    existingNews = existingWithTags.data;
+  }
 
   let publishedAt = existingNews?.published_at || null;
   if (isPublished && !publishedAt) {
@@ -206,12 +262,33 @@ export async function updateNews(
     updated_at: new Date().toISOString(),
   };
 
+  let payload: Record<string, unknown> = {
+    ...baseUpdate,
+    author_id: authorId,
+    tags,
+    tag_slugs: tagSlugs,
+    key_points: keyPoints,
+  };
+
   let { data, error } = await supabaseAdmin
     .from("cultural_news")
-    .update({ ...baseUpdate, author_id: authorId })
+    .update(payload)
     .eq("slug", originalSlug)
     .select("slug")
     .single();
+
+  if (error && isMissingNewsTaxonomyColumn(error)) {
+    const { tags: _t, tag_slugs: _ts, key_points: _kp, ...withoutTax } = payload;
+    payload = withoutTax;
+    const retryRes = await supabaseAdmin
+      .from("cultural_news")
+      .update(payload)
+      .eq("slug", originalSlug)
+      .select("slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
 
   if (error && isMissingNewsAuthorIdColumn(error)) {
     if (authorId) {
@@ -220,9 +297,10 @@ export async function updateNews(
         error: "Haberlere editör atamak için Supabase SQL Editor'da 'supabase/migrations/023_masthead_and_content_authors.sql' dosyasını çalıştırın.",
       };
     }
+    const { author_id: _a, ...withoutAuthor } = payload;
     const retryRes = await supabaseAdmin
       .from("cultural_news")
-      .update(baseUpdate)
+      .update(withoutAuthor)
       .eq("slug", originalSlug)
       .select("slug")
       .single();
@@ -241,10 +319,11 @@ export async function updateNews(
   }
 
   const authorSlug = await resolveNewsAuthorSlug(authorId);
+  const allAffectedTags = [...(existingNews?.tag_slugs || []), ...tagSlugs];
   if (data.slug !== originalSlug) {
-    revalidateNewsPaths(originalSlug, authorSlug);
+    revalidateNewsPaths(originalSlug, authorSlug, allAffectedTags);
   }
-  revalidateNewsPaths(data.slug, authorSlug);
+  revalidateNewsPaths(data.slug, authorSlug, allAffectedTags);
   return { success: true, slug: data.slug };
 }
 

@@ -7,6 +7,7 @@ import {
   getPublishedEventSlugs,
 } from "@/lib/data/events";
 import { getNewsSlugs } from "@/lib/data/news";
+import { getIndexableTopicSlugs } from "@/lib/data/topics";
 import { getColumnSlugs } from "@/lib/data/columns";
 import { getActiveAuthorSlugs } from "@/lib/data/authors";
 import { getSiteUrl } from "@/lib/agents/site";
@@ -62,6 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     eventSlugs,
     activeEventCategories,
     newsSlugs,
+    indexableTopics,
     columnSlugs,
     authorSlugs,
   ] = await Promise.all([
@@ -71,6 +73,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getPublishedEventSlugs({ includePast: false }),
     getActiveEventCategorySlugs(),
     getNewsSlugs(),
+    getIndexableTopicSlugs(),
     getColumnSlugs(),
     getActiveAuthorSlugs(),
   ]);
@@ -128,6 +131,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(news.updatedAt),
       changeFrequency: "daily",
       priority: 0.8,
+    });
+  }
+
+  for (const topic of indexableTopics) {
+    routes.push({
+      url: `${baseUrl}/konu/${topic.slug}`,
+      lastModified: topic.updatedAt ? new Date(topic.updatedAt) : new Date(),
+      changeFrequency: "weekly",
+      priority: 0.7,
     });
   }
 

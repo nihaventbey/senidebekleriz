@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { Moon, RotateCcw, SlidersHorizontal, Sun, X } from "lucide-react";
 import { useSitePreferences } from "@/components/layout/site-preferences-provider";
 import {
@@ -84,7 +93,7 @@ export function AccessibilityPanel({
     "Varsayılan (Modern)";
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4">
       <div className="flex items-start justify-between gap-2 border-b border-border/70 pb-2.5">
         <div className="min-w-0">
           <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
@@ -142,7 +151,7 @@ export function AccessibilityPanel({
                   )
                 }
                 className={cn(
-                  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98]",
+                  "inline-flex min-h-9 min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98]",
                   active
                     ? "border-primary bg-primary text-primary-foreground shadow-xs"
                     : "border-border/80 bg-background/60 text-foreground hover:bg-muted/80"
@@ -188,7 +197,7 @@ export function AccessibilityPanel({
                     )
                   }
                   className={cn(
-                    "min-h-9 cursor-pointer rounded-xl border px-2 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
+                    "min-h-9 min-w-0 cursor-pointer overflow-hidden rounded-xl border px-2 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
                     active
                       ? "border-primary bg-primary text-primary-foreground shadow-xs"
                       : "border-border/80 bg-background/60 text-foreground hover:bg-muted/80"
@@ -226,7 +235,7 @@ export function AccessibilityPanel({
                     )
                   }
                   className={cn(
-                    "min-h-9 cursor-pointer rounded-xl border px-2 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
+                    "min-h-9 min-w-0 cursor-pointer overflow-hidden rounded-xl border px-2 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
                     active
                       ? "border-primary bg-primary text-primary-foreground shadow-xs"
                       : "border-border/80 bg-background/60 text-foreground hover:bg-muted/80"
@@ -276,13 +285,13 @@ export function AccessibilityPanel({
                   }
                   style={previewStyle}
                   className={cn(
-                    "min-h-9 cursor-pointer rounded-xl border px-2.5 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
+                    "min-h-9 min-w-0 cursor-pointer overflow-hidden rounded-xl border px-2.5 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
                     active
                       ? "border-primary bg-primary text-primary-foreground shadow-xs"
                       : "border-border/80 bg-background/60 text-foreground hover:bg-muted/80"
                   )}
                 >
-                  <span className="truncate">{opt.label}</span>
+                  <span className="block truncate">{opt.label}</span>
                 </button>
               );
             })}
@@ -315,7 +324,7 @@ export function AccessibilityPanel({
                       )
                     }
                     className={cn(
-                      "min-h-9 cursor-pointer rounded-xl border px-2 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
+                      "min-h-9 min-w-0 cursor-pointer overflow-hidden rounded-xl border px-2 py-1 text-xs font-semibold transition-all active:scale-[0.98]",
                       active
                         ? "border-primary bg-primary text-primary-foreground shadow-xs"
                         : "border-border/80 bg-background/60 text-foreground hover:bg-muted/80"
@@ -382,6 +391,17 @@ export function AccessibilityPanel({
   );
 }
 
+type PanelPlacement =
+  | { mode: "sheet" }
+  | {
+      mode: "anchored";
+      top?: number;
+      bottom?: number;
+      left: number;
+      width: number;
+      maxHeight: number;
+    };
+
 export function AccessibilityMenu({
   compact = false,
   showMeasure = true,
@@ -397,8 +417,60 @@ export function AccessibilityMenu({
 }) {
   const { hasCustomPrefs, mounted } = useSitePreferences();
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<PanelPlacement>({ mode: "sheet" });
   const panelId = useId();
-  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const updatePlacement = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+
+    if (vw < 640) {
+      setPlacement({ mode: "sheet" });
+      return;
+    }
+
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(368, vw - margin * 2);
+    const desiredLeft = align === "right" ? rect.right - width : rect.left;
+    const left = Math.max(margin, Math.min(desiredLeft, vw - width - margin));
+    const spaceBelow = vh - rect.bottom - 16;
+    const spaceAbove = rect.top - 16;
+
+    if (spaceBelow >= 360 || spaceBelow >= spaceAbove) {
+      setPlacement({
+        mode: "anchored",
+        top: Math.max(margin, rect.bottom + 8),
+        left,
+        width,
+        maxHeight: Math.min(Math.round(vh * 0.82), Math.max(220, Math.floor(spaceBelow))),
+      });
+    } else {
+      setPlacement({
+        mode: "anchored",
+        bottom: Math.max(margin, vh - rect.top + 8),
+        left,
+        width,
+        maxHeight: Math.min(Math.round(vh * 0.82), Math.max(220, Math.floor(spaceAbove))),
+      });
+    }
+  }, [align]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePlacement();
+    window.addEventListener("resize", updatePlacement, { passive: true });
+    window.addEventListener("scroll", updatePlacement, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("resize", updatePlacement);
+      window.removeEventListener("scroll", updatePlacement, true);
+    };
+  }, [open, updatePlacement]);
 
   useEffect(() => {
     if (!open) return;
@@ -406,12 +478,18 @@ export function AccessibilityMenu({
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     }
 
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node | null;
-      if (target && containerRef.current?.contains(target)) return;
+      if (
+        target &&
+        (triggerRef.current?.contains(target) || panelRef.current?.contains(target))
+      ) {
+        return;
+      }
       setOpen(false);
     }
 
@@ -424,8 +502,9 @@ export function AccessibilityMenu({
   }, [open]);
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -452,23 +531,55 @@ export function AccessibilityMenu({
         )}
       </button>
 
-      {open && (
-        <div
-          id={panelId}
-          role="region"
-          aria-label="Görünüm ve erişilebilirlik ayarları"
-          className={cn(
-            "absolute top-full z-50 mt-2 w-[min(23rem,calc(100vw-1.5rem))] max-h-[80vh] overflow-y-auto rounded-2xl border border-border/80 bg-popover p-4 text-popover-foreground shadow-xl",
-            align === "right" ? "right-0" : "left-0"
-          )}
-        >
-          <AccessibilityPanel
-            compact
-            showMeasure={showMeasure}
-            onClose={() => setOpen(false)}
-          />
-        </div>
-      )}
+      {open &&
+        mounted &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <>
+            {placement.mode === "sheet" && (
+              <div
+                aria-hidden="true"
+                className="fixed inset-0 z-[80] bg-black/35 backdrop-blur-[2px]"
+                onClick={() => setOpen(false)}
+              />
+            )}
+            <div
+              ref={panelRef}
+              id={panelId}
+              role="dialog"
+              aria-modal={placement.mode === "sheet" ? true : undefined}
+              aria-label="Görünüm ve erişilebilirlik ayarları"
+              style={
+                placement.mode === "anchored"
+                  ? {
+                      left: placement.left,
+                      width: placement.width,
+                      maxHeight: placement.maxHeight,
+                      ...(placement.top !== undefined
+                        ? { top: placement.top }
+                        : { bottom: placement.bottom }),
+                    }
+                  : undefined
+              }
+              className={cn(
+                "overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl border border-border/80 bg-popover p-4 text-popover-foreground",
+                placement.mode === "sheet"
+                  ? "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[85] max-h-[min(82dvh,calc(100dvh-1.5rem))] shadow-2xl"
+                  : "fixed z-[85] shadow-xl"
+              )}
+            >
+              <AccessibilityPanel
+                compact
+                showMeasure={showMeasure}
+                onClose={() => {
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                }}
+              />
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 }

@@ -39,6 +39,7 @@ import {
   isValidNewsCategory,
   type NewsCategory,
 } from "@/lib/taxonomy/news-categories";
+import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
 
 export type NewsDepth = "standard" | "deep" | "comprehensive";
 
@@ -58,6 +59,8 @@ export type GeneratedNewsDraft = {
   summary: string;
   content: string;
   category: NewsCategory;
+  tags: string[];
+  key_points: string[];
   cover_image?: string | null;
   inline_images?: string[];
   inline_image_count?: number;
@@ -90,6 +93,18 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
       type: "string",
       enum: NEWS_CATEGORIES.map((c) => c.value),
     },
+    tags: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "3-5 adet somut, aranabilir Türkçe konu etiketi (kurum, müze, antik kent, festival, yönetmen/sanatçı, akım, eser; 'haber', 'gündem', 'türkiye' gibi jenerik etiketler hariç)",
+    },
+    key_points: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "3-4 adet, sabırsız okuyucunun 15 saniyede haberin tamamını kavramasını sağlayan, spotu birebir tekrar etmeyen, somut bilgi (tarih/yer/isim/rakam) içeren tek cümlelik özet maddesi",
+    },
     city_slug: {
       type: ["string", "null"],
     },
@@ -97,7 +112,7 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
       type: ["string", "null"],
     },
   },
-  required: ["title", "summary", "content", "category"],
+  required: ["title", "summary", "content", "category", "tags", "key_points"],
 };
 
 function stripRawHtmlFromMarkdown(md: string): string {
@@ -232,7 +247,11 @@ HABER MİMARİSİ VE ALAN KURALLARI
    - Her alt başlığın altında 2 doyurucu paragraf yer almalıdır.
    - KESİN YASAKLAR:
      * Metnin sonuna "Kaynak:", "**Kaynak:**", "## Kaynak ve Detaylar", gazete/ajans adı, site linki veya "@instagram" yönlendirmesi EKLEME (kaynak kutusu arayüzde ayrı gösterilir).
-     * Yapay SSS ("## Merak Edilenler", "## ... Hakkında Merak Edilenler") veya kalıp şablon başlıklar ("## Detaylar", "## Gelişmeler", "## Sonuç", "## Program Akışı ve Sanatsal Etkinlikler", "## Kültürel Bağlam ve Öne Çıkan Başlıklar") KESİNLİKLE KULLANMA.`;
+     * Yapay SSS ("## Merak Edilenler", "## ... Hakkında Merak Edilenler") veya kalıp şablon başlıklar ("## Detaylar", "## Gelişmeler", "## Sonuç", "## Program Akışı ve Sanatsal Etkinlikler", "## Kültürel Bağlam ve Öne Çıkan Başlıklar") KESİNLİKLE KULLANMA.
+
+5. KONU ETİKETLERİ (tags) VE HIZLI ÖZET MADDELERİ (key_points) — BBC Türkçe / T24 Standardı:
+   - tags: 3 ila 5 adet somut ve aranabilir Türkçe konu etiketi üret (müze, antik kent, festival, kültür kurumu, sanatçı/yönetmen, edebiyat akımı, önemli eser adı). Tekrarlı ya da jenerik kelimeleri ("haber", "gündem", "türkiye", "kültür", "sanat", "son dakika") KESİNLİKLE kullanma. Metinde gerçekten geçen adları kullan.
+   - key_points: Sabırsız okuyucu için 3 ila 4 adet, tek cümlelik, birbirini ve spotu tekrar etmeyen, somut veri içeren (ne oldu, nerede, ne zaman, öne çıkan rakam/isim/sonuç) özet maddesi yaz. Her madde nokta ile bitmeli.`;
 }
 
 function sanitizeGeneratedNewsFields(
@@ -323,11 +342,16 @@ function sanitizeGeneratedNewsFields(
     normalizeCitySlug(inputCityName) ||
     normalizeCitySlug(detectTurkishCityInText(`${cleanTitle} ${cleanSummary} ${rawPageText}`));
 
+  const normalizedTags = normalizeTags(raw.tags);
+  const normalizedKeyPoints = normalizeKeyPoints(raw.key_points);
+
   return {
     cleanTitle,
     cleanSummary,
     cleanContent,
     category,
+    tags: normalizedTags.tags,
+    key_points: normalizedKeyPoints,
     resolvedCitySlug,
     sourceName: resolvedSourceName,
   };
@@ -588,6 +612,8 @@ export async function generateNewsDraft(
       summary: sanitized.cleanSummary,
       content: finalContent,
       category: sanitized.category,
+      tags: sanitized.tags,
+      key_points: sanitized.key_points,
       cover_image: storedCoverImage,
       inline_images: inlineMedia.uploadedInlineImages,
       inline_image_count: inlineMedia.injectedCount,

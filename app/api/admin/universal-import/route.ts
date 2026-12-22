@@ -30,6 +30,7 @@ import {
 import { formatSeoSummary } from "@/lib/utils";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
+import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
 import {
   allocateUniqueEventSlug,
   allocateUniqueNewsSlug,
@@ -304,31 +305,54 @@ export async function POST(request: NextRequest) {
 
     const storedCoverImage = await ensureStoredCoverImage(draft.cover_image, "news", slug);
 
-    const { data, error } = await supabaseAdmin
+    const normalizedTags = normalizeTags(draft.tags);
+    const normalizedKeyPoints = normalizeKeyPoints(draft.key_points);
+    const insertBase = {
+      title: cleanTitle,
+      slug,
+      summary: cleanPublisherText(draft.summary) || cleanTitle,
+      content: draft.content,
+      cover_image: storedCoverImage,
+      category: draft.category || "genel",
+      city_slug: normalizeCitySlug(detectedCitySlug),
+      source_name: sourceName,
+      source_url: sourceUrl,
+      is_published: false,
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data, error } = await supabaseAdmin
       .from("cultural_news")
       .insert({
-        title: cleanTitle,
-        slug,
-        summary: cleanPublisherText(draft.summary) || cleanTitle,
-        content: draft.content,
-        cover_image: storedCoverImage,
-        category: draft.category || "genel",
-        city_slug: normalizeCitySlug(detectedCitySlug),
-        source_name: sourceName,
-        source_url: sourceUrl,
-        is_published: false,
-        updated_at: new Date().toISOString(),
+        ...insertBase,
+        tags: normalizedTags.tags,
+        tag_slugs: normalizedTags.tagSlugs,
+        key_points: normalizedKeyPoints,
       })
       .select("slug")
       .single();
 
-    if (error) {
-      if (error.message?.includes("cultural_news") || error.message?.includes("schema cache")) {
+    if (
+      error &&
+      error.code === "42703" &&
+      /(tags|tag_slugs|key_points)/.test(error.message || "")
+    ) {
+      const retry = await supabaseAdmin
+        .from("cultural_news")
+        .insert(insertBase)
+        .select("slug")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error || !data) {
+      if (error?.message?.includes("cultural_news") || error?.message?.includes("schema cache")) {
         throw new Error(
           "Veritabanında 'cultural_news' tablosu eksik. Lütfen Supabase SQL Editor'da '015_cultural_news.sql' çalıştırın."
         );
       }
-      throw new Error(error.message);
+      throw new Error(error?.message || "Haber kaydedilemedi");
     }
 
     return NextResponse.json({

@@ -3,20 +3,31 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   getNewsBySlug,
+  getNewsCityCrossLinks,
   getRelatedNews,
   getNewsSlugs,
 } from "@/lib/data/news";
+import { getPopularNewsTags } from "@/lib/data/topics";
+import {
+  enhanceEditorialHtml,
+  type InlineRelatedItem,
+  type TopicLinkCandidate,
+} from "@/lib/markdown-editorial";
+import { NewsBriefCard } from "@/components/news/news-brief-card";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
 import { renderMarkdown } from "@/lib/markdown";
+import { slugify } from "@/lib/slugify";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Calendar,
   Clock,
+  Hash,
   MapPin,
   ExternalLink,
   ChevronLeft,
+  Compass,
   Newspaper,
 } from "lucide-react";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
@@ -116,11 +127,69 @@ export default async function NewsDetailPage({ params }: Props) {
     notFound();
   }
 
-  const relatedNews = await getRelatedNews(news.slug, news.category, 3);
+  const [relatedPool, popularTopics, cityCrossLinks] = await Promise.all([
+    getRelatedNews(news.slug, {
+      category: news.category,
+      citySlug: news.citySlug,
+      tagSlugs: news.tagSlugs,
+      limit: 6,
+    }),
+    getPopularNewsTags(60),
+    getNewsCityCrossLinks(news.citySlug),
+  ]);
+
   const categoryLabel = NEWS_CATEGORY_LABELS[news.category] || "Kültür";
   const categoryColor = NEWS_CATEGORY_COLORS[news.category] || "bg-primary text-white";
   const dateStr = formatNewsDate(news.publishedAt);
   const readingTime = estimateReadingTime(news.content);
+
+  // Build in-text topic auto-link candidates: article's own tags + active multi-article site topics
+  const topicLinkCandidates: TopicLinkCandidate[] = [
+    ...news.tags.map((label, idx) => ({
+      label,
+      slug: news.tagSlugs[idx] || slugify(label),
+    })),
+    ...popularTopics
+      .filter((t) => t.count >= 2)
+      .map((t) => ({ label: t.label, slug: t.slug })),
+  ];
+
+  // Build BBC Türkçe / T24 inline "Ayrıca Bakınız" items (injected before 2nd H2)
+  const inlineRelated: InlineRelatedItem[] = [];
+  if (relatedPool[0]) {
+    inlineRelated.push({
+      title: relatedPool[0].title,
+      href: `/haber/${relatedPool[0].slug}`,
+      badge: "İlgili Haber",
+    });
+  }
+  if (cityCrossLinks.guide) {
+    inlineRelated.push({
+      title: cityCrossLinks.guide.title,
+      href: `/blog/${cityCrossLinks.guide.slug}`,
+      badge: "Gezi Rehberi",
+    });
+  } else if (relatedPool[1]) {
+    inlineRelated.push({
+      title: relatedPool[1].title,
+      href: `/haber/${relatedPool[1].slug}`,
+      badge: "Haber",
+    });
+  }
+
+  const enhanced = enhanceEditorialHtml(renderMarkdown(news.content), {
+    inlineRelated,
+    topicLinks: topicLinkCandidates,
+    maxInlineTopicLinks: 5,
+  });
+
+  const usedInlineHrefSet = new Set(enhanced.usedInlineHrefs);
+  const bottomRelatedNews = relatedPool.filter(
+    (item) => !usedInlineHrefSet.has(`/haber/${item.slug}`)
+  );
+  const relatedNews = (
+    bottomRelatedNews.length >= 3 ? bottomRelatedNews : relatedPool
+  ).slice(0, 3);
 
   // Only show archive banner if the article itself was published more than 90 days ago
   const isOldNews = isNewsOlderThanDays(news.publishedAt, 90);
@@ -163,15 +232,25 @@ export default async function NewsDetailPage({ params }: Props) {
         {/* Header Area */}
         <header className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className={`text-xs font-semibold px-3 py-1 shadow-xs border-0 ${categoryColor}`}>
-              {categoryLabel}
-            </Badge>
-            {news.cityName && (
-              <Badge variant="outline" className="text-xs">
-                <MapPin className="h-3 w-3 mr-1 text-primary" />
-                {news.cityName}
+            <Link
+              href={`/haberler?kategori=${encodeURIComponent(news.category)}`}
+              className="inline-flex rounded-full transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            >
+              <Badge className={`text-xs font-semibold px-3 py-1 shadow-xs border-0 ${categoryColor}`}>
+                {categoryLabel}
               </Badge>
-            )}
+            </Link>
+            {news.cityName && news.citySlug ? (
+              <Link
+                href={`/sehir/${news.citySlug}`}
+                className="inline-flex rounded-full transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              >
+                <Badge variant="outline" className="text-xs hover:border-primary/50 hover:text-primary">
+                  <MapPin className="h-3 w-3 mr-1 text-primary" />
+                  {news.cityName}
+                </Badge>
+              </Link>
+            ) : null}
             <span className="text-xs text-muted-foreground flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5" />
               {dateStr}
@@ -240,10 +319,75 @@ export default async function NewsDetailPage({ params }: Props) {
           </div>
         )}
 
-        {/* Markdown Content */}
-        <div className="prose prose-lg dark:prose-invert max-w-none pt-2">
-          <MarkdownContent html={renderMarkdown(news.content)} />
+        {/* Brief-First Scroll Summary & Section Jump (BBC Türkçe / T24 style) */}
+        <NewsBriefCard
+          keyPoints={news.keyPoints}
+          sections={enhanced.sections}
+          readingTimeMinutes={readingTime}
+        />
+
+        {/* Markdown Content with H2 anchors, inline related box & topic auto-links */}
+        <div className="prose prose-lg dark:prose-invert max-w-none pt-1">
+          <MarkdownContent html={enhanced.html} />
         </div>
+
+        {/* Related Topics (Entity Tags -> /konu/[slug]) */}
+        {news.tags.length > 0 && (
+          <section
+            aria-label="İlgili konular"
+            className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-6"
+          >
+            <span className="mr-1 inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <Hash className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              İlgili Konular
+            </span>
+            {news.tags.map((tag, idx) => {
+              const tagSlug = news.tagSlugs[idx] || slugify(tag);
+              return (
+                <Link
+                  key={tagSlug}
+                  href={`/konu/${tagSlug}`}
+                  className="inline-flex min-h-8 items-center rounded-full border border-border/80 bg-muted/40 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-primary/8 hover:text-primary"
+                >
+                  #{tag}
+                </Link>
+              );
+            })}
+          </section>
+        )}
+
+        {/* City Culture Agenda & Guide Cross-Link Band */}
+        {news.citySlug && news.cityName && (
+          <Card className="rounded-2xl border-border/70 bg-muted/25 p-4 shadow-xs sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1 min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-primary">
+                  <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{news.cityName} Kültür Ajandası</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {cityCrossLinks.upcomingEventCount > 0
+                    ? `${news.cityName} genelinde ${cityCrossLinks.upcomingEventCount} yaklaşan etkinlik ve güncel kültür gündemi sizi bekliyor.`
+                    : `${news.cityName} şehrinin kültür haberlerini, etkinlik takvimini ve müze rehberini inceleyin.`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button variant="default" size="sm" asChild className="h-8 text-xs font-semibold">
+                  <Link href={`/sehir/${news.citySlug}`}>
+                    {news.cityName} Ajandası →
+                  </Link>
+                </Button>
+                {cityCrossLinks.guide && (
+                  <Button variant="outline" size="sm" asChild className="h-8 text-xs font-semibold">
+                    <Link href={`/blog/${cityCrossLinks.guide.slug}`}>
+                      Gezi Rehberi
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </Card>
+        )}
 
         <ContentShareSection
           id={news.id}

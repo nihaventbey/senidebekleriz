@@ -2,6 +2,7 @@ import { serializeJsonLd } from "@/lib/security/html";
 import type { PublicNewsArticle } from "@/lib/data/news";
 import { getSiteUrl } from "@/lib/agents/site";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import { slugify } from "@/lib/slugify";
 
 export function NewsArticleJsonLd({
   news,
@@ -67,6 +68,16 @@ export function NewsArticleJsonLd({
       },
     },
     articleSection: news.category,
+    ...(news.tags && news.tags.length > 0
+      ? {
+          keywords: news.tags.join(", "),
+          about: news.tags.map((tag, i) => ({
+            "@type": "Thing",
+            name: tag,
+            url: `${effectiveBaseUrl}/konu/${news.tagSlugs?.[i] || slugify(tag)}`,
+          })),
+        }
+      : {}),
     inLanguage: "tr-TR",
   };
 
