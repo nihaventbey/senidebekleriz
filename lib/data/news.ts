@@ -310,7 +310,7 @@ export async function getNewsCityCrossLinks(
   citySlug: string | null | undefined
 ): Promise<{
   upcomingEventCount: number;
-  guide: { title: string; slug: string } | null;
+  guide: { title: string; slug: string; coverImage: string | null } | null;
 }> {
   if (!citySlug) {
     return { upcomingEventCount: 0, guide: null };
@@ -326,7 +326,7 @@ export async function getNewsCityCrossLinks(
       .gte("starts_at", nowIso),
     supabaseAdmin
       .from("articles")
-      .select("title, slug")
+      .select("title, slug, cover_image")
       .eq("is_published", true)
       .eq("city_slug", citySlug)
       .order("published_at", { ascending: false, nullsFirst: false })
@@ -337,7 +337,11 @@ export async function getNewsCityCrossLinks(
   return {
     upcomingEventCount: eventsRes.count ?? 0,
     guide: guideRes.data
-      ? { title: guideRes.data.title, slug: guideRes.data.slug }
+      ? {
+          title: guideRes.data.title,
+          slug: guideRes.data.slug,
+          coverImage: guideRes.data.cover_image ?? null,
+        }
       : null,
   };
 }

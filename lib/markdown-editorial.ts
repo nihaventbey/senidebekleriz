@@ -9,6 +9,8 @@ export type InlineRelatedItem = {
   title: string;
   href: string;
   badge: string;
+  imageUrl?: string | null;
+  imagePosition?: string | null;
 };
 
 export type TopicLinkCandidate = {
@@ -164,6 +166,17 @@ export function autoLinkTopicsInHtml(
   return tokens.join("");
 }
 
+function isSafeImageUrl(url?: string | null): url is string {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    (trimmed.startsWith("/") && !trimmed.startsWith("//"))
+  );
+}
+
 function buildInlineRelatedAside(items: InlineRelatedItem[]): string {
   const safeItems = items.slice(0, 2);
   if (safeItems.length === 0) return "";
@@ -173,7 +186,18 @@ function buildInlineRelatedAside(items: InlineRelatedItem[]): string {
       const safeHref = escapeHtml(item.href);
       const safeBadge = escapeHtml(item.badge);
       const safeTitle = escapeHtml(item.title);
-      return `<li class="editorial-inline-related-item"><a href="${safeHref}" class="editorial-inline-related-link"><span class="editorial-inline-related-badge">${safeBadge}</span><span class="editorial-inline-related-title">${safeTitle}</span><span class="editorial-inline-related-arrow" aria-hidden="true">→</span></a></li>`;
+      const safePos =
+        item.imagePosition && /^[0-9.%a-zA-Z\s-]+$/.test(item.imagePosition)
+          ? item.imagePosition.trim()
+          : "";
+      const thumbHtml = isSafeImageUrl(item.imageUrl)
+        ? `<span class="editorial-inline-related-thumb"><img src="${escapeHtml(
+            item.imageUrl.trim()
+          )}" alt="" loading="lazy" decoding="async"${
+            safePos ? ` style="object-position:${escapeHtml(safePos)}"` : ""
+          } /></span>`
+        : "";
+      return `<li class="editorial-inline-related-item"><a href="${safeHref}" class="editorial-inline-related-link">${thumbHtml}<span class="editorial-inline-related-body"><span class="editorial-inline-related-badge">${safeBadge}</span><span class="editorial-inline-related-title">${safeTitle}</span></span><span class="editorial-inline-related-arrow" aria-hidden="true">→</span></a></li>`;
     })
     .join("");
 

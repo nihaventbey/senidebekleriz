@@ -157,23 +157,32 @@ export default async function NewsDetailPage({ params }: Props) {
   // Build BBC Türkçe / T24 inline "Ayrıca Bakınız" items (injected before 2nd H2)
   const inlineRelated: InlineRelatedItem[] = [];
   if (relatedPool[0]) {
+    const cover = parseCoverImage(relatedPool[0].coverImage);
     inlineRelated.push({
       title: relatedPool[0].title,
       href: `/haber/${relatedPool[0].slug}`,
       badge: "İlgili Haber",
+      imageUrl: cover.src || null,
+      imagePosition: cover.objectPosition,
     });
   }
   if (cityCrossLinks.guide) {
+    const cover = parseCoverImage(cityCrossLinks.guide.coverImage);
     inlineRelated.push({
       title: cityCrossLinks.guide.title,
       href: `/blog/${cityCrossLinks.guide.slug}`,
       badge: "Gezi Rehberi",
+      imageUrl: cover.src || null,
+      imagePosition: cover.objectPosition,
     });
   } else if (relatedPool[1]) {
+    const cover = parseCoverImage(relatedPool[1].coverImage);
     inlineRelated.push({
       title: relatedPool[1].title,
       href: `/haber/${relatedPool[1].slug}`,
       badge: "Haber",
+      imageUrl: cover.src || null,
+      imagePosition: cover.objectPosition,
     });
   }
 

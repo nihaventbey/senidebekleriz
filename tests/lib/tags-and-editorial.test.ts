@@ -134,4 +134,35 @@ describe("editorial HTML enhancement & in-text topic auto-linking", () => {
       enhanced.html.indexOf("bolum-tarihsel-onem")
     );
   });
+
+  it("renders lazy thumbnail images inside inline related cards for safe URLs and blocks unsafe schemes", () => {
+    const rawHtml =
+      "<p>Giriş.</p><h2>Birinci Bölüm</h2><p>Metin.</p><h2>İkinci Bölüm</h2><p>Devam.</p>";
+
+    const enhanced = enhanceEditorialHtml(rawHtml, {
+      inlineRelated: [
+        {
+          title: "Efes'te Yeni Mozaik Keşfi",
+          href: "/haber/efes-mozaik",
+          badge: "İlgili Haber",
+          imageUrl: "https://example.com/efes.webp",
+          imagePosition: "50% 25%",
+        },
+        {
+          title: "Güvenli Olmayan Görsel Testi",
+          href: "/haber/guvenlik",
+          badge: "Haber",
+          imageUrl: "javascript:alert(1)",
+        },
+      ],
+    });
+
+    expect(enhanced.html).toContain(
+      '<span class="editorial-inline-related-thumb"><img src="https://example.com/efes.webp" alt="" loading="lazy" decoding="async" style="object-position:50% 25%" /></span>'
+    );
+    expect(enhanced.html).toContain('class="editorial-inline-related-body"');
+    expect(enhanced.html).not.toContain("javascript:alert(1)");
+    const thumbCount = (enhanced.html.match(/class="editorial-inline-related-thumb"/g) || []).length;
+    expect(thumbCount).toBe(1);
+  });
 });
