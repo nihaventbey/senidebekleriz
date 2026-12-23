@@ -1,5 +1,6 @@
 import { marked } from "marked";
 import { sanitizeContentHtml } from "@/lib/security/html";
+import { applyTurkishSmartTypography } from "@/lib/typography/turkish-typography";
 
 marked.setOptions({
   gfm: true,
@@ -7,7 +8,10 @@ marked.setOptions({
 });
 
 export function renderMarkdown(content: string): string {
-  return sanitizeContentHtml(marked.parse(content, { async: false }) as string);
+  const sanitized = sanitizeContentHtml(
+    marked.parse(content, { async: false }) as string
+  );
+  return applyTurkishSmartTypography(sanitized);
 }
 
 export function excerptFromMarkdown(content: string, maxLength = 160): string {

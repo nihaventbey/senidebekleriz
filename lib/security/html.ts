@@ -3,7 +3,15 @@ import sanitizeHtml from "sanitize-html";
 /** Shared allowlist for editor HTML and Markdown output, including imported AI content. */
 export function sanitizeContentHtml(html: string): string {
   return sanitizeHtml(html, {
-    allowedTags: [...sanitizeHtml.defaults.allowedTags, "img"],
+    allowedTags: [
+      ...sanitizeHtml.defaults.allowedTags,
+      "img",
+      "mark",
+      "figure",
+      "figcaption",
+      "cite",
+      "q",
+    ],
     allowedAttributes: {
       a: ["href", "name", "target", "rel"],
       img: ["src", "alt", "title", "width", "height", "loading"],

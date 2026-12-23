@@ -120,6 +120,19 @@ export function EditorialMarkdownEditor({
       trimmed.length > 0 &&
       stripTrailingSourceAttribution(trimmed, title, sourceName) !== trimmed;
 
+    const strongCount = (trimmed.match(/\*\*[^*\n]{2,120}\*\*/g) || []).length;
+    const italicCount = (trimmed.match(/(?<!\*)\*(?!\*)([^*\n]{2,120})\*(?!\*)/g) || []).length;
+    const quoteCount = (trimmed.match(/^>\s+/gm) || []).length;
+    const emphasisCount = strongCount + italicCount + quoteCount;
+    const hasWallParagraph = trimmed
+      .split(/\n{2,}/)
+      .map((b) => b.trim())
+      .some(
+        (b) =>
+          b.length > 650 &&
+          !/^(?:#{1,3}\s|>|[-*+]\s|\d+\.\s|!\[)/.test(b)
+      );
+
     let lengthStatus: "empty" | "short" | "ideal" | "long" = "empty";
     if (charCount === 0) lengthStatus = "empty";
     else if (charCount < Math.round(targetMinChars * 0.85)) lengthStatus = "short";
@@ -139,6 +152,8 @@ export function EditorialMarkdownEditor({
       hasLeadParagraph,
       hasTemplateHeading,
       hasSourceLeak,
+      emphasisCount,
+      hasWallParagraph,
       lengthStatus,
       progressPercent,
     };
@@ -168,10 +183,10 @@ export function EditorialMarkdownEditor({
         }
         if (data.content) {
           onChange(polishMarkdown(data.content, title, sourceName || undefined));
-          toast.success("Metin bağlamına uygun Markdown alt başlıklarıyla düzenlendi ✨");
+          toast.success("Metin alt başlık, vurgu, paragraf ritmi ve alıntılarla biçimlendirildi ✨");
         }
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Başlıklandırılamadı");
+        toast.error(err instanceof Error ? err.message : "Biçimlendirilemedi");
       }
     });
   }
@@ -213,6 +228,52 @@ export function EditorialMarkdownEditor({
         start + prefix.length + textToWrap.length
       );
     }, 50);
+  }
+
+  function insertBulletList() {
+    const textarea = document.getElementById(id) as HTMLTextAreaElement | null;
+    if (!textarea) {
+      onChange(`${value.trimEnd()}\n\n- Madde 1\n- Madde 2\n\n`);
+      return;
+    }
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selected = value.slice(start, end);
+    const replacement = selected.trim()
+      ? selected
+          .split(/\n/)
+          .map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) return "";
+            return /^[-*+]\s+/.test(trimmed) ? trimmed : `- ${trimmed}`;
+          })
+          .filter(Boolean)
+          .join("\n")
+      : "\n\n- İlk madde\n- İkinci madde\n\n";
+
+    const nextContent = value.slice(0, start) + replacement + value.slice(end);
+    onChange(nextContent);
+    setTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(start, start + replacement.length);
+    }, 50);
+  }
+
+  function handleEditorKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    const mod = e.metaKey || e.ctrlKey;
+    if (!mod) return;
+    const key = e.key.toLowerCase();
+    if (key === "b" && !e.shiftKey) {
+      e.preventDefault();
+      insertMarkdown("**", "**", "kalın metin");
+    } else if (key === "i" && !e.shiftKey) {
+      e.preventDefault();
+      insertMarkdown("*", "*", "eser veya vurgu");
+    } else if (key === "q" && e.shiftKey) {
+      e.preventDefault();
+      insertMarkdown("\n\n> ", "\n\n", "Önemli açıklama veya alıntı...");
+    }
   }
 
   async function handleInlineImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -363,9 +424,31 @@ export function EditorialMarkdownEditor({
               size="sm"
               onClick={() => insertMarkdown("**", "**", "kalın metin")}
               className="h-7 px-2 text-xs font-bold"
-              title="Seçili metni kalın yap (**metin**)"
+              title="Seçili metni kalın yap (**metin**) — Ctrl/Cmd+B"
             >
               B
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => insertMarkdown("*", "*", "eser veya vurgu")}
+              className="h-7 px-2 font-serif text-xs italic font-semibold"
+              title="Seçili metni italik yap (*eser adı*) — Ctrl/Cmd+I"
+            >
+              I
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => insertMarkdown("“", "”", "alıntı veya kavram")}
+              className="h-7 px-2 text-xs font-semibold"
+              title="Türkçe tipografik tırnak ekle (“...”)"
+            >
+              “ ”
             </Button>
 
             <Button
@@ -376,9 +459,31 @@ export function EditorialMarkdownEditor({
                 insertMarkdown("\n\n> ", "\n\n", "Önemli açıklama veya alıntı...")
               }
               className="h-7 px-2 text-xs font-medium"
-              title="Alıntı bloğu ekle (> alıntı)"
+              title="Alıntı bloğu ekle (> alıntı) — Ctrl/Cmd+Shift+Q"
             >
               Alıntı
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={insertBulletList}
+              className="h-7 px-2 text-xs font-medium"
+              title="Madde işaretli liste ekle (- madde)"
+            >
+              • Liste
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => insertMarkdown("\n\n---\n\n", "", "")}
+              className="h-7 px-2 text-xs font-medium"
+              title="Editoryal bölüm ayırıcı ekle (---)"
+            >
+              —
             </Button>
 
             <label
@@ -446,14 +551,14 @@ export function EditorialMarkdownEditor({
               disabled={formattingPending || !value.trim()}
               onClick={handleFormatHeadings}
               className="h-7 gap-1 border border-primary/20 bg-primary/10 px-2.5 text-xs font-semibold text-primary hover:bg-primary/20"
-              title="Yapay zeka metni analiz edip bağlama uygun '## Alt Başlık' başlıkları yerleştirir"
+              title="Yapay zeka metni analiz edip alt başlık, vurgu, paragraf ritmi ve alıntıları düzenler"
             >
               {formattingPending ? (
                 <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
               ) : (
                 <Sparkles className="h-3 w-3" aria-hidden="true" />
               )}
-              <span>{formattingPending ? "Başlıklandırılıyor..." : "AI Başlıklandır"}</span>
+              <span>{formattingPending ? "Biçimlendiriliyor..." : "AI Editoryal Biçimlendir"}</span>
             </Button>
 
             <Button
@@ -503,6 +608,7 @@ export function EditorialMarkdownEditor({
             };
             onChange(e.target.value);
           }}
+          onKeyDown={handleEditorKeyDown}
           onSelect={captureTextareaSelection}
           onClick={captureTextareaSelection}
           onKeyUp={captureTextareaSelection}
@@ -549,6 +655,18 @@ export function EditorialMarkdownEditor({
                 <AlertTriangle className="h-3 w-3 text-amber-500" aria-hidden="true" />
               )}
               {metrics.hasSourceLeak ? "Kaynak kalıntısı var" : "Temiz"}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              {metrics.emphasisCount >= 2 && !metrics.hasWallParagraph ? (
+                <CheckCircle2 className="h-3 w-3 text-emerald-500" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="h-3 w-3 text-amber-500" aria-hidden="true" />
+              )}
+              {metrics.hasWallParagraph
+                ? "Uzun paragraf"
+                : metrics.emphasisCount >= 2
+                ? `Vurgu (${metrics.emphasisCount})`
+                : "Düz metin"}
             </span>
           </div>
 

@@ -255,6 +255,7 @@ Kurallar:
      * Gereksiz uzatma ve tekrar YAPMA; her cümle net bilgi taşısın.
      * Giriş paragrafı ("summary" alanını kelimesi kelimesine kopyalama!)
      * Ardından içeriğe özgü 2 adet "## [Etkinliğe Özgü Alt Başlık]" altında: (1) sanatçının/yazarın veya eserin doğrulanmış sanatsal/edebi arka planı (kısa bilet/duyuru metinlerinde uydurma fiyat/saat eklemeden doğrulanmış kariyer ve eser bağlamıyla güçlendir) ve (2) sahne/mekân ile katılım bilgisi.
+     * Editoryal Tipografi: Paragrafları 2-4 cümleyle ferah tut; oyun, kitap, sergi, opera ve albüm adlarını *italik*, 2-4 kilit bilgiyi (tarih/mekân/topluluk/önemli isim) ölçülü **kalın** vurgula; kaynakta gerçek bir sanatçı/küratör demeci varsa > “...” alıntı bloğu kullan.
      * Kaynakta olmayan ulaşım/otobüs hattı veya uydurma fiyat/saat bilgisi EKLEME.
      * Şablon başlıklar ("## Detaylar", "## Program ve Katılım Bilgileri", "## Etkinlik ve Sahne Detayları") ve metin sonunda kaynak/yayıncı/bilet sitesi imzası ("Kaynak:", "Biletix | Resmi Biletix Sitesi") KESİNLİKLE kullanma.
    - meta_title: 35 - 55 karakter arası SEO başlığı; şehir veya mekân ipucu içerebilir. Sonuna site veya takvim adı ("| Seni de Bekleriz", "| Etkinlik Takvimi") KESİNLİKLE EKLEME (şablon otomatik ekler).

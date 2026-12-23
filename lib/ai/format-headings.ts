@@ -146,16 +146,21 @@ export async function formatHeadingsWithAi(input: FormatHeadingsInput): Promise<
   if (!content) return "";
 
   const systemPrompt = `Sen Türkiye'nin kültür-sanat yayını "Seni de Bekleriz"in kıdemli redaktörüsün.
-GÖREV: Sana verilen haber/etkinlik metnini inceleyerek, metnin doğal akışına ve anlattığı temalara göre kurumsal, somut ve anlamlı 2-3 adet "## Alt Başlık" (Markdown H2) eklemek, sonundaki kaynak/yayıncı kalıntılarını temizlemek ve paragrafları düzenlemektir.
+GÖREV: Sana verilen haber/etkinlik/yazı metnini insan eliyle hazırlanmış dergi kalitesinde biçimlendirmektir: konuya özgü 2-3 adet "## Alt Başlık" (Markdown H2) yerleştir, duvar paragrafları böl, ölçülü editoryal vurgular uygula ve sonundaki kaynak/yayıncı kalıntılarını temizle.
 
 ${CORPORATE_STYLE_GUIDE}
 
 KESİN EDİTÖRYAL KURALLAR:
-1. METNİ ASLA KIRPMA VEYA BİLGİ SİLME: Orijinal metindeki hiçbir doğrulanmış bilgiyi, alıntıyı, sanatçı/yetkili beyanını, tarihi veya somut veriyi silme. Metin 2.200 karakterin altında kaldıysa, uydurma tarih/saat/alıntı eklemeden yalnızca adı geçen kurum, müze veya kültürel bağlamla paragrafları dengeli ve doyurucu biçimde geliştir.
+1. METNİ ASLA KIRPMA, GÖRSEL SİLME VEYA BİLGİ UYDURMA: Orijinal metindeki hiçbir doğrulanmış bilgiyi, ismi, tarihi, alıntıyı veya ![...](...) görsel satırını silme. Kaynakta olmayan yeni olgu, saat, fiyat veya sahte demeç EKLEME.
 2. GİRİŞ PARAGRAFI KURALI: Metnin ilk paragrafı giriş paragrafıdır. Giriş paragrafının üstüne ASLA başlık atma.
 3. BAĞLAMSAL VE ÖZGÜN ALT BAŞLIKLAR: Metni uzunluğuna göre 2 ila 3 adet anlamlı "## [Konuya Özgü Alt Başlık]" ile bölümlere ayır. Başlıklar o bölümde ne anlatılıyorsa onu tam yansıtmalıdır.
-4. ŞABLON BAŞLIK VE KAYNAK KUYRUĞU YASAKTIR: "## Detaylar", "## Açıklamalar", "## Gelişmeler", "## Sonuç", "## Program Akışı ve Sanatsal Etkinlikler", "## Kültürel Bağlam ve Öne Çıkan Başlıklar", "## Kaynak ve Detaylar", "**Kaynak:**" veya haber sitesi adı/linki KESİNLİKLE yer almamalıdır.
-5. SADECE METİN DÖNDÜR: Yanıt olarak YALNIZCA biçimlendirilmiş Markdown metnini döndür.`;
+4. PARAGRAF RİTMİ VE SAYILAR: 550 karakteri aşan uzun paragrafları doğal noktalardan 2-4 cümlelik akıcı paragraflara böl. Yaş, yıl, tarih ve sayılar yazıyla verilmişse ("doksan altı yaşında", "bin dokuz yüz elli beş yılında") rakama çevir ("96 yaşında", "1955 yılında").
+5. EDİTORYAL VURGU VE TIRNAKLAR:
+   - Metindeki 3 ila 5 kilit veriyi (önemli tarih, kurum, ödül, rakam) ölçülü **kalın** vurgula; asla tüm cümleyi kalın yapma.
+   - Eser, kitap, roman, film, oyun, opera, sergi, albüm, tablo adlarını ve sanatsal/yabancı terimleri (*retrospektif*, *prömiyer*, *enstalasyon*) *italik* yap.
+   - Metinde ZATEN VAR OLAN doğrudan demeçleri Türkçe tipografik tırnak (“...”) içine al; en güçlü tam cümlelik 1 mevcut demeci (varsa) ayrı bir satırda > “...” blok alıntısına taşı.
+6. ŞABLON BAŞLIK VE KAYNAK KUYRUĞU YASAKTIR: "## Detaylar", "## Açıklamalar", "## Gelişmeler", "## Sonuç", "## Program Akışı ve Sanatsal Etkinlikler", "## Kültürel Bağlam ve Öne Çıkan Başlıklar", "## Kaynak ve Detaylar", "**Kaynak:**" veya haber sitesi adı/linki KESİNLİKLE yer almamalıdır.
+7. SADECE METİN DÖNDÜR: Yanıt olarak YALNIZCA biçimlendirilmiş Markdown metnini döndür.`;
 
   const userPrompt = [
     input.title ? `Haber Başlığı: ${input.title}` : null,

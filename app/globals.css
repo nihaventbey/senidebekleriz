@@ -357,19 +357,43 @@ html[data-site-motion="reduce"] *::after {
     @apply text-foreground;
     font-size: var(--site-prose-size, 1.03rem);
     line-height: var(--site-prose-lh, 1.8);
+    overflow-wrap: break-word;
   }
   .markdown-content h2 {
-    @apply mt-8 mb-4 text-2xl font-bold;
+    @apply mt-10 mb-4 text-2xl font-bold tracking-tight;
+    text-wrap: balance;
+    letter-spacing: -0.015em;
   }
   .markdown-content h3 {
-    @apply mt-6 mb-3 text-xl font-semibold;
+    @apply mt-7 mb-3 text-xl font-semibold tracking-tight;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
   }
   .markdown-content p {
     margin-block: var(--site-para-gap, 1.25em);
+    text-wrap: pretty;
+  }
+  .markdown-content > p:first-of-type {
+    font-size: 1.07em;
+    line-height: 1.72;
+    color: color-mix(in oklch, var(--foreground) 94%, var(--background));
+  }
+  .markdown-content strong {
+    font-weight: 700;
+    color: var(--foreground);
+  }
+  .markdown-content em {
+    font-style: italic;
+  }
+  .markdown-content mark {
+    background-color: color-mix(in oklch, var(--primary) 18%, transparent);
+    color: inherit;
+    border-radius: 0.25rem;
+    padding-inline: 0.2em;
   }
   .markdown-content ul,
   .markdown-content ol {
-    @apply my-4 ml-6 list-outside;
+    @apply my-5 ml-6 list-outside space-y-1.5;
   }
   .markdown-content ul {
     @apply list-disc;
@@ -378,7 +402,12 @@ html[data-site-motion="reduce"] *::after {
     @apply list-decimal;
   }
   .markdown-content li {
-    @apply my-1;
+    text-wrap: pretty;
+  }
+  .markdown-content ul li::marker,
+  .markdown-content ol li::marker {
+    color: var(--primary);
+    font-weight: 600;
   }
   .markdown-content a {
     @apply text-primary underline underline-offset-2;
@@ -386,14 +415,89 @@ html[data-site-motion="reduce"] *::after {
   .markdown-content img {
     @apply my-6 block h-auto max-w-full rounded-xl border border-border/60 shadow-sm;
   }
+  .markdown-content figure.editorial-figure {
+    margin-block: 1.75rem;
+  }
+  .markdown-content figure.editorial-figure img {
+    margin-block: 0;
+  }
+  .markdown-content figure.editorial-figure figcaption {
+    margin-top: 0.5rem;
+    font-size: 0.85em;
+    font-style: italic;
+    line-height: 1.45;
+    color: var(--muted-foreground);
+    text-align: center;
+    text-wrap: pretty;
+  }
+  .markdown-content hr {
+    border: 0;
+    margin-block: 2.25rem;
+    text-align: center;
+    overflow: visible;
+    height: auto;
+  }
+  .markdown-content hr::before {
+    content: "•   •   •";
+    display: inline-block;
+    font-size: 0.9rem;
+    letter-spacing: 0.35em;
+    color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
+  }
   .markdown-content blockquote {
-    @apply my-4 border-l-4 border-primary/30 pl-4 italic text-muted-foreground;
+    position: relative;
+    margin-block: 1.75rem;
+    padding: 1.15rem 1.35rem 1.15rem 1.5rem;
+    border-inline-start: 3px solid var(--primary);
+    border-radius: 0.875rem;
+    background-color: color-mix(in oklch, var(--primary) 6%, var(--muted));
+    font-family: var(--font-newsreader), Georgia, "Times New Roman", serif;
+    font-size: 1.08em;
+    font-style: italic;
+    line-height: 1.7;
+    color: var(--foreground);
+    text-wrap: pretty;
+  }
+  .markdown-content blockquote::before {
+    content: "“";
+    display: block;
+    font-family: var(--font-newsreader), Georgia, serif;
+    font-size: 2.6rem;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 0.7;
+    margin-bottom: 0.35rem;
+    color: color-mix(in oklch, var(--primary) 55%, transparent);
+  }
+  .markdown-content blockquote p {
+    margin-block: 0.4em;
+  }
+  .markdown-content blockquote p:first-of-type {
+    margin-top: 0;
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .markdown-content blockquote p:last-of-type {
+    margin-bottom: 0;
+  }
+  html[data-site-theme="sepia"] .markdown-content blockquote {
+    background-color: color-mix(in oklch, var(--primary) 8%, #efe5cf);
+  }
+  html[data-site-theme="contrast"] .markdown-content blockquote {
+    background-color: #000000;
+    border: 1px solid var(--border);
+    border-inline-start: 4px solid var(--primary);
   }
 
   /* Kompakt varyant: şehir sayfası önizlemeleri gibi dar alanlar */
   .markdown-compact {
     font-size: 0.875rem;
     line-height: 1.65;
+  }
+  .markdown-compact > p:first-of-type {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
   }
   .markdown-compact h2 {
     @apply mt-4 mb-2 text-lg font-semibold;
@@ -621,6 +725,8 @@ html[data-site-motion="reduce"] *::after {
   html[data-site-font="dyslexia"] .literary-prose,
   html[data-site-font="dyslexia"] .literary-prose .markdown-content h2,
   html[data-site-font="dyslexia"] .literary-prose .markdown-content h3,
+  html[data-site-font="dyslexia"] .markdown-content em,
+  html[data-site-font="dyslexia"] .markdown-content blockquote,
   html[data-site-font="dyslexia"] .literary-prose .markdown-content blockquote {
     font-family: Verdana, var(--font-jakarta), Arial, sans-serif;
     font-style: normal;
@@ -664,6 +770,16 @@ html[data-site-motion="reduce"] *::after {
 
   .literary-prose .markdown-content p {
     margin-block: var(--site-para-gap, 1.25em);
+  }
+
+  .literary-prose .markdown-content > p:first-of-type {
+    font-size: inherit;
+    line-height: inherit;
+    color: var(--reader-fg);
+  }
+
+  .literary-prose .markdown-content strong {
+    color: var(--reader-fg);
   }
 
   .literary-prose .markdown-content a {

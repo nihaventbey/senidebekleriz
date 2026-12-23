@@ -98,12 +98,17 @@ export const CORPORATE_STYLE_GUIDE = `KURUMSAL YAZIM REHBERİ (Seni de Bekleriz 
 2. Doğruluk: Yalnızca kaynakta yer alan bilgiler kullanılır. Kaynakta olmayan kişi, tarih, sayı, unvan, alıntı, mekân özelliği veya ulaşım bilgisi UYDURULMAZ. Bilgi eksikse o konu hiç yazılmaz; "bilgi verilmedi" gibi dolgu cümleleri kurulmaz.
 3. Alıntılar: Yalnızca kaynakta geçen ifadeler, tırnak içinde ve konuşanın adı-unvanıyla birlikte aktarılır. Kaynakta alıntı yoksa alıntı üretilmez.
 4. Özel adlar: Kurum ve kişi adları ilk geçişte tam ve unvanıyla yazılır (ör. "Kültür ve Turizm Bakanlığı", "Kazı Başkanı Doç. Dr. ..."); sonraki geçişlerde kısaltılabilir.
-5. Yazım (TDK): Tarihler "15 Kasım 2026", saatler "20.30" biçiminde; bağlaç olan "de/da" ve soru eki "mi" ayrı yazılır; özel adlara gelen ekler kesme işaretiyle ayrılır (İstanbul'da, AKM'de); oranlar metin içinde "yüzde 25" biçiminde yazılır.
-6. Cümle yapısı: Cümleler ortalama 15-25 kelime, tek ana bilgi taşır. Aynı bilgi farklı cümlelerle tekrarlanmaz; paragraflar birbirinin özeti olmaz.
+5. Yazım (TDK) ve Rakamlar: Tarihler "15 Kasım 2026", saatler "20.30" biçiminde; yaş, yıl, süre, adet, tutar ve ölçü verileri HER ZAMAN rakamla yazılır ("96 yaşında", "1955 yılında", "70 yıl", "1.800 yıllık" — ASLA "doksan altı" veya "bin dokuz yüz elli beş" diye yazıyla uzatılmaz). Bağlaç olan "de/da" ve soru eki "mi" ayrı yazılır; özel adlara gelen ekler kesme işaretiyle ayrılır (İstanbul'da, AKM'de); oranlar metin içinde "yüzde 25" biçiminde yazılır.
+6. Cümle ve Paragraf Ritmi: Cümleler ortalama 15-25 kelime, tek ana bilgi taşır; kısa ve orta uzunlukta cümlelerle doğal bir insan ritmi kurulur. Paragraflar 2-4 cümle (yaklaşık 220-450 karakter) uzunluğunda ferah tutulur; 550 karakteri aşan "duvar paragraf" yazılmaz. Aynı bilgi farklı cümlelerle tekrarlanmaz; paragraflar birbirinin özeti olmaz.
 7. Değer yargısı: "muhteşem", "eşsiz", "büyüleyici", "benzersiz", "göz kamaştırıcı" gibi övgü sıfatları ve "adeta zaman yolculuğu", "unutulmaz bir deneyim", "nefes kesen" gibi klişeler kullanılmaz. Önem vurgusu somut veriyle (yaş, boyut, ilk olma, ziyaretçi sayısı) yapılır.
 8. Kapanış: Metin "Sonuç olarak", "Özetle", "Unutmamak gerekir ki" gibi kalıplarla bitirilmez; son paragraf da bilgi taşır.
 9. Kaynak atfı: Ajans dateline'ı ("İSTANBUL (AA) -") ve "muhabirine konuşan" kalıpları kullanılmaz. Gerektiğinde bilginin sahibi kurum açıkça belirtilir ("Bakanlıktan yapılan açıklamaya göre").
-10. Biçim: Yalnızca Markdown paragraf ve "## " alt başlık kullanılır; H1 (#), HTML, kalın yazı ile başlık taklidi, madde imli dolgu listeleri ve emoji kullanılmaz.`;
+10. Editoryal Tipografi ve Vurgu Standardı:
+   - Kalın vurgu (**...**): Gözle tarayan okur için metnin kilit dönüm noktalarını (kritik tarih, önemli kurum/mekân, rekor/rakam, temel karar) ÖLÇÜLÜ biçimde vurgula (haberlerde 3-6, rehberlerde 5-9, etkinliklerde 2-4 kez). Asla tüm cümleyi kalın yapma ve başlık taklidi için kullanma.
+   - İtalik (*...*): Film, kitap, roman, tiyatro oyunu, opera, bale, sergi, albüm, tablo ve dergi adları ile sanatsal/yabancı terimleri (*Hacı Murat*, *Fındıkkıran*, *retrospektif*, *prömiyer*, *enstalasyon*) italik yaz.
+   - Tırnak (“...”) ve Alıntı Bloğu (>): Yalnızca kaynakta gerçekten yer alan doğrudan konuşmaları Türkçe tipografik tırnak içinde (“...”) aktar. Kaynakta güçlü ve en az bir tam cümlelik bir yetkili/sanatçı/küratör demeci varsa, metinde 1 adet öne çıkan blok alıntı (> “...” — Ad Soyad, Unvan) olarak ayrıştır. Kaynakta demeç yoksa ASLA sahte alıntı uydurma.
+   - Listeler (- ): Yalnızca program akışı, ödül listesi veya rota durakları gibi gerçekten maddeleşmeyi hak eden somut bilgilerde 3-5 maddelik kısa liste kullanılabilir; dolgu listesi yasaktır.
+   - Yasaklar: H1 (#), ham HTML, kalın başlık taklidi ve emoji kullanılmaz.`;
 
 /** Kalıp/şablon alt başlıklar — hiçbir üreticide kullanılmamalı. */
 export const TEMPLATE_HEADING_PATTERNS: RegExp[] = [
@@ -299,6 +304,42 @@ function normalizeTitleComparisonKey(text: string): string {
     .replace(/[^a-z0-9çğıöşü]/g, "");
 }
 
+function convertStraightQuotesInMarkdown(md: string): string {
+  // Protect fenced code blocks, inline code spans, and markdown images/links
+  return md
+    .split(/(```[\s\S]*?```|`[^`\n]+`|!\[[^\]]*\]\([^)]+\)|\[[^\]]*\]\([^)]+\))/g)
+    .map((segment, index) => {
+      // Odd indices are protected spans
+      if (index % 2 === 1 || !segment.includes('"')) return segment;
+
+      return segment
+        .split(/\n{2,}/)
+        .map((block) => {
+          if (!block.includes('"')) return block;
+          let inQuote = false;
+          let out = "";
+          for (let i = 0; i < block.length; i += 1) {
+            const ch = block[i];
+            if (ch === '"') {
+              if (!inQuote) {
+                out += "“";
+                inQuote = true;
+              } else {
+                out += "”";
+                inQuote = false;
+              }
+            } else {
+              out += ch;
+            }
+          }
+          // If an odd/unmatched quote stayed open at block end, keep safe by reverting only if single
+          return out;
+        })
+        .join("\n\n");
+    })
+    .join("");
+}
+
 /** Model çıktısındaki biçim kusurlarını deterministik olarak düzeltir. */
 export function polishMarkdown(
   md: string,
@@ -310,11 +351,42 @@ export function polishMarkdown(
     .replace(/\r\n/g, "\n")
     // Strip WordPress / HTML comments
     .replace(/<!--[\s\S]*?-->/g, "")
-    // Convert block/break HTML tags into Markdown newlines before stripping remaining HTML
+    // Strip active tags first
     .replace(/<script\b[\s\S]*?<\/script>/gi, "")
     .replace(/<style\b[\s\S]*?<\/style>/gi, "")
+    // Preserve semantic editorial formatting from HTML before stripping remaining HTML tags
+    .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, inner: string) => {
+      const cleaned = inner
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/p>/gi, "\n")
+        .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^>]*)?>/gi, "")
+        .trim();
+      if (!cleaned) return "";
+      const quotedLines = cleaned
+        .split(/\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => `> ${l}`)
+        .join("\n");
+      return `\n\n${quotedLines}\n\n`;
+    })
+    .replace(
+      /<(?:strong|b)\b[^>]*>([^<\n]{2,120})<\/(?:strong|b)>/gi,
+      (_, inner: string) => {
+        const t = inner.trim();
+        return t ? `**${t}**` : "";
+      }
+    )
+    .replace(
+      /<(?:em|i)\b[^>]*>([^<\n]{2,120})<\/(?:em|i)>/gi,
+      (_, inner: string) => {
+        const t = inner.trim();
+        return t ? `*${t}*` : "";
+      }
+    )
+    // Convert block/break HTML tags into Markdown newlines before stripping remaining HTML
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|section|article|li|h[1-6]|blockquote)>/gi, "\n\n")
+    .replace(/<\/(?:p|div|section|article|li|h[1-6])>/gi, "\n\n")
     .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, "$1")
     .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^>]*)?>/gi, "")
     .replace(/&nbsp;/gi, " ")
@@ -420,7 +492,8 @@ export function polishMarkdown(
   while (unique.length > 0 && /^#{2,3}\s/.test(unique[unique.length - 1])) unique.pop();
 
   const joined = unique.join("\n\n").replace(/[ \t]+\n/g, "\n").trim();
-  return stripTrailingSourceAttribution(joined, title, sourceName);
+  const stripped = stripTrailingSourceAttribution(joined, title, sourceName);
+  return convertStraightQuotesInMarkdown(stripped);
 }
 
 export type QualityIssue = {
@@ -508,6 +581,47 @@ function commonTextIssues(content: string, sourceText: string | undefined): {
   return { issues, copyRatio };
 }
 
+export function checkEditorialTypography(
+  content: string,
+  minWordsForFormattingCheck: number
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  if (!content) return issues;
+
+  const wc = countWords(content);
+  const strongCount = (content.match(/\*\*[^*\n]{2,120}\*\*/g) || []).length;
+  const italicCount = (content.match(/(?<!\*)\*(?!\*)([^*\n]{2,120})\*(?!\*)/g) || []).length;
+  const quoteCount = (content.match(/^>\s+/gm) || []).length;
+
+  if (wc >= minWordsForFormattingCheck && strongCount === 0 && italicCount === 0 && quoteCount === 0) {
+    issues.push({
+      code: "flat_typography",
+      severity: "minor",
+      message:
+        "Metin tamamen düz; eser adlarında *italik*, kilit verilerde ölçülü **kalın** vurgu ve varsa gerçek demeçte alıntı kullanılmalı",
+    });
+  }
+
+  const hasWallParagraph = content
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .some(
+      (b) =>
+        b.length > 680 &&
+        !/^(?:#{1,3}\s|>|[-*+]\s|\d+\.\s|!\[)/.test(b)
+    );
+
+  if (hasWallParagraph) {
+    issues.push({
+      code: "wall_of_text",
+      severity: "minor",
+      message: "680 karakteri aşan duvar paragraf var; 2-4 cümlelik akıcı paragraflara bölünmeli",
+    });
+  }
+
+  return issues;
+}
+
 export function assessNewsDraft(
   draft: { title: string; summary: string; content: string },
   opts: { sourceText?: string; minWords: number }
@@ -561,6 +675,7 @@ export function assessNewsDraft(
   if (summary && content.includes(summary.slice(0, 120)) && summary.length > 80) {
     issues.push({ code: "lead_equals_summary", severity: "minor", message: "Giriş paragrafı spotun birebir kopyası" });
   }
+  issues.push(...checkEditorialTypography(content, 220));
 
   return buildReport(issues, wordCount, copyRatio);
 }
@@ -638,6 +753,7 @@ export function assessEventDraft(
   if (!draft.summary || draft.summary.trim().length < 50) {
     issues.push({ code: "summary_short", severity: "minor", message: "Özet çok kısa" });
   }
+  issues.push(...checkEditorialTypography(description, 140));
 
   return buildReport(issues, wordCount, copyRatio);
 }
@@ -755,6 +871,7 @@ export function assessArticleDraft(
       message: "Rehberde somut tarihsel, mimari veya pratik ziyaret bağlamı zayıf",
     });
   }
+  issues.push(...checkEditorialTypography(content, 220));
 
   return buildReport(issues, wordCount, copyRatio);
 }

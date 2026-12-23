@@ -118,6 +118,22 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
 function stripRawHtmlFromMarkdown(md: string): string {
   return md
     .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, "$1")
+    .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, inner: string) => {
+      const cleaned = inner
+        .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^>]*)?>/gi, "")
+        .trim();
+      return cleaned
+        ? `\n\n${cleaned.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => `> ${l}`).join("\n")}\n\n`
+        : "";
+    })
+    .replace(
+      /<(?:strong|b)\b[^>]*>([^<\n]{2,140})<\/(?:strong|b)>/gi,
+      (_, inner: string) => (inner.trim() ? `**${inner.trim()}**` : "")
+    )
+    .replace(
+      /<(?:em|i)\b[^>]*>([^<\n]{2,140})<\/(?:em|i)>/gi,
+      (_, inner: string) => (inner.trim() ? `*${inner.trim()}*` : "")
+    )
     .replace(
       /<\/?(?:div|span|p|font|center|table|tr|td|th|tbody|thead|iframe|script|style|ins|b|i|u|strong|em|br|hr)\b[^>]*>/gi,
       ""
@@ -244,7 +260,11 @@ HABER MİMARİSİ VE ALAN KURALLARI
 4. HABER METNİ VE ALT BAŞLIKLAR (content):
    - GİRİŞ PARAGRAFI: Habere bağlamı kuran güçlü bir giriş paragrafıyla başla. Giriş paragrafının üstüne başlık KOYMA ve "summary" alanını kelimesi kelimesine tekrarlama.
    - TEMATİK ALT BAŞLIKLAR: Girişten sonra haberin farklı boyutlarını, sanatsal/tarihsel derinliğini ve yetkili açıklamalarını ele alan 2 veya 3 adet "## [Konuya Özgü Alt Başlık]" kullan.
-   - Her alt başlığın altında 2 doyurucu paragraf yer almalıdır.
+   - PARAGRAF RİTMİ VE İNSAN KALEMİ: Her alt başlığın altında 2-3 ferah paragraf (her biri 2-4 cümle, ~220-450 karakter) yer alsın; 550 karakteri aşan duvar paragraf yazma. Yaş, yıl, tarih ve sayıları HER ZAMAN rakamla yaz (96 yaşında, 1955 yılında, 70 yıl).
+   - EDİTORYAL TİPOGRAFİ:
+     * 3 ila 6 kilit dönüm noktasında ölçülü **kalın** vurgu kullan (kritik tarih, kurum, ödül, rakam — tüm cümleyi kalın yapma).
+     * Eser, film, kitap, oyun, sergi, albüm adları ile sanatsal/yabancı kavramları (*retrospektif*, *prömiyer*, *enstalasyon*) *italik* yaz.
+     * Kaynakta gerçek bir doğrudan demeç varsa Türkçe tipografik tırnak (“...”) kullan; en güçlü tam cümlelik tek bir demeci > “...” — Ad Soyad, Unvan blok alıntısı olarak öne çıkar (kaynakta yoksa ASLA uydurma).
    - KESİN YASAKLAR:
      * Metnin sonuna "Kaynak:", "**Kaynak:**", "## Kaynak ve Detaylar", gazete/ajans adı, site linki veya "@instagram" yönlendirmesi EKLEME (kaynak kutusu arayüzde ayrı gösterilir).
      * Yapay SSS ("## Merak Edilenler", "## ... Hakkında Merak Edilenler") veya kalıp şablon başlıklar ("## Detaylar", "## Gelişmeler", "## Sonuç", "## Program Akışı ve Sanatsal Etkinlikler", "## Kültürel Bağlam ve Öne Çıkan Başlıklar") KESİNLİKLE KULLANMA.
@@ -502,7 +522,7 @@ export async function generateNewsDraft(
               : `- Metin şu an ${sanitized.cleanContent.length} karakter (${report.wordCount} kelime); hedef 2.600 - 4.200 karakter (${targetRange.min} - ${targetRange.max} kelime) bandına dengeli biçimde ulaştırılmalıdır.`
           }`,
           `Önceki Başlık: ${sanitized.cleanTitle}\nÖnceki Spot: ${sanitized.cleanSummary}\nÖnceki Metin:\n${sanitized.cleanContent}`,
-          `GÖREV: Yukarıdaki sorunları gidererek başlığı 42-62 karakter (sonda nokta olmadan) kurgula; haberi 2.600 - 4.200 karakter bandında, giriş paragrafıyla başlayan, 2-3 konuya özgü "## Alt Başlık" içeren, sonunda kaynak/yayıncı adı bulunmayan, tamamen özgün cümlelerle yeniden yazılmış bir kültür haberi olarak sun.`,
+          `GÖREV: Yukarıdaki sorunları gidererek başlığı 42-62 karakter (sonda nokta olmadan) kurgula; haberi 2.600 - 4.200 karakter bandında, giriş paragrafıyla başlayan, 2-3 konuya özgü "## Alt Başlık" içeren, 2-4 cümlelik ferah paragraflarla, rakamla yaş/yıl yazımıyla, ölçülü **kalın** vurgu ve eser adlarında *italik* ile (kaynakta gerçek demeç varsa > “...” alıntı bloğuyla), sonunda kaynak/yayıncı adı bulunmayan, tamamen özgün bir kültür haberi olarak sun.`,
         ]
           .filter(Boolean)
           .join("\n\n");
