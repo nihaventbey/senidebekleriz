@@ -40,8 +40,10 @@ export function ColumnArticleJsonLd({
       ? {
           "@type": "Person",
           name: column.author.name,
-          jobTitle: column.author.roleTitle,
-          url: `${effectiveBaseUrl}/kose/yazar/${column.author.slug}`,
+          ...(column.author.roleTitle ? { jobTitle: column.author.roleTitle } : {}),
+          ...(column.author.isActive && column.author.slug
+            ? { url: `${effectiveBaseUrl}/kose/yazar/${column.author.slug}` }
+            : {}),
           image: authorAvatar || undefined,
         }
       : {

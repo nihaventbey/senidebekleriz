@@ -41,6 +41,9 @@ type ColumnFormProps = {
     content?: string;
     category?: string;
     author_id?: string | null;
+    guest_author_name?: string | null;
+    guest_author_role?: string | null;
+    guest_author_bio?: string | null;
     cover_image?: string | null;
     meta_title?: string | null;
     meta_description?: string | null;
@@ -67,7 +70,22 @@ export function ColumnForm({
   const [category, setCategory] = useState(
     defaultValues.category || "edebiyat"
   );
-  const [authorId, setAuthorId] = useState(defaultValues.author_id || "none");
+  const [authorId, setAuthorId] = useState(
+    defaultValues.author_id
+      ? defaultValues.author_id
+      : defaultValues.guest_author_name
+        ? "__guest__"
+        : "none"
+  );
+  const [guestAuthorName, setGuestAuthorName] = useState(
+    defaultValues.guest_author_name || ""
+  );
+  const [guestAuthorRole, setGuestAuthorRole] = useState(
+    defaultValues.guest_author_role || ""
+  );
+  const [guestAuthorBio, setGuestAuthorBio] = useState(
+    defaultValues.guest_author_bio || ""
+  );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
   const [isPublished, setIsPublished] = useState(
     defaultValues.is_published ?? false
@@ -84,14 +102,20 @@ export function ColumnForm({
   const [savePending, startSaveTransition] = useTransition();
   const [deletePending, startDeleteTransition] = useTransition();
 
-  function computeRichSlug(nextTitle: string, nextAuthorId: string): string {
-    const selectedAuthor =
-      nextAuthorId && nextAuthorId !== "none"
-        ? authors.find((a) => a.id === nextAuthorId)
-        : undefined;
+  function computeRichSlug(
+    nextTitle: string,
+    nextAuthorId: string,
+    nextGuestName = guestAuthorName
+  ): string {
+    const resolvedAuthorName =
+      nextAuthorId === "__guest__"
+        ? nextGuestName.trim() || null
+        : nextAuthorId && nextAuthorId !== "none"
+          ? authors.find((a) => a.id === nextAuthorId)?.name || null
+          : null;
     return buildColumnSlugBase({
       title: nextTitle,
-      authorName: selectedAuthor?.name || null,
+      authorName: resolvedAuthorName,
       date: new Date(),
     });
   }
@@ -130,6 +154,11 @@ export function ColumnForm({
       document.getElementById("content-editor")?.focus();
       return;
     }
+    if (authorId === "__guest__" && !guestAuthorName.trim()) {
+      toast.error("Eksik Alan", "Profilsiz yazar seçiliyse ad soyad zorunludur.");
+      document.getElementById("guest_author_name")?.focus();
+      return;
+    }
 
     setIsPublished(publishState);
     const finalSlug =
@@ -145,6 +174,9 @@ export function ColumnForm({
     formData.set("content", cleanContent);
     formData.set("category", category);
     formData.set("author_id", authorId);
+    formData.set("guest_author_name", guestAuthorName.trim());
+    formData.set("guest_author_role", guestAuthorRole.trim());
+    formData.set("guest_author_bio", guestAuthorBio.trim());
     formData.set("cover_image", coverImage.trim());
     formData.set("is_published", publishState ? "true" : "false");
     formData.set("is_featured", isFeatured ? "true" : "false");
@@ -361,25 +393,87 @@ export function ColumnForm({
                     <SelectValue placeholder="Yazar seçin">
                       {authorId === "none"
                         ? "Seni de Bekleriz Editörü"
-                        : (() => {
-                            const selected = authors.find((a) => a.id === authorId);
-                            if (!selected) return "Yazar seçin";
-                            return `${selected.name}${!selected.is_active ? " (Pasif)" : ""}`;
-                          })()}
+                        : authorId === "__guest__"
+                          ? guestAuthorName.trim()
+                            ? `${guestAuthorName.trim()} (Profilsiz)`
+                            : "Profilsiz Yazar Bilgisi Gir"
+                          : (() => {
+                              const selected = authors.find((a) => a.id === authorId);
+                              if (!selected) return "Yazar seçin";
+                              return `${selected.name}${!selected.is_active ? " (Pasif)" : ""}`;
+                            })()}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none" className="text-xs">
                       Seni de Bekleriz Editörü
                     </SelectItem>
+                    <SelectItem value="__guest__" className="text-xs font-medium text-primary">
+                      + Profilsiz Yazar Bilgisi Gir (Künyesiz)
+                    </SelectItem>
                     {authors.map((a) => (
                       <SelectItem key={a.id} value={a.id} className="text-xs">
                         {a.name}
                         {!a.is_active ? " (Pasif)" : ""}
+                        {a.is_active && !a.show_in_directory ? " (Vitrinde Gizli)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+
+                {authorId === "__guest__" && (
+                  <div className="mt-2.5 space-y-2.5 rounded-xl border border-border/75 bg-muted/25 p-3">
+                    <p className="text-[11px] leading-snug text-muted-foreground">
+                      Okuyucuya herhangi bir &ldquo;Konuk Yazar&rdquo; etiketi gösterilmeden, doğal yazar imzasıyla yayınlanır; Künye&apos;ye eklenmez.
+                    </p>
+                    <div className="space-y-1">
+                      <Label htmlFor="guest_author_name" className="text-[11px] font-semibold">
+                        Yazar Adı Soyadı *
+                      </Label>
+                      <Input
+                        id="guest_author_name"
+                        name="guest_author_name"
+                        value={guestAuthorName}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setGuestAuthorName(next);
+                          if (!currentSlug && !defaultValues.slug && !slugManuallyEdited) {
+                            setSlug(computeRichSlug(title, "__guest__", next));
+                          }
+                        }}
+                        placeholder="Örn: Deniz Karahan"
+                        className="h-8.5 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="guest_author_role" className="text-[11px] font-semibold">
+                        Unvan / Meslek (opsiyonel)
+                      </Label>
+                      <Input
+                        id="guest_author_role"
+                        name="guest_author_role"
+                        value={guestAuthorRole}
+                        onChange={(e) => setGuestAuthorRole(e.target.value)}
+                        placeholder="Örn: Şair, Öykücü, Mimar (boş bırakılabilir)"
+                        className="h-8.5 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="guest_author_bio" className="text-[11px] font-semibold">
+                        Kısa Biyografi Notu (opsiyonel)
+                      </Label>
+                      <Textarea
+                        id="guest_author_bio"
+                        name="guest_author_bio"
+                        value={guestAuthorBio}
+                        onChange={(e) => setGuestAuthorBio(e.target.value)}
+                        rows={2}
+                        placeholder="Yazı sonunda yazar kartında gösterilecek 1-2 cümlelik not..."
+                        className="text-xs leading-relaxed"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-1.5">

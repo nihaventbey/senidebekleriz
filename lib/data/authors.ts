@@ -21,6 +21,7 @@ export type PublicAuthor = {
   instagramHandle: string | null;
   xHandle: string | null;
   isActive: boolean;
+  showInDirectory: boolean;
   sortOrder: number;
   columnCount: number;
   updatedAt: string;
@@ -38,9 +39,18 @@ type AuthorDbRow = {
   instagram_handle: string | null;
   x_handle: string | null;
   is_active: boolean;
+  show_in_directory?: boolean | null;
   sort_order: number | null;
   updated_at: string;
 };
+
+function isMissingDirectoryColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return err.code === "42703" && msg.includes("show_in_directory");
+}
 
 function isMissingRelationError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -67,21 +77,37 @@ function mapAuthor(row: AuthorDbRow, columnCount = 0): PublicAuthor {
     instagramHandle: row.instagram_handle,
     xHandle: row.x_handle,
     isActive: row.is_active,
+    showInDirectory: row.show_in_directory !== false,
     sortOrder: row.sort_order ?? 0,
     columnCount,
     updatedAt: row.updated_at,
   };
 }
 
-export async function getActiveAuthors(): Promise<PublicAuthor[]> {
-  const { data, error } = await supabaseAdmin
+export async function getActiveAuthors(options?: {
+  includeHidden?: boolean;
+}): Promise<PublicAuthor[]> {
+  const includeHidden = options?.includeHidden === true;
+  const baseFields =
+    "id, name, slug, role_title, bio, avatar_url, specialty, website_url, instagram_handle, x_handle, is_active, sort_order, updated_at";
+
+  let res = await supabaseAdmin
     .from("authors")
-    .select(
-      "id, name, slug, role_title, bio, avatar_url, specialty, website_url, instagram_handle, x_handle, is_active, sort_order, updated_at"
-    )
+    .select(`${baseFields}, show_in_directory`)
     .eq("is_active", true)
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
+
+  if (res.error && isMissingDirectoryColumnError(res.error)) {
+    res = (await supabaseAdmin
+      .from("authors")
+      .select(baseFields)
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true })) as unknown as typeof res;
+  }
+
+  const { data, error } = res;
 
   if (error) {
     if (!isMissingRelationError(error)) {
@@ -90,7 +116,10 @@ export async function getActiveAuthors(): Promise<PublicAuthor[]> {
     return [];
   }
 
-  const authors = (data || []) as AuthorDbRow[];
+  let authors = (data || []) as unknown as AuthorDbRow[];
+  if (!includeHidden) {
+    authors = authors.filter((a) => a.show_in_directory !== false);
+  }
   if (authors.length === 0) return [];
 
   const { data: colRows, error: colErr } = await supabaseAdmin

@@ -12,6 +12,7 @@ export type AdminAuthorItem = {
   instagram_handle: string | null;
   x_handle: string | null;
   is_active: boolean;
+  show_in_directory: boolean;
   sort_order: number;
   total_columns: number;
   published_columns: number;
@@ -28,6 +29,9 @@ export type AdminColumnListItem = {
   content: string;
   category: string;
   author_id: string | null;
+  guest_author_name: string | null;
+  guest_author_role: string | null;
+  guest_author_bio: string | null;
   author_name: string | null;
   author_slug: string | null;
   author_avatar_url: string | null;
@@ -109,6 +113,7 @@ export async function getAdminAuthorsList(): Promise<{
         instagram_handle: (row.instagram_handle as string | null) ?? null,
         x_handle: (row.x_handle as string | null) ?? null,
         is_active: Boolean(row.is_active),
+        show_in_directory: row.show_in_directory !== false,
         sort_order: Number(row.sort_order ?? 0),
         total_columns: count.total,
         published_columns: count.published,
@@ -142,6 +147,7 @@ export async function getAdminAuthorById(
     instagram_handle: data.instagram_handle ?? null,
     x_handle: data.x_handle ?? null,
     is_active: Boolean(data.is_active),
+    show_in_directory: data.show_in_directory !== false,
     sort_order: Number(data.sort_order ?? 0),
     total_columns: 0,
     published_columns: 0,
@@ -193,7 +199,10 @@ export async function getAdminColumnsList(statusFilter?: string): Promise<{
         content: String(row.content || ""),
         category: String(row.category || "edebiyat"),
         author_id: (row.author_id as string | null) ?? null,
-        author_name: author?.name ?? null,
+        guest_author_name: (row.guest_author_name as string | null) ?? null,
+        guest_author_role: (row.guest_author_role as string | null) ?? null,
+        guest_author_bio: (row.guest_author_bio as string | null) ?? null,
+        author_name: author?.name ?? ((row.guest_author_name as string | null) || null),
         author_slug: author?.slug ?? null,
         author_avatar_url: author?.avatar_url ?? null,
         cover_image: (row.cover_image as string | null) ?? null,
@@ -235,7 +244,10 @@ export async function getAdminColumnBySlug(
     content: String(data.content || ""),
     category: String(data.category || "edebiyat"),
     author_id: data.author_id ?? null,
-    author_name: author?.name ?? null,
+    guest_author_name: (data.guest_author_name as string | null) ?? null,
+    guest_author_role: (data.guest_author_role as string | null) ?? null,
+    guest_author_bio: (data.guest_author_bio as string | null) ?? null,
+    author_name: author?.name ?? ((data.guest_author_name as string | null) || null),
     author_slug: author?.slug ?? null,
     author_avatar_url: author?.avatar_url ?? null,
     cover_image: data.cover_image ?? null,

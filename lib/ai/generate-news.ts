@@ -250,7 +250,7 @@ HABER MİMARİSİ VE ALAN KURALLARI
      * Yapay SSS ("## Merak Edilenler", "## ... Hakkında Merak Edilenler") veya kalıp şablon başlıklar ("## Detaylar", "## Gelişmeler", "## Sonuç", "## Program Akışı ve Sanatsal Etkinlikler", "## Kültürel Bağlam ve Öne Çıkan Başlıklar") KESİNLİKLE KULLANMA.
 
 5. KONU ETİKETLERİ (tags) VE HIZLI ÖZET MADDELERİ (key_points) — BBC Türkçe / T24 Standardı:
-   - tags: 3 ila 5 adet somut ve aranabilir Türkçe konu etiketi üret (müze, antik kent, festival, kültür kurumu, sanatçı/yönetmen, edebiyat akımı, önemli eser adı). Tekrarlı ya da jenerik kelimeleri ("haber", "gündem", "türkiye", "kültür", "sanat", "son dakika") KESİNLİKLE kullanma. Metinde gerçekten geçen adları kullan.
+   - tags: 3 ila 5 adet somut ve aranabilir Türkçe konu etiketi üret (müze, antik kent, festival, kültür kurumu, sanatçı/yönetmen, edebiyat akımı, önemli eser adı). KRİTİK: Her etiket MUTLAKA haber metninin içinde birebir geçen bir ifade olmalıdır (site içi otomatik linkleme bu ifadeler üzerinden çalışır). Tekrarlı ya da jenerik kelimeleri ("haber", "gündem", "türkiye", "kültür", "sanat", "son dakika") KESİNLİKLE kullanma.
    - key_points: Sabırsız okuyucu için 3 ila 4 adet, tek cümlelik, birbirini ve spotu tekrar etmeyen, somut veri içeren (ne oldu, nerede, ne zaman, öne çıkan rakam/isim/sonuç) özet maddesi yaz. Her madde nokta ile bitmeli.`;
 }
 

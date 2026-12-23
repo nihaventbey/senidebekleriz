@@ -68,11 +68,23 @@ type ColumnDbRow = {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+  guest_author_name?: string | null;
+  guest_author_role?: string | null;
+  guest_author_bio?: string | null;
   authors?: JoinedAuthorRow | JoinedAuthorRow[] | null;
 };
 
-const COLUMN_SELECT =
+const COLUMN_SELECT_BASE =
   "id, title, slug, subtitle, summary, content, category, cover_image, meta_title, meta_description, is_published, is_featured, published_at, created_at, updated_at, authors(id, name, slug, role_title, bio, avatar_url, specialty, website_url, instagram_handle, x_handle, is_active)";
+
+const COLUMN_SELECT =
+  "id, title, slug, subtitle, summary, content, category, cover_image, meta_title, meta_description, is_published, is_featured, published_at, created_at, updated_at, guest_author_name, guest_author_role, guest_author_bio, authors(id, name, slug, role_title, bio, avatar_url, specialty, website_url, instagram_handle, x_handle, is_active)";
+
+function isMissingGuestColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = err.message || "";
+  return err.code === "42703" && msg.includes("guest_author_");
+}
 
 function isMissingRelationError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -121,7 +133,21 @@ function mapColumn(row: ColumnDbRow, includeContent = false): PublicColumn {
           xHandle: rawAuthor.x_handle,
           isActive: rawAuthor.is_active !== false,
         }
-      : null,
+      : row.guest_author_name?.trim()
+        ? {
+            id: `guest:${row.id}`,
+            name: row.guest_author_name.trim(),
+            slug: "",
+            roleTitle: row.guest_author_role?.trim() || "",
+            bio: row.guest_author_bio?.trim() || null,
+            avatarUrl: null,
+            specialty: null,
+            websiteUrl: null,
+            instagramHandle: null,
+            xHandle: null,
+            isActive: false,
+          }
+        : null,
   };
 }
 
@@ -130,24 +156,32 @@ export async function getPublishedColumns(options?: {
   authorId?: string;
   limit?: number;
 }): Promise<PublicColumn[]> {
-  let query = supabaseAdmin
-    .from("editorial_columns")
-    .select(COLUMN_SELECT)
-    .eq("is_published", true)
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false });
+  const runQuery = (selectFields: string) => {
+    let query = supabaseAdmin
+      .from("editorial_columns")
+      .select(selectFields)
+      .eq("is_published", true)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false });
 
-  if (options?.category && options.category !== "all") {
-    query = query.eq("category", options.category);
-  }
-  if (options?.authorId) {
-    query = query.eq("author_id", options.authorId);
-  }
-  if (options?.limit) {
-    query = query.limit(options.limit);
+    if (options?.category && options.category !== "all") {
+      query = query.eq("category", options.category);
+    }
+    if (options?.authorId) {
+      query = query.eq("author_id", options.authorId);
+    }
+    if (options?.limit) {
+      query = query.limit(options.limit);
+    }
+    return query;
+  };
+
+  let res = await runQuery(COLUMN_SELECT);
+  if (res.error && isMissingGuestColumnError(res.error)) {
+    res = await runQuery(COLUMN_SELECT_BASE);
   }
 
-  const { data, error } = await query;
+  const { data, error } = res;
 
   if (error) {
     if (!isMissingRelationError(error)) {
@@ -160,14 +194,22 @@ export async function getPublishedColumns(options?: {
 }
 
 export async function getFeaturedColumns(limit = 3): Promise<PublicColumn[]> {
-  const { data: featuredRows, error: featuredErr } = await supabaseAdmin
-    .from("editorial_columns")
-    .select(COLUMN_SELECT)
-    .eq("is_published", true)
-    .eq("is_featured", true)
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  const fetchFeatured = (fields: string) =>
+    supabaseAdmin
+      .from("editorial_columns")
+      .select(fields)
+      .eq("is_published", true)
+      .eq("is_featured", true)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+  let featRes = await fetchFeatured(COLUMN_SELECT);
+  const useBase = Boolean(featRes.error && isMissingGuestColumnError(featRes.error));
+  if (useBase) {
+    featRes = await fetchFeatured(COLUMN_SELECT_BASE);
+  }
+  const { data: featuredRows, error: featuredErr } = featRes;
 
   if (featuredErr) {
     if (!isMissingRelationError(featuredErr)) {
@@ -186,7 +228,7 @@ export async function getFeaturedColumns(limit = 3): Promise<PublicColumn[]> {
   const existingIds = new Set(featured.map((f) => f.id));
   const { data: latestRows } = await supabaseAdmin
     .from("editorial_columns")
-    .select(COLUMN_SELECT)
+    .select(useBase ? COLUMN_SELECT_BASE : COLUMN_SELECT)
     .eq("is_published", true)
     .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
@@ -202,12 +244,23 @@ export async function getFeaturedColumns(limit = 3): Promise<PublicColumn[]> {
 
 export const getColumnBySlug = cache(
   async (slug: string): Promise<PublicColumn | undefined> => {
-    const { data, error } = await supabaseAdmin
+    let res = await supabaseAdmin
       .from("editorial_columns")
       .select(COLUMN_SELECT)
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
+
+    if (res.error && isMissingGuestColumnError(res.error)) {
+      res = await supabaseAdmin
+        .from("editorial_columns")
+        .select(COLUMN_SELECT_BASE)
+        .eq("slug", slug)
+        .eq("is_published", true)
+        .maybeSingle();
+    }
+
+    const { data, error } = res;
 
     if (error) {
       if (!isMissingRelationError(error)) {
@@ -226,7 +279,7 @@ export async function getRelatedColumns(
   category: ColumnCategory,
   limit = 3
 ): Promise<PublicColumn[]> {
-  const { data, error } = await supabaseAdmin
+  let res = await supabaseAdmin
     .from("editorial_columns")
     .select(COLUMN_SELECT)
     .eq("is_published", true)
@@ -234,6 +287,19 @@ export async function getRelatedColumns(
     .eq("category", category)
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(limit);
+
+  const useBase = Boolean(res.error && isMissingGuestColumnError(res.error));
+  if (useBase) {
+    res = (await supabaseAdmin
+      .from("editorial_columns")
+      .select(COLUMN_SELECT_BASE)
+      .eq("is_published", true)
+      .neq("slug", currentSlug)
+      .eq("category", category)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(limit)) as unknown as typeof res;
+  }
+  const { data, error } = res;
 
   if (error) {
     if (!isMissingRelationError(error)) {
@@ -252,7 +318,7 @@ export async function getRelatedColumns(
   const seen = new Set([currentSlug, ...sameCategory.map((c) => c.slug)]);
   const { data: extraRows } = await supabaseAdmin
     .from("editorial_columns")
-    .select(COLUMN_SELECT)
+    .select(useBase ? COLUMN_SELECT_BASE : COLUMN_SELECT)
     .eq("is_published", true)
     .order("published_at", { ascending: false, nullsFirst: false })
     .limit(limit + 3);
@@ -298,6 +364,7 @@ type AdjacentRow = {
   slug: string;
   published_at: string | null;
   created_at: string;
+  guest_author_name?: string | null;
   authors?: { name: string } | Array<{ name: string }> | null;
 };
 
@@ -305,13 +372,14 @@ export async function getAdjacentColumns(
   publishedAt: string,
   currentSlug: string
 ): Promise<{ prev: AdjacentColumn | null; next: AdjacentColumn | null }> {
-  const selectFields = "title, slug, published_at, created_at, authors(name)";
+  const baseFields = "title, slug, published_at, created_at, authors(name)";
+  const selectFields = "title, slug, published_at, created_at, guest_author_name, authors(name)";
 
-  const [{ data: prevRow, error: prevErr }, { data: nextRow, error: nextErr }] =
-    await Promise.all([
+  const fetchPair = (fields: string) =>
+    Promise.all([
       supabaseAdmin
         .from("editorial_columns")
-        .select(selectFields)
+        .select(fields)
         .eq("is_published", true)
         .neq("slug", currentSlug)
         .lt("published_at", publishedAt)
@@ -320,7 +388,7 @@ export async function getAdjacentColumns(
         .maybeSingle(),
       supabaseAdmin
         .from("editorial_columns")
-        .select(selectFields)
+        .select(fields)
         .eq("is_published", true)
         .neq("slug", currentSlug)
         .gt("published_at", publishedAt)
@@ -328,6 +396,17 @@ export async function getAdjacentColumns(
         .limit(1)
         .maybeSingle(),
     ]);
+
+  let [prevRes, nextRes] = await fetchPair(selectFields);
+  if (
+    (prevRes.error && isMissingGuestColumnError(prevRes.error)) ||
+    (nextRes.error && isMissingGuestColumnError(nextRes.error))
+  ) {
+    [prevRes, nextRes] = await fetchPair(baseFields);
+  }
+
+  const { data: prevRow, error: prevErr } = prevRes;
+  const { data: nextRow, error: nextErr } = nextRes;
 
   if (prevErr && !isMissingRelationError(prevErr)) {
     console.error("getAdjacentColumns prev error:", prevErr.message);
@@ -343,7 +422,7 @@ export async function getAdjacentColumns(
       title: row.title,
       slug: row.slug,
       publishedAt: row.published_at || row.created_at,
-      authorName: rawAuthor?.name || null,
+      authorName: rawAuthor?.name || row.guest_author_name?.trim() || null,
     };
   }
 

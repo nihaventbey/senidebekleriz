@@ -86,6 +86,16 @@ export async function createColumn(
   const rawContent = String(formData.get("content") || "").trim();
   const rawCategory = String(formData.get("category") || "edebiyat").trim();
   const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const isGuestMode = rawAuthorId === "__guest__";
+  const guestAuthorName = isGuestMode
+    ? String(formData.get("guest_author_name") || "").trim() || null
+    : null;
+  const guestAuthorRole = isGuestMode
+    ? String(formData.get("guest_author_role") || "").trim() || null
+    : null;
+  const guestAuthorBio = isGuestMode
+    ? String(formData.get("guest_author_bio") || "").trim() || null
+    : null;
   const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
   const rawMetaTitle = String(formData.get("meta_title") || "").trim();
   const rawMetaDesc = String(formData.get("meta_description") || "").trim();
@@ -102,6 +112,9 @@ export async function createColumn(
   if (!rawContent) {
     return { success: false, error: "Yazı metni zorunludur." };
   }
+  if (isGuestMode && !guestAuthorName) {
+    return { success: false, error: "Profilsiz yazar seçiliyse ad soyad zorunludur." };
+  }
 
   const cleanTitle =
     cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)) || rawTitle;
@@ -114,13 +127,13 @@ export async function createColumn(
     ? rawCategory
     : "edebiyat";
   const authorId =
-    rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+    rawAuthorId && rawAuthorId !== "none" && !isGuestMode ? rawAuthorId : null;
 
   const authorInfo = await resolveAuthorInfo(authorId);
   const now = new Date();
   const richSlugBase = buildColumnSlugBase({
     title: cleanTitle,
-    authorName: authorInfo?.name || null,
+    authorName: authorInfo?.name || guestAuthorName || null,
     date: now,
   });
   const slug = await allocateUniqueColumnSlug(rawSlug || richSlugBase);
@@ -149,32 +162,59 @@ export async function createColumn(
     ? formatSeoDescription(rawMetaDesc, SEO_LIMITS.metaDescription.max) || null
     : null;
 
-  const { data, error } = await supabaseAdmin
+  const baseInsert = {
+    title: cleanTitle,
+    slug,
+    subtitle,
+    summary,
+    content: cleanContent,
+    category,
+    author_id: authorId,
+    cover_image: coverImage,
+    meta_title: metaTitle,
+    meta_description: metaDescription,
+    is_published: isPublished,
+    is_featured: isFeatured,
+    published_at: isPublished ? new Date().toISOString() : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("editorial_columns")
     .insert({
-      title: cleanTitle,
-      slug,
-      subtitle,
-      summary,
-      content: cleanContent,
-      category,
-      author_id: authorId,
-      cover_image: coverImage,
-      meta_title: metaTitle,
-      meta_description: metaDescription,
-      is_published: isPublished,
-      is_featured: isFeatured,
-      published_at: isPublished ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
+      ...baseInsert,
+      guest_author_name: guestAuthorName,
+      guest_author_role: guestAuthorRole,
+      guest_author_bio: guestAuthorBio,
     })
     .select("slug")
     .single();
 
-  if (error) {
-    if (error.code === "23505") {
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("guest_author_")
+  ) {
+    if (guestAuthorName) {
+      return {
+        success: false,
+        error: "Profilsiz yazar bilgileri için Supabase SQL Editor'da 'supabase/migrations/028_external_and_guest_authors.sql' dosyasını çalıştırın.",
+      };
+    }
+    const retry = await supabaseAdmin
+      .from("editorial_columns")
+      .insert(baseInsert)
+      .select("slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
+    if (error?.code === "23505") {
       return { success: false, error: "Bu URL slug zaten kullanımda." };
     }
-    return { success: false, error: formatColumnDbError(error.message) };
+    return { success: false, error: formatColumnDbError(error?.message || "Kaydedilemedi") };
   }
 
   const authorSlug = authorInfo?.slug || null;
@@ -195,6 +235,16 @@ export async function updateColumn(
   const rawContent = String(formData.get("content") || "").trim();
   const rawCategory = String(formData.get("category") || "edebiyat").trim();
   const rawAuthorId = String(formData.get("author_id") || "").trim();
+  const isGuestMode = rawAuthorId === "__guest__";
+  const guestAuthorName = isGuestMode
+    ? String(formData.get("guest_author_name") || "").trim() || null
+    : null;
+  const guestAuthorRole = isGuestMode
+    ? String(formData.get("guest_author_role") || "").trim() || null
+    : null;
+  const guestAuthorBio = isGuestMode
+    ? String(formData.get("guest_author_bio") || "").trim() || null
+    : null;
   const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
   const rawMetaTitle = String(formData.get("meta_title") || "").trim();
   const rawMetaDesc = String(formData.get("meta_description") || "").trim();
@@ -211,6 +261,9 @@ export async function updateColumn(
   if (!rawContent) {
     return { success: false, error: "Yazı metni zorunludur." };
   }
+  if (isGuestMode && !guestAuthorName) {
+    return { success: false, error: "Profilsiz yazar seçiliyse ad soyad zorunludur." };
+  }
 
   const cleanTitle =
     cleanPublisherText(stripHtmlAndBoilerplate(rawTitle)) || rawTitle;
@@ -223,7 +276,7 @@ export async function updateColumn(
     ? rawCategory
     : "edebiyat";
   const authorId =
-    rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
+    rawAuthorId && rawAuthorId !== "none" && !isGuestMode ? rawAuthorId : null;
 
   const slug = await allocateUniqueColumnSlug(
     rawSlug || cleanTitle || originalSlug,
@@ -267,30 +320,58 @@ export async function updateColumn(
     ? formatSeoDescription(rawMetaDesc, SEO_LIMITS.metaDescription.max) || null
     : null;
 
-  const { data, error } = await supabaseAdmin
+  const baseUpdate = {
+    title: cleanTitle,
+    slug,
+    subtitle,
+    summary,
+    content: cleanContent,
+    category,
+    author_id: authorId,
+    cover_image: coverImage,
+    meta_title: metaTitle,
+    meta_description: metaDescription,
+    is_published: isPublished,
+    is_featured: isFeatured,
+    published_at: publishedAt,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("editorial_columns")
     .update({
-      title: cleanTitle,
-      slug,
-      subtitle,
-      summary,
-      content: cleanContent,
-      category,
-      author_id: authorId,
-      cover_image: coverImage,
-      meta_title: metaTitle,
-      meta_description: metaDescription,
-      is_published: isPublished,
-      is_featured: isFeatured,
-      published_at: publishedAt,
-      updated_at: new Date().toISOString(),
+      ...baseUpdate,
+      guest_author_name: guestAuthorName,
+      guest_author_role: guestAuthorRole,
+      guest_author_bio: guestAuthorBio,
     })
     .eq("slug", originalSlug)
     .select("slug")
     .single();
 
-  if (error) {
-    return { success: false, error: formatColumnDbError(error.message) };
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("guest_author_")
+  ) {
+    if (guestAuthorName) {
+      return {
+        success: false,
+        error: "Profilsiz yazar bilgileri için Supabase SQL Editor'da 'supabase/migrations/028_external_and_guest_authors.sql' dosyasını çalıştırın.",
+      };
+    }
+    const retry = await supabaseAdmin
+      .from("editorial_columns")
+      .update(baseUpdate)
+      .eq("slug", originalSlug)
+      .select("slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
+    return { success: false, error: formatColumnDbError(error?.message || "Güncellenemedi") };
   }
 
   const [newAuthorSlug, oldAuthorSlug] = await Promise.all([

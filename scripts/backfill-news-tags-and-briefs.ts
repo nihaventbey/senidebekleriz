@@ -30,7 +30,7 @@ const SCHEMA: Record<string, unknown> = {
 
 const SYSTEM_PROMPT = `Sen "Seni de Bekleriz" kültür-sanat yayınının kıdemli editörüsün.
 Verilen yayınlanmış Türkçe haber metninden:
-1. tags: 3-5 adet somut, metinde gerçekten geçen konu/varlık etiketi üret (müze, antik kent, festival, kurum, yönetmen/sanatçı, edebiyat akımı, eser adı). Jenerik kelimeleri ("haber", "gündem", "türkiye", "kültür", "sanat", "son dakika", "etkinlik") KESİNLİKLE ekleme.
+1. tags: 3-5 adet somut konu/varlık etiketi üret (müze, antik kent, festival, kurum, yönetmen/sanatçı, edebiyat akımı, eser adı). KRİTİK: Her etiket MUTLAKA haber metninin içinde birebir geçen bir ifade olmalıdır (metin içi otomatik linkleme bu ifadelerle çalışır). Jenerik kelimeleri ("haber", "gündem", "türkiye", "kültür", "sanat", "son dakika", "etkinlik") KESİNLİKLE ekleme.
 2. key_points: BBC Türkçe / T24 tarzında sabırsız okuyucu için 3-4 adet tek cümlelik, birbirini ve spotu tekrar etmeyen, somut bilgi (ne, nerede, ne zaman, öne çıkan isim/rakam/sonuç) içeren madde yaz. Her madde nokta ile bitmeli.`;
 
 function sleep(ms: number) {

@@ -700,11 +700,12 @@ html[data-site-motion="reduce"] *::after {
     display: none;
   }
 
-  .editorial-topic-link {
+  .editorial-topic-link,
+  .markdown-content a.editorial-topic-link {
     color: var(--primary);
     font-weight: 600;
     text-decoration: underline;
-    text-decoration-color: color-mix(in oklch, var(--primary) 45%, transparent);
+    text-decoration-color: color-mix(in oklch, var(--primary) 50%, transparent);
     text-underline-offset: 3px;
     text-decoration-thickness: 1.5px;
     transition: text-decoration-color 150ms ease, background-color 150ms ease;
@@ -712,9 +713,10 @@ html[data-site-motion="reduce"] *::after {
     padding-inline: 0.08rem;
   }
 
-  .editorial-topic-link:hover {
+  .editorial-topic-link:hover,
+  .markdown-content a.editorial-topic-link:hover {
     text-decoration-color: var(--primary);
-    background-color: color-mix(in oklch, var(--primary) 10%, transparent);
+    background-color: color-mix(in oklch, var(--primary) 12%, transparent);
   }
 
   .editorial-inline-related {

@@ -13,9 +13,9 @@ export function NewsBriefCard({
   readingTimeMinutes,
 }: NewsBriefCardProps) {
   const hasKeyPoints = keyPoints.length > 0;
-  const hasToc = sections.length >= 3;
+  const hasSections = sections.length >= 2;
 
-  if (!hasKeyPoints && !hasToc) {
+  if (!hasKeyPoints && !hasSections) {
     return null;
   }
 
@@ -24,94 +24,119 @@ export function NewsBriefCard({
       {hasKeyPoints ? (
         <section
           aria-label="Haberin kısa özeti ve öne çıkanlar"
-          className="rounded-2xl border border-primary/20 border-l-4 border-l-primary bg-primary/[0.035] p-5 shadow-xs dark:bg-primary/[0.06] sm:p-6"
+          className="rounded-2xl border border-primary/25 border-l-4 border-l-primary bg-primary/[0.04] p-5 shadow-xs dark:bg-primary/[0.07] sm:p-6"
         >
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-primary/12 text-primary">
-                <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/14 text-primary">
+                <ListChecks className="h-4 w-4" aria-hidden="true" />
               </span>
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-primary">
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-primary sm:text-[13px]">
                 Kısa Özet · Öne Çıkanlar
               </h2>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-background/80 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/60">
-              <Clock className="h-3 w-3" aria-hidden="true" />
-              Tamamı {readingTimeMinutes} dk
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-xs font-medium text-muted-foreground ring-1 ring-border/70">
+              <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Tamamı {readingTimeMinutes} dk</span>
             </span>
           </div>
 
-          <ul className="space-y-2.5">
+          <ul className="space-y-3">
             {keyPoints.map((point, index) => (
               <li
                 key={index}
-                className="flex items-start gap-2.5 text-sm leading-relaxed text-foreground sm:text-[15px]"
+                className="flex items-start gap-3 text-[15px] leading-relaxed text-foreground sm:text-base"
               >
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/12 text-[11px] font-bold text-primary"
+                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/14 text-xs font-bold text-primary"
                 >
                   {index + 1}
                 </span>
-                <span>{point}</span>
+                <span className="min-w-0 flex-1">{point}</span>
               </li>
             ))}
           </ul>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-primary/15 pt-3.5">
+          {hasSections && (
+            <div className="mt-5 border-t border-primary/15 pt-4">
+              <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                <ListTree className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>Bu Haberde Neler Var?</span>
+              </p>
+              <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {sections.map((section, idx) => (
+                  <li key={section.id} className="min-w-0">
+                    <a
+                      href={`#${section.id}`}
+                      className="flex min-w-0 items-start gap-2.5 rounded-xl border border-border/70 bg-background/85 px-3 py-2 text-xs font-semibold leading-snug text-foreground transition-colors hover:border-primary/45 hover:text-primary sm:text-[13px]"
+                    >
+                      <span className="shrink-0 font-mono text-[11px] font-bold text-primary">
+                        {String(idx + 1).padStart(2, "0")}.
+                      </span>
+                      <span className="min-w-0 break-words">{section.title}</span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-primary/15 pt-4">
             <a
               href="#haberin-detayi"
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90 sm:text-[13px]"
             >
               <span>Haberin Detayına İn</span>
               <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
-
-            {hasToc && (
-              <div className="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
-                <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">
-                  Bölümler:
-                </span>
-                {sections.map((section) => (
-                  <a
-                    key={section.id}
-                    href={`#${section.id}`}
-                    className="shrink-0 rounded-full border border-border/70 bg-background/80 px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
-                  >
-                    {section.title}
-                  </a>
-                ))}
-              </div>
-            )}
           </div>
         </section>
       ) : (
         <nav
-          aria-label="Haber bölümleri"
-          className="flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between"
+          aria-label="Bu haberde neler var"
+          className="rounded-2xl border border-border/75 border-l-4 border-l-primary bg-muted/30 p-4 shadow-xs sm:p-5"
         >
-          <div className="flex min-w-0 items-center gap-2 overflow-x-auto pb-0.5">
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              <ListTree className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              Bölümler:
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <ListTree className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-foreground sm:text-[13px]">
+                Bu Haberde Neler Var?
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>{readingTimeMinutes} dk okuma</span>
             </span>
-            {sections.map((section) => (
-              <a
-                key={section.id}
-                href={`#${section.id}`}
-                className="shrink-0 rounded-full border border-border/70 bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
-              >
-                {section.title}
-              </a>
-            ))}
           </div>
-          <a
-            href="#haberin-detayi"
-            className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary hover:underline"
-          >
-            <span>Haberin Detayı</span>
-            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+
+          <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {sections.map((section, idx) => (
+              <li key={section.id} className="min-w-0">
+                <a
+                  href={`#${section.id}`}
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border border-border/70 bg-background px-3 py-2.5 text-xs font-semibold leading-snug text-foreground transition-colors hover:border-primary/45 hover:text-primary sm:text-[13px]"
+                >
+                  <span className="shrink-0 font-mono text-[11px] font-bold text-primary">
+                    {String(idx + 1).padStart(2, "0")}.
+                  </span>
+                  <span className="min-w-0 break-words">{section.title}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-3.5 border-t border-border/60 pt-3">
+            <a
+              href="#haberin-detayi"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+            >
+              <span>Haberin Detayına İn</span>
+              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
         </nav>
       )}
 

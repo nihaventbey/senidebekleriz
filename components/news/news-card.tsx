@@ -128,11 +128,11 @@ export function FeaturedNewsHero({ newsList }: { newsList: PublicNewsArticle[] }
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
-      {/* Main Big Headline */}
-      <div className="relative group overflow-hidden rounded-3xl border border-border/60 bg-card lg:col-span-8 shadow-sm flex flex-col justify-end min-h-[380px] sm:min-h-[460px]">
+      {/* Main Big Headline (Mobil: split kart, Masaüstü: tam alan overlay) */}
+      <div className="relative group flex flex-col overflow-hidden rounded-3xl border border-border/60 bg-card shadow-sm lg:col-span-8 sm:min-h-[460px] sm:justify-end">
         <Link
           href={mainHref}
-          className="absolute inset-0 z-10 block overflow-hidden"
+          className="relative z-10 block aspect-[16/10] w-full shrink-0 overflow-hidden bg-muted sm:absolute sm:inset-0 sm:aspect-auto sm:h-full"
           aria-label={main.title}
         >
           {mainCover.src ? (
@@ -140,6 +140,7 @@ export function FeaturedNewsHero({ newsList }: { newsList: PublicNewsArticle[] }
               src={mainCover.src}
               alt={main.title}
               style={{ objectPosition: mainCover.objectPosition }}
+              fetchPriority="high"
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
           ) : (
@@ -150,11 +151,14 @@ export function FeaturedNewsHero({ newsList }: { newsList: PublicNewsArticle[] }
               iconSize="lg"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/10" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent sm:from-black/90 sm:via-black/40 sm:to-transparent" />
+          <Badge className="absolute left-3 top-3 border-0 bg-primary text-[10px] font-bold text-primary-foreground shadow-xs sm:hidden">
+            🔥 Öne Çıkan
+          </Badge>
         </Link>
 
-        <div className="relative z-20 p-6 sm:p-8 md:p-10 space-y-3 text-white pointer-events-none">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="relative z-20 space-y-2.5 p-4 sm:space-y-3 sm:p-8 sm:text-white sm:pointer-events-none md:p-10">
+          <div className="hidden flex-wrap items-center gap-2 sm:flex">
             <Badge className="bg-primary text-primary-foreground font-semibold text-xs px-3 py-1">
               🔥 Öne Çıkan Vitrin
             </Badge>
@@ -168,22 +172,29 @@ export function FeaturedNewsHero({ newsList }: { newsList: PublicNewsArticle[] }
             )}
           </div>
 
-          <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black leading-tight tracking-tight">
-            <Link href={mainHref} className="pointer-events-auto hover:underline block">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-muted-foreground sm:hidden">
+            <span className="font-bold text-primary">
+              {NEWS_CATEGORY_LABELS[main.category] || "Kültür"}
+            </span>
+            {main.cityName && <span>{main.cityName}</span>}
+          </div>
+
+          <h1 className="text-lg font-black leading-snug tracking-tight text-foreground sm:text-2xl sm:leading-tight sm:text-white md:text-3xl lg:text-4xl">
+            <Link href={mainHref} className="block hover:underline sm:pointer-events-auto">
               {main.title}
             </Link>
           </h1>
 
-          <p className="text-xs sm:text-sm md:text-base text-white/85 line-clamp-2 max-w-2xl leading-relaxed">
-            <Link href={mainHref} className="pointer-events-auto hover:text-white block">
+          <p className="line-clamp-2 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm sm:text-white/85 md:text-base">
+            <Link href={mainHref} className="block hover:text-foreground sm:pointer-events-auto sm:hover:text-white">
               {main.summary}
             </Link>
           </p>
 
-          <div className="flex items-center gap-4 text-xs text-white/70 pt-2">
+          <div className="flex items-center gap-3 pt-1 text-[11px] text-muted-foreground sm:gap-4 sm:pt-2 sm:text-xs sm:text-white/75">
             <span>{formatNewsDate(main.publishedAt)}</span>
             <span>•</span>
-            <span>{estimateReadingTime(main.content)} dakika okuma</span>
+            <span>{estimateReadingTime(main.content)} dk okuma</span>
           </div>
         </div>
       </div>

@@ -31,12 +31,19 @@ export type TopicArticleItem = {
   coverImage: string | null;
 };
 
+export type TopicRelatedLink = {
+  slug: string;
+  label: string;
+  count: number;
+};
+
 export type TopicHubData = {
   slug: string;
   label: string;
   news: PublicNewsArticle[];
   events: TopicEventItem[];
   articles: TopicArticleItem[];
+  relatedTopics: TopicRelatedLink[];
   totalCount: number;
   isIndexable: boolean;
 };
@@ -244,12 +251,36 @@ export const getTopicHubBySlug = cache(
       return null;
     }
 
+    // Aggregate co-occurring topics across matched news articles
+    const relatedAgg = new Map<string, { label: string; count: number }>();
+    for (const item of news) {
+      for (let i = 0; i < item.tagSlugs.length; i++) {
+        const s = item.tagSlugs[i];
+        if (!s || s === cleanSlug) continue;
+        const lbl = item.tags[i]?.trim() || humanizeTopicSlug(s);
+        const existing = relatedAgg.get(s);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          relatedAgg.set(s, { label: lbl, count: 1 });
+        }
+      }
+    }
+    const relatedTopics: TopicRelatedLink[] = Array.from(relatedAgg.entries())
+      .map(([s, val]) => ({ slug: s, label: val.label, count: val.count }))
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        return a.label.localeCompare(b.label, "tr");
+      })
+      .slice(0, 10);
+
     return {
       slug: cleanSlug,
       label,
       news,
       events,
       articles,
+      relatedTopics,
       totalCount,
       isIndexable: totalCount >= TOPIC_INDEX_MIN_ITEMS,
     };

@@ -11,11 +11,26 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 async function main() {
   const rebalanceAll = process.argv.includes("--all");
 
-  const { data: authors, error: authorsErr } = await supabaseAdmin
+  let authorsRes = await supabaseAdmin
     .from("authors")
-    .select("id, name, slug, is_active")
+    .select("id, name, slug, is_active, show_in_directory")
     .eq("is_active", true)
+    .eq("show_in_directory", true)
     .order("created_at", { ascending: true });
+
+  if (
+    authorsRes.error &&
+    authorsRes.error.code === "42703" &&
+    (authorsRes.error.message || "").includes("show_in_directory")
+  ) {
+    authorsRes = (await supabaseAdmin
+      .from("authors")
+      .select("id, name, slug, is_active")
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })) as typeof authorsRes;
+  }
+
+  const { data: authors, error: authorsErr } = authorsRes;
 
   if (authorsErr) throw new Error(`authors sorgu hatası: ${authorsErr.message}`);
   if (!authors || authors.length === 0) {

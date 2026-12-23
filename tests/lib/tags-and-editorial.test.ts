@@ -107,6 +107,22 @@ describe("editorial HTML enhancement & in-text topic auto-linking", () => {
     expect(matches).toHaveLength(5);
   });
 
+  it("matches Turkish İ/i and I/ı case-folding and common Turkish suffixes inside body text", () => {
+    const html =
+      "<p>istanbul film festivalinde ödüller sahiplerini buldu. ışık ve gölge sergisi büyük ilgi gördü.</p>";
+    const linked = autoLinkTopicsInHtml(html, [
+      { label: "İstanbul Film Festivali", slug: "istanbul-film-festivali" },
+      { label: "Işık ve Gölge", slug: "isik-ve-golge" },
+    ]);
+
+    expect(linked).toContain(
+      '<a href="/konu/istanbul-film-festivali" class="editorial-topic-link" data-topic-slug="istanbul-film-festivali">istanbul film festivali</a>nde'
+    );
+    expect(linked).toContain(
+      '<a href="/konu/isik-ve-golge" class="editorial-topic-link" data-topic-slug="isik-ve-golge">ışık ve gölge</a>'
+    );
+  });
+
   it("extracts H2 TOC sections with deterministic IDs and injects inline related box before 2nd H2", () => {
     const rawHtml =
       "<p>Giriş paragrafı.</p><h2>Kazı Çalışmaları</h2><p>Detaylar burada.</p><h2>Tarihsel Önem</h2><p>Arka plan ve bağlam.</p>";

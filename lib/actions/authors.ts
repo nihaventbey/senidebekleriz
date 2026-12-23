@@ -96,6 +96,11 @@ export async function createAuthor(
     isActiveRaw === null
       ? true
       : isActiveRaw === "on" || isActiveRaw === "true";
+  const showInDirRaw = formData.get("show_in_directory");
+  const showInDirectory =
+    showInDirRaw === null
+      ? true
+      : showInDirRaw === "on" || showInDirRaw === "true";
 
   if (!name || name.length < 2) {
     return { success: false, error: "Yazar adı en az 2 karakter olmalıdır." };
@@ -104,30 +109,46 @@ export async function createAuthor(
   const slug = await allocateUniqueAuthorSlug(rawSlug || name);
   const avatarUrl = await ensureStoredCoverImage(avatarRaw, "authors", slug);
 
-  const { data, error } = await supabaseAdmin
+  const basePayload = {
+    name,
+    slug,
+    role_title: roleTitle,
+    bio,
+    avatar_url: avatarUrl,
+    specialty,
+    website_url: websiteUrl,
+    instagram_handle: instagram ? instagram.handle.replace(/^@/, "") : null,
+    x_handle: xSocial ? xSocial.handle.replace(/^@/, "") : null,
+    is_active: isActive,
+    sort_order: sortOrder,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("authors")
-    .insert({
-      name,
-      slug,
-      role_title: roleTitle,
-      bio,
-      avatar_url: avatarUrl,
-      specialty,
-      website_url: websiteUrl,
-      instagram_handle: instagram ? instagram.handle.replace(/^@/, "") : null,
-      x_handle: xSocial ? xSocial.handle.replace(/^@/, "") : null,
-      is_active: isActive,
-      sort_order: sortOrder,
-      updated_at: new Date().toISOString(),
-    })
+    .insert({ ...basePayload, show_in_directory: showInDirectory })
     .select("id, slug")
     .single();
 
-  if (error) {
-    if (error.code === "23505") {
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("show_in_directory")
+  ) {
+    const retry = await supabaseAdmin
+      .from("authors")
+      .insert(basePayload)
+      .select("id, slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
+    if (error?.code === "23505") {
       return { success: false, error: "Bu yazar URL slug'ı zaten kullanımda." };
     }
-    return { success: false, error: formatAuthorDbError(error.message) };
+    return { success: false, error: formatAuthorDbError(error?.message || "Yazar kaydedilemedi") };
   }
 
   revalidateAuthorPaths(data.slug);
@@ -161,6 +182,11 @@ export async function updateAuthor(
   const sortOrder = parseInt(String(formData.get("sort_order") || "0"), 10) || 0;
   const isActive =
     formData.get("is_active") === "on" || formData.get("is_active") === "true";
+  const showInDirRaw = formData.get("show_in_directory");
+  const showInDirectory =
+    showInDirRaw === null
+      ? true
+      : showInDirRaw === "on" || showInDirRaw === "true";
 
   if (!name || name.length < 2) {
     return { success: false, error: "Yazar adı en az 2 karakter olmalıdır." };
@@ -175,28 +201,45 @@ export async function updateAuthor(
   const slug = await allocateUniqueAuthorSlug(rawSlug || name, id);
   const avatarUrl = await ensureStoredCoverImage(avatarRaw, "authors", slug);
 
-  const { data, error } = await supabaseAdmin
+  const basePayload = {
+    name,
+    slug,
+    role_title: roleTitle,
+    bio,
+    avatar_url: avatarUrl,
+    specialty,
+    website_url: websiteUrl,
+    instagram_handle: instagram ? instagram.handle.replace(/^@/, "") : null,
+    x_handle: xSocial ? xSocial.handle.replace(/^@/, "") : null,
+    is_active: isActive,
+    sort_order: sortOrder,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("authors")
-    .update({
-      name,
-      slug,
-      role_title: roleTitle,
-      bio,
-      avatar_url: avatarUrl,
-      specialty,
-      website_url: websiteUrl,
-      instagram_handle: instagram ? instagram.handle.replace(/^@/, "") : null,
-      x_handle: xSocial ? xSocial.handle.replace(/^@/, "") : null,
-      is_active: isActive,
-      sort_order: sortOrder,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ ...basePayload, show_in_directory: showInDirectory })
     .eq("id", id)
     .select("id, slug")
     .single();
 
-  if (error) {
-    return { success: false, error: formatAuthorDbError(error.message) };
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("show_in_directory")
+  ) {
+    const retry = await supabaseAdmin
+      .from("authors")
+      .update(basePayload)
+      .eq("id", id)
+      .select("id, slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) {
+    return { success: false, error: formatAuthorDbError(error?.message || "Yazar güncellenemedi") };
   }
 
   revalidateAuthorPaths(data.slug, existing?.slug);

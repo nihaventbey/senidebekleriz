@@ -38,6 +38,7 @@ export default async function EditAuthorPage({ params }: Props) {
         instagram_handle: author.instagram_handle,
         x_handle: author.x_handle,
         is_active: author.is_active,
+        show_in_directory: author.show_in_directory,
         sort_order: author.sort_order,
       }}
     />

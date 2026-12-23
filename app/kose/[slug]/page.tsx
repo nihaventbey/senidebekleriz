@@ -201,7 +201,7 @@ export default async function ColumnDetailPage({ params }: Props) {
                   size="md"
                 />
                 <div className="min-w-0 flex-1">
-                  {column.author.isActive ? (
+                  {column.author.isActive && column.author.slug ? (
                     <Link
                       href={`/kose/yazar/${column.author.slug}`}
                       className="text-sm font-bold hover:underline"
@@ -217,15 +217,18 @@ export default async function ColumnDetailPage({ params }: Props) {
                       {column.author.name}
                     </p>
                   )}
-                  <p
-                    className="truncate text-xs"
-                    style={{ color: "var(--reader-muted)" }}
-                  >
-                    {column.author.roleTitle}
-                    {column.author.specialty ? ` · ${column.author.specialty}` : ""}
-                  </p>
+                  {(column.author.roleTitle || column.author.specialty) && (
+                    <p
+                      className="truncate text-xs"
+                      style={{ color: "var(--reader-muted)" }}
+                    >
+                      {column.author.roleTitle}
+                      {column.author.roleTitle && column.author.specialty ? " · " : ""}
+                      {column.author.specialty || ""}
+                    </p>
+                  )}
                 </div>
-                {column.author.isActive && (
+                {column.author.isActive && column.author.slug && (
                   <Button variant="outline" size="sm" asChild className="text-xs shrink-0">
                     <Link href={`/kose/yazar/${column.author.slug}`}>
                       Tüm Yazıları
@@ -259,7 +262,7 @@ export default async function ColumnDetailPage({ params }: Props) {
         footerSlot={
           column.author ? (
             <aside aria-label="Yazar bilgisi">
-              {column.author.isActive ? (
+              {column.author.isActive && column.author.slug ? (
                 <Link
                   href={`/kose/yazar/${column.author.slug}`}
                   className="group flex flex-col gap-4 rounded-3xl border p-5 transition-all hover:-translate-y-0.5 hover:shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-6"
@@ -340,12 +343,22 @@ export default async function ColumnDetailPage({ params }: Props) {
                     <h2 className="font-serif text-lg font-bold">
                       {column.author.name}
                     </h2>
-                    <p
-                      className="text-xs"
-                      style={{ color: "var(--reader-muted)" }}
-                    >
-                      {column.author.roleTitle}
-                    </p>
+                    {column.author.roleTitle && (
+                      <p
+                        className="text-xs"
+                        style={{ color: "var(--reader-muted)" }}
+                      >
+                        {column.author.roleTitle}
+                      </p>
+                    )}
+                    {column.author.bio && (
+                      <p
+                        className="pt-1 text-xs leading-relaxed sm:text-sm"
+                        style={{ color: "var(--reader-muted)" }}
+                      >
+                        {column.author.bio}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

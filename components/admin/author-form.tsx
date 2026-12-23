@@ -30,6 +30,7 @@ type AuthorFormProps = {
     instagram_handle?: string | null;
     x_handle?: string | null;
     is_active?: boolean;
+    show_in_directory?: boolean;
     sort_order?: number;
   };
 };
@@ -60,6 +61,9 @@ export function AuthorForm({
     String(defaultValues.sort_order ?? 0)
   );
   const [isActive, setIsActive] = useState(defaultValues.is_active ?? true);
+  const [showInDirectory, setShowInDirectory] = useState(
+    defaultValues.show_in_directory ?? true
+  );
 
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
@@ -113,6 +117,7 @@ export function AuthorForm({
     formData.set("x_handle", xHandle.trim());
     formData.set("sort_order", sortOrder.trim() || "0");
     formData.set("is_active", activeState ? "true" : "false");
+    formData.set("show_in_directory", showInDirectory ? "true" : "false");
 
     startSaveTransition(async () => {
       try {
@@ -339,7 +344,16 @@ export function AuthorForm({
                 checked={isActive}
                 onCheckedChange={setIsActive}
                 label="Aktif Yazar Profili"
-                description="Açıkken /kose sayfasında görünür ve profil sayfası indekslenir"
+                description="Açıkken profil sayfası (/kose/yazar/...) yayında ve erişilebilir olur"
+              />
+
+              <SwitchControl
+                id="show_in_directory"
+                name="show_in_directory"
+                checked={showInDirectory}
+                onCheckedChange={setShowInDirectory}
+                label="Köşe Yazar Vitrininde Listele"
+                description="Kapatıldığında yazar Künye'de, /kose yazar şeridinde ve haber dağıtımında listelenmez; ancak yazılarında ve kendi profil sayfasında doğal yazar imzasıyla görünür."
               />
 
               <div className="space-y-1.5">

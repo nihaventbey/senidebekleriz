@@ -20,6 +20,7 @@ function makeAuthor(overrides: Partial<PublicAuthor>): PublicAuthor {
     instagramHandle: overrides.instagramHandle ?? null,
     xHandle: overrides.xHandle ?? null,
     isActive: overrides.isActive ?? true,
+    showInDirectory: overrides.showInDirectory ?? true,
     sortOrder: overrides.sortOrder ?? 0,
     columnCount: overrides.columnCount ?? 0,
     updatedAt: overrides.updatedAt || "2026-12-13T00:00:00Z",

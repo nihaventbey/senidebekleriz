@@ -92,12 +92,55 @@ export function autoLinkTopicsInHtml(
 
   if (ordered.length === 0) return html;
 
+const TURKISH_CHAR_CLASSES: Record<string, string> = {
+  i: "[iİ]",
+  "İ": "[iİ]",
+  "ı": "[ıI]",
+  I: "[ıI]",
+  "ğ": "[ğĞ]",
+  "Ğ": "[ğĞ]",
+  "ü": "[üÜ]",
+  "Ü": "[üÜ]",
+  "ş": "[şŞ]",
+  "Ş": "[şŞ]",
+  "ö": "[öÖ]",
+  "Ö": "[öÖ]",
+  "ç": "[çÇ]",
+  "Ç": "[çÇ]",
+};
+
+/**
+ * Builds a Turkish-aware case-insensitive regex matching exact entity/topic terms
+ * (handling İ/i, I/ı, Ğ/ğ, Ü/ü, Ş/ş, Ö/ö, Ç/ç) plus apostrophe or common Turkish
+ * inflectional endings so e.g. "İstanbul Film Festivali" links cleanly in
+ * "istanbul film festivali'nde" or "İstanbul Film Festivalinde".
+ */
+function buildTurkishTermRegex(label: string): RegExp {
+  const normalized = label.trim().replace(/\s+/g, " ");
+  let pattern = "";
+  for (const ch of normalized) {
+    if (ch === " ") {
+      pattern += "\\s+";
+    } else if (TURKISH_CHAR_CLASSES[ch]) {
+      pattern += TURKISH_CHAR_CLASSES[ch];
+    } else if (/[a-zA-Z]/.test(ch)) {
+      pattern += `[${ch.toLowerCase()}${ch.toUpperCase()}]`;
+    } else {
+      pattern += escapeRegExp(ch);
+    }
+  }
+
+  const endBoundary =
+    normalized.length >= 5
+      ? "(?=['’]|(?:l[ae]r)?(?:n[ıiİIuü]n|n[ıiİIuü]m|[ıiİIuü]n|[ıiİIuü]m|n[dt][ae]n?|d[ae]n?|t[ae]n?|y[ae]|y[ıiİIuü]|[ae]|[ıiİIuü])?(?![\\p{L}\\p{N}]))"
+      : "(?![\\p{L}\\p{N}])";
+
+  return new RegExp(`(?<![\\p{L}\\p{N}])(${pattern})${endBoundary}`, "u");
+}
+
   const regexBySlug = new Map<string, RegExp>();
   for (const cand of ordered) {
-    regexBySlug.set(
-      cand.slug,
-      new RegExp(`(?<![\\p{L}\\p{N}])(${escapeRegExp(cand.label)})(?![\\p{L}\\p{N}])`, "iu")
-    );
+    regexBySlug.set(cand.slug, buildTurkishTermRegex(cand.label));
   }
 
   const tokens = html.split(/(<[^>]+>)/g);

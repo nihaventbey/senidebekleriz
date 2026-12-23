@@ -23,6 +23,8 @@ import { AuthorAvatar } from "@/components/columns/author-avatar";
 import { COLUMN_CATEGORY_LABELS } from "@/lib/columns/categories";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
+import { NEWS_CATEGORY_LABELS } from "@/lib/taxonomy/news-categories";
+import { EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
 
 type Props = {
   featuredNews: PublicNewsArticle[];
@@ -56,27 +58,6 @@ function formatDate(iso: string | null) {
   });
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  arkeoloji: "Arkeoloji & Kazı",
-  restorasyon: "Tarihi Miras & Restorasyon",
-  muze_sergi: "Müze & Sergi",
-  sinema: "Sinema & Görsel Sanatlar",
-  edebiyat: "Edebiyat & Kitap",
-  kultur_sanat: "Kültür & Sanat",
-  festival_haberleri: "Festival Gündemi",
-  genel: "Genel Kültür",
-};
-
-const EVENT_TYPE_LABELS: Record<string, string> = {
-  tiyatro: "Tiyatro",
-  konser: "Konser",
-  sergi: "Sergi",
-  festival: "Festival",
-  edebiyat: "İmza Günü & Söyleşi",
-  duyuru: "Kültür Duyurusu",
-  diger: "Kültür Etkinliği",
-};
-
 export function buildVitrinSlides(
   featuredNews: PublicNewsArticle[],
   featuredEvents: PublicEvent[] = [],
@@ -89,7 +70,7 @@ export function buildVitrinSlides(
     summary: n.summary,
     href: `/haber/${n.slug}`,
     coverImage: n.coverImage,
-    categoryLabel: CATEGORY_LABELS[n.category] || "Kültür Haberi",
+    categoryLabel: NEWS_CATEGORY_LABELS[n.category] || "Kültür Haberi",
     cityName: n.cityName,
     dateLabel: formatDate(n.publishedAt),
     sortTime: new Date(n.publishedAt).getTime() || 0,
@@ -320,12 +301,12 @@ export function EditorialHero({
                       role="group"
                       aria-roledescription="slide"
                       aria-label={`${idx + 1} / ${slideCount}: ${slide.title}`}
-                      className="group relative flex-[0_0_100%] w-full snap-center flex flex-col justify-end overflow-hidden min-h-[340px] sm:min-h-[430px]"
+                      className="group relative flex flex-[0_0_100%] w-full snap-center flex-col overflow-hidden bg-card sm:min-h-[430px] sm:justify-end"
                     >
-                      {/* Tam Tıklanabilir Görsel Katmanı */}
+                      {/* Mobil: tamamen açık 16:10 üst görsel; Masaüstü: tam alan arka plan */}
                       <Link
                         href={slide.href}
-                        className="absolute inset-0 z-10 block overflow-hidden bg-muted focus-visible:outline-none"
+                        className="relative z-10 block aspect-[16/10] w-full shrink-0 overflow-hidden bg-muted focus-visible:outline-none sm:absolute sm:inset-0 sm:aspect-auto sm:h-full"
                         aria-label={slide.title}
                       >
                         {cover.src ? (
@@ -346,66 +327,100 @@ export function EditorialHero({
                             iconSize="lg"
                           />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/10" />
+                        {/* Mobilde hafif köşe vurgusu, masaüstünde alt odaklı yumuşak scrim */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent sm:from-black/90 sm:via-black/35 sm:to-transparent" />
+
+                        {/* Mobilde görsel üstünde sadece tek kompakt rozet */}
+                        <Badge
+                          className={`absolute left-3 top-3 border-0 text-[10px] font-extrabold shadow-xs sm:hidden ${
+                            isEvent
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-primary text-primary-foreground"
+                          }`}
+                        >
+                          {isEvent ? "🎭 ETKİNLİK" : "🔥 VİTRİN"}
+                        </Badge>
                       </Link>
 
-                      {/* Tam Tıklanabilir Başlık, Özet ve Etiket Katmanı */}
-                      <div className="relative z-20 p-5 sm:p-7 md:p-8 space-y-2.5 pointer-events-none">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge
-                            className={
-                              isEvent
-                                ? "bg-amber-500 text-slate-950 font-extrabold text-[11px] border-0 shadow-xs"
-                                : "bg-primary text-primary-foreground font-extrabold text-[11px] border-0 shadow-xs"
-                            }
-                          >
-                            {isEvent ? "🎭 VİTRİN · ETKİNLİK" : "🔥 VİTRİN · HABER"}
-                          </Badge>
+                      {/* Masaüstü üst-sol rozetleri */}
+                      <div className="pointer-events-none hidden sm:flex sm:absolute sm:top-5 sm:left-7 sm:right-7 sm:z-20 sm:flex-wrap sm:items-center sm:gap-2">
+                        <Badge
+                          className={
+                            isEvent
+                              ? "bg-amber-500 text-slate-950 font-extrabold text-[11px] border-0 shadow-xs"
+                              : "bg-primary text-primary-foreground font-extrabold text-[11px] border-0 shadow-xs"
+                          }
+                        >
+                          {isEvent ? "🎭 VİTRİN · ETKİNLİK" : "🔥 VİTRİN · HABER"}
+                        </Badge>
 
-                          <Badge
-                            variant="outline"
-                            className="bg-black/55 text-white border-white/25 text-[11px] font-semibold backdrop-blur-xs"
-                          >
-                            {slide.categoryLabel}
-                          </Badge>
+                        <Badge
+                          variant="outline"
+                          className="bg-black/55 text-white border-white/25 text-[11px] font-semibold backdrop-blur-xs"
+                        >
+                          {slide.categoryLabel}
+                        </Badge>
 
-                          {slide.cityName && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-white/20 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                              <MapPin className="h-3 w-3" />
-                              {slide.cityName}
+                        {slide.cityName && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-black/50 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                            <MapPin className="h-3 w-3" />
+                            {slide.cityName}
+                          </span>
+                        )}
+
+                        {slide.dateLabel && (
+                          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-black/45 px-2.5 py-0.5 text-xs font-medium text-white/95 backdrop-blur-xs">
+                            <Calendar className="h-3 w-3" />
+                            {slide.dateLabel}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Metin alanı: Mobilde görselin ALTINDA ferah kart, Masaüstünde alt scrim üzerinde */}
+                      <div className="relative z-20 flex flex-1 flex-col justify-between space-y-2 p-4 sm:flex-none sm:space-y-2.5 sm:p-7 md:p-8 sm:pointer-events-none">
+                        <div className="space-y-1.5 sm:space-y-2">
+                          {/* Mobil kompakt meta satırı */}
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-muted-foreground sm:hidden">
+                            <span className="font-bold text-primary">
+                              {slide.categoryLabel}
                             </span>
-                          )}
+                            {slide.cityName && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <MapPin className="h-3 w-3 text-primary" />
+                                {slide.cityName}
+                              </span>
+                            )}
+                            {slide.dateLabel && (
+                              <span className="ml-auto inline-flex items-center gap-1">
+                                <Calendar className="h-3 w-3" />
+                                {slide.dateLabel}
+                              </span>
+                            )}
+                          </div>
 
-                          {slide.dateLabel && (
-                            <span className="text-xs text-white/85 font-medium ml-auto flex items-center gap-1">
-                              <Calendar className="h-3 w-3" />
-                              {slide.dateLabel}
-                            </span>
-                          )}
+                          <h2 className="line-clamp-2 text-lg font-extrabold leading-snug tracking-tight text-foreground sm:line-clamp-none sm:text-2xl sm:font-black sm:leading-tight sm:text-white sm:drop-shadow-sm md:text-3xl lg:text-4xl">
+                            <Link
+                              href={slide.href}
+                              className="block hover:underline focus-visible:underline sm:pointer-events-auto"
+                            >
+                              {slide.title}
+                            </Link>
+                          </h2>
+
+                          <p className="line-clamp-2 max-w-2xl text-xs font-normal leading-relaxed text-muted-foreground sm:text-sm sm:text-white/90 md:text-base">
+                            <Link
+                              href={slide.href}
+                              className="block hover:text-foreground sm:pointer-events-auto sm:hover:text-white"
+                            >
+                              {slide.summary}
+                            </Link>
+                          </p>
                         </div>
 
-                        <h2 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-black tracking-tight text-white leading-tight drop-shadow-sm">
+                        <div className="flex items-center justify-between gap-2 pt-1">
                           <Link
                             href={slide.href}
-                            className="pointer-events-auto hover:underline focus-visible:underline block"
-                          >
-                            {slide.title}
-                          </Link>
-                        </h2>
-
-                        <p className="line-clamp-2 text-xs sm:text-sm md:text-base text-white/90 leading-relaxed max-w-2xl font-normal">
-                          <Link
-                            href={slide.href}
-                            className="pointer-events-auto hover:text-white block"
-                          >
-                            {slide.summary}
-                          </Link>
-                        </p>
-
-                        <div className="pt-1 flex items-center justify-between">
-                          <Link
-                            href={slide.href}
-                            className="pointer-events-auto inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 transition-colors"
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-primary transition-colors hover:opacity-85 sm:pointer-events-auto sm:text-amber-300 sm:hover:text-amber-200"
                           >
                             <span>
                               {isEvent ? "Etkinlik Detayını Gör" : "Haberi Oku"}
@@ -414,7 +429,7 @@ export function EditorialHero({
                           </Link>
 
                           {slide.venueName && (
-                            <span className="text-[11px] text-white/75 truncate max-w-[200px]">
+                            <span className="max-w-[180px] truncate text-[11px] text-muted-foreground sm:max-w-[220px] sm:text-white/80">
                               📍 {slide.venueName}
                             </span>
                           )}
@@ -564,7 +579,7 @@ export function EditorialHero({
                           href={newsHref}
                           className="flex items-center gap-1.5 text-[11px] font-bold text-primary hover:underline"
                         >
-                          <span>{CATEGORY_LABELS[news.category] || "Kültür Haberi"}</span>
+                          <span>{NEWS_CATEGORY_LABELS[news.category] || "Kültür Haberi"}</span>
                           {news.cityName && (
                             <>
                               <span className="text-muted-foreground/40">·</span>
@@ -738,7 +753,7 @@ export function EditorialHero({
 
                       <div className="flex items-center justify-between text-[11px] font-semibold">
                         <Link href={itemHref} className="text-primary font-bold hover:underline">
-                          {CATEGORY_LABELS[item.category] || "Kültür Haberi"}
+                          {NEWS_CATEGORY_LABELS[item.category] || "Kültür Haberi"}
                         </Link>
                         <span className="text-muted-foreground font-normal">
                           {formatDate(item.publishedAt)}
