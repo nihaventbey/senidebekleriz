@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, ImageDown, Loader2, MessageCircle, Share2 } from "lucide-react";
 import { shareOrDownloadQuoteCard } from "@/lib/reading/quote-card-canvas";
+import {
+  cleanSelectedQuoteText,
+  getSafeSelectionRect,
+  isRangeWithinProse,
+} from "@/lib/reading/selection-utils";
 import { toast } from "@/lib/toast";
 
 type SelectionState = {
@@ -43,6 +48,24 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
+function getClampedProseRange(range: Range, container: HTMLElement): Range {
+  if (container.contains(range.commonAncestorContainer)) {
+    return range;
+  }
+
+  const clamped = range.cloneRange();
+  const bounds = document.createRange();
+  bounds.selectNodeContents(container);
+
+  if (clamped.compareBoundaryPoints(Range.START_TO_START, bounds) < 0) {
+    clamped.setStart(bounds.startContainer, bounds.startOffset);
+  }
+  if (clamped.compareBoundaryPoints(Range.END_TO_END, bounds) > 0) {
+    clamped.setEnd(bounds.endContainer, bounds.endOffset);
+  }
+  return clamped;
+}
+
 export function SelectionQuoteToolbar({
   title,
   path,
@@ -52,6 +75,7 @@ export function SelectionQuoteToolbar({
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [creatingCard, setCreatingCard] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const anchorScrollYRef = useRef<number>(0);
 
   const clearSelection = useCallback(() => {
     setSelection(null);
@@ -70,20 +94,25 @@ export function SelectionQuoteToolbar({
         return;
       }
 
-      const range = sel.getRangeAt(0);
-      if (!container.contains(range.commonAncestorContainer)) {
+      const rawRange = sel.getRangeAt(0);
+      if (!isRangeWithinProse(rawRange, container)) {
         setSelection(null);
         return;
       }
 
-      const text = sel.toString().replace(/\s+/g, " ").trim();
-      if (text.length < 18 || text.length > 360) {
+      const targetRange = getClampedProseRange(rawRange, container);
+      const rawText = container.contains(rawRange.commonAncestorContainer)
+        ? sel.toString()
+        : targetRange.toString();
+
+      const text = cleanSelectedQuoteText(rawText);
+      if (!text) {
         setSelection(null);
         return;
       }
 
-      const rect = range.getBoundingClientRect();
-      if (!rect || (rect.width === 0 && rect.height === 0)) {
+      const rect = getSafeSelectionRect(targetRange);
+      if (!rect) {
         setSelection(null);
         return;
       }
@@ -97,39 +126,57 @@ export function SelectionQuoteToolbar({
       );
       const preferredTop = rect.top - 52;
       const clampedTop =
-        preferredTop < 72 ? Math.min(window.innerHeight - 64, rect.bottom + 10) : preferredTop;
+        preferredTop < 72
+          ? Math.min(window.innerHeight - 64, rect.bottom + 10)
+          : preferredTop;
 
+      anchorScrollYRef.current = window.scrollY;
       setSelection({ text, top: clampedTop, left: clampedLeft });
     }
 
-    function scheduleMeasure() {
+    function scheduleMeasure(delay = 90) {
       if (timer !== null) window.clearTimeout(timer);
-      timer = window.setTimeout(measureSelection, 80);
+      timer = window.setTimeout(measureSelection, delay);
+    }
+
+    function onPointerUp() {
+      scheduleMeasure(80);
+    }
+
+    function onSelectionChange() {
+      scheduleMeasure(140);
     }
 
     function onPointerDown(e: PointerEvent) {
       if (toolbarRef.current?.contains(e.target as Node)) return;
-      // Clear shortly if user collapsed selection
       window.setTimeout(() => {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed) setSelection(null);
       }, 60);
     }
 
-    document.addEventListener("mouseup", scheduleMeasure);
-    document.addEventListener("touchend", scheduleMeasure, { passive: true });
-    document.addEventListener("keyup", scheduleMeasure);
+    function onScroll() {
+      if (Math.abs(window.scrollY - anchorScrollYRef.current) > 40) {
+        clearSelection();
+      }
+    }
+
+    document.addEventListener("mouseup", onPointerUp);
+    document.addEventListener("touchend", onPointerUp, { passive: true });
+    document.addEventListener("keyup", onPointerUp);
+    document.addEventListener("selectionchange", onSelectionChange);
     document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("scroll", clearSelection, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", clearSelection);
 
     return () => {
       if (timer !== null) window.clearTimeout(timer);
-      document.removeEventListener("mouseup", scheduleMeasure);
-      document.removeEventListener("touchend", scheduleMeasure);
-      document.removeEventListener("keyup", scheduleMeasure);
+      document.removeEventListener("mouseup", onPointerUp);
+      document.removeEventListener("touchend", onPointerUp);
+      document.removeEventListener("keyup", onPointerUp);
+      document.removeEventListener("selectionchange", onSelectionChange);
       document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("scroll", clearSelection);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", clearSelection);
     };
   }, [clearSelection]);

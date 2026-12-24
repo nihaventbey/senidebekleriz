@@ -86,26 +86,36 @@ export async function renderEditorialQuoteCardBlob(
   ctx.font = "700 210px Georgia, 'Times New Roman', serif";
   ctx.fillText("“", 104, 210);
 
-  // Quote text with adaptive font size so long quotes never clip
+  // Quote text with adaptive font size so long quotes (up to 900 chars) never clip
   const cleanQuote = input.quote.replace(/\s+/g, " ").trim();
   const maxTextWidth = width - 224;
+  const maxBlockHeight = 650;
   let fontSize = 54;
   let lines: string[] = [];
 
-  for (const candidate of [54, 48, 44, 40, 36]) {
+  for (const candidate of [54, 48, 44, 40, 36, 32, 28, 25]) {
     fontSize = candidate;
     ctx.font = `italic 500 ${fontSize}px Georgia, 'Times New Roman', serif`;
     lines = wrapCanvasText(ctx, `${cleanQuote}”`, maxTextWidth);
-    if (lines.length * (fontSize * 1.48) <= 620) break;
+    if (lines.length * (fontSize * 1.46) <= maxBlockHeight) break;
   }
 
-  const lineHeight = Math.round(fontSize * 1.48);
-  const blockHeight = lines.length * lineHeight;
-  const startY = Math.max(380, Math.round((height - 220 - blockHeight) / 2) + 80);
+  const lineHeight = Math.round(fontSize * 1.46);
+  const maxLines = Math.max(8, Math.floor(maxBlockHeight / lineHeight));
+  const visibleLines =
+    lines.length > maxLines
+      ? [
+          ...lines.slice(0, maxLines - 1),
+          `${lines[maxLines - 1].replace(/[.,;:…»”\s]+$/, "")}…”`,
+        ]
+      : lines;
+
+  const blockHeight = visibleLines.length * lineHeight;
+  const startY = Math.max(365, Math.round((height - 220 - blockHeight) / 2) + 75);
 
   ctx.fillStyle = "#f7f5f0";
   ctx.font = `italic 500 ${fontSize}px Georgia, 'Times New Roman', serif`;
-  lines.slice(0, 12).forEach((line, idx) => {
+  visibleLines.forEach((line, idx) => {
     ctx.fillText(line, 112, startY + idx * lineHeight);
   });
 
