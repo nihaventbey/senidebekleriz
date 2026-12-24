@@ -571,23 +571,33 @@ export default async function NewsDetailPage({ params }: Props) {
               </p>
             </div>
 
-            {showOfficialSourceLink && news.sourceUrl && (
-              <Button
-                variant="outline"
-                size="sm"
-                asChild
-                className="w-fit shrink-0 gap-1.5 text-xs font-medium"
-              >
-                <a
-                  href={news.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {showOfficialSourceLink && news.sourceUrl && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  asChild
+                  className="w-fit shrink-0 gap-1.5 text-xs font-medium"
                 >
-                  <span>Resmi Kaynak</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                </a>
-              </Button>
-            )}
+                  <a
+                    href={news.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span>Resmi Kaynak</span>
+                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                </Button>
+              )}
+              <Link
+                href={`/sayfa/iletisim?konu=icerik-kaldirma&url=${encodeURIComponent(
+                  `${getSiteUrl()}/haber/${news.slug}`
+                )}#basvuru-formu`}
+                className="text-[11px] font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
+              >
+                Düzeltme / Kaldırma Bildir
+              </Link>
+            </div>
           </div>
         </Card>
       </article>

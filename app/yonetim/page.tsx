@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import { getAdminDashboardStats, getContentReadinessStats } from "@/lib/data/admin-stats";
 import { getContentGaps } from "@/lib/data/content-gaps";
 import { getDiscoveredContent } from "@/lib/data/admin-discovery";
+import { getAdminSubmissionSummaryCounts } from "@/lib/data/admin-submissions";
 import { DashboardCockpit } from "@/components/admin/dashboard-cockpit";
 
 export const metadata: Metadata = {
@@ -11,12 +12,14 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  const [stats, readiness, gaps, pendingDiscoveries] = await Promise.all([
-    getAdminDashboardStats(),
-    getContentReadinessStats(),
-    getContentGaps(),
-    getDiscoveredContent("pending_review"),
-  ]);
+  const [stats, readiness, gaps, pendingDiscoveries, submissionSummary] =
+    await Promise.all([
+      getAdminDashboardStats(),
+      getContentReadinessStats(),
+      getContentGaps(),
+      getDiscoveredContent("pending_review"),
+      getAdminSubmissionSummaryCounts(),
+    ]);
 
   return (
     <DashboardCockpit
@@ -24,6 +27,7 @@ export default async function AdminDashboardPage() {
       readiness={readiness}
       gaps={gaps}
       pendingDiscoveries={pendingDiscoveries}
+      submissionSummary={submissionSummary}
     />
   );
 }

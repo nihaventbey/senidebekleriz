@@ -89,6 +89,14 @@ export function Footer({ brand }: FooterProps) {
                 </Link>
               </li>
               <li>
+                <Link
+                  href="/sayfa/iletisim?konu=kvkk#basvuru-formu"
+                  className="transition-colors hover:text-foreground"
+                >
+                  İçerik Kaldırma &amp; KVKK Başvurusu
+                </Link>
+              </li>
+              <li>
                 <Link href="/sayfa/gizlilik-politikasi" className="transition-colors hover:text-foreground">
                   Gizlilik Politikası
                 </Link>

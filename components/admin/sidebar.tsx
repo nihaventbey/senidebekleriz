@@ -20,6 +20,7 @@ import {
   Newspaper,
   Users,
   BadgeCheck,
+  Inbox,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,7 @@ export const adminNavSections: NavSection[] = [
   {
     title: "Sistem & Ayarlar",
     items: [
+      { href: "/yonetim/basvurular", label: "Başvurular & KVKK", icon: Inbox },
       { href: "/yonetim/reklamlar", label: "Reklam & Gelir", icon: Megaphone },
       { href: "/yonetim/sayfalar", label: "Sabit Sayfalar", icon: FileText },
       { href: "/yonetim/gorunum", label: "Site Görünümü", icon: Paintbrush },

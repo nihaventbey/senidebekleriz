@@ -49,6 +49,11 @@ type CockpitProps = {
   readiness: ContentReadinessStats;
   gaps: ContentGaps;
   pendingDiscoveries: AdminDiscoveryListItem[];
+  submissionSummary?: {
+    newCount: number;
+    urgentOpenCount: number;
+    tableMissing?: boolean;
+  };
 };
 
 function getGreeting(): string {
@@ -91,6 +96,7 @@ export function DashboardCockpit({
   readiness,
   gaps,
   pendingDiscoveries,
+  submissionSummary,
 }: CockpitProps) {
   const router = useRouter();
   const [quickAiUrl, setQuickAiUrl] = useState("");
@@ -216,6 +222,28 @@ export function DashboardCockpit({
 
   return (
     <div className="space-y-6 sm:space-y-8 max-w-7xl mx-auto pb-10">
+      {submissionSummary &&
+        (submissionSummary.newCount > 0 || submissionSummary.urgentOpenCount > 0) && (
+          <Link
+            href="/yonetim/basvurular"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/8 px-4 py-3 text-sm transition-colors hover:bg-rose-500/12"
+          >
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+              <span className="font-semibold text-foreground">
+                {submissionSummary.newCount} yeni başvuru bekliyor
+                {submissionSummary.urgentOpenCount > 0
+                  ? ` (${submissionSummary.urgentOpenCount} acil KVKK / içerik kaldırma)`
+                  : ""}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 dark:text-rose-300">
+              Başvuruları İncele
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </Link>
+        )}
+
       {/* 1. Yönetim Üst Başlık ve Hızlı İşlem Çubuğu */}
       <section className="relative overflow-hidden rounded-3xl border border-border/70 bg-card p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
