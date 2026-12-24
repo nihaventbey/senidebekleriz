@@ -30,6 +30,7 @@ export function AuthorAvatar({
       <img
         src={parsed.src}
         alt={name}
+        data-lightbox-ignore
         style={{ objectPosition: parsed.objectPosition }}
         className={cn(
           "aspect-square shrink-0 rounded-full border border-border/70 bg-muted object-cover",

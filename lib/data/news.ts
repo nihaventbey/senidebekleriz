@@ -30,6 +30,7 @@ export type PublicNewsArticle = {
   sourceUrl: string | null;
   authorId?: string | null;
   author?: PublicAuthorSummary | null;
+  viewCount?: number;
   isFeatured: boolean;
   publishedAt: string;
   updatedAt: string;
@@ -50,6 +51,7 @@ export type CulturalNewsRow = {
   source_name: string | null;
   source_url: string | null;
   author_id?: string | null;
+  view_count?: number | null;
   is_published: boolean;
   is_featured: boolean;
   published_at: string | null;
@@ -76,6 +78,13 @@ function isMissingTaxonomyColumnError(
   );
 }
 
+function isMissingViewCountColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("view_count");
+}
+
 function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): PublicNewsArticle {
   return {
     id: row.id,
@@ -94,6 +103,7 @@ function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): Pub
     sourceUrl: row.source_url,
     authorId: row.author_id ?? null,
     author: author ?? null,
+    viewCount: Number(row.view_count) || 0,
     isFeatured: row.is_featured,
     publishedAt: row.published_at || row.created_at,
     updatedAt: row.updated_at,
@@ -400,4 +410,53 @@ export async function getNewsGroupedByCategory(
   }
 
   return grouped as Record<NewsCategory, PublicNewsArticle[]>;
+}
+
+/**
+ * Fetches most-read published news articles ordered by view_count DESC.
+ * Gracefully falls back to featured + latest news before migration 029 is applied.
+ */
+export async function getMostReadNews(
+  limit = 5,
+  excludeSlug?: string
+): Promise<PublicNewsArticle[]> {
+  let query = supabaseAdmin
+    .from("cultural_news")
+    .select(`${NEWS_CARD_FIELDS}, view_count`)
+    .eq("is_published", true);
+
+  if (excludeSlug) {
+    query = query.neq("slug", excludeSlug);
+  }
+
+  const res = await query
+    .order("view_count", { ascending: false, nullsFirst: false })
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(limit);
+
+  if (res.error) {
+    if (!isMissingViewCountColumnError(res.error)) {
+      console.error("getMostReadNews error:", res.error.message);
+      return [];
+    }
+
+    let fallbackQuery = supabaseAdmin
+      .from("cultural_news")
+      .select(NEWS_CARD_FIELDS)
+      .eq("is_published", true);
+
+    if (excludeSlug) {
+      fallbackQuery = fallbackQuery.neq("slug", excludeSlug);
+    }
+
+    const fallbackRes = await fallbackQuery
+      .order("is_featured", { ascending: false })
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(limit);
+
+    if (fallbackRes.error) return [];
+    return (fallbackRes.data || []).map((r) => mapNews(r as CulturalNewsRow));
+  }
+
+  return (res.data || []).map((r) => mapNews(r as CulturalNewsRow));
 }

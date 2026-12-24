@@ -812,8 +812,63 @@ html[data-site-motion="reduce"] *::after {
   }
 
   html[data-kose-focus="true"] body > header,
-  html[data-kose-focus="true"] body > footer {
+  html[data-kose-focus="true"] body > footer,
+  html[data-kose-focus="true"] [data-sticky-reading-bar="true"],
+  html[data-kose-focus="true"] [data-next-article-pill="true"] {
     display: none;
+  }
+
+  /* Museum-grade native <dialog> Lightbox (Modern Web Guidance compliant) */
+  dialog.sdb-lightbox[open] {
+    display: flex;
+    opacity: 1;
+    transition: opacity 180ms ease-out;
+  }
+
+  @starting-style {
+    dialog.sdb-lightbox[open] {
+      opacity: 0;
+    }
+  }
+
+  dialog.sdb-lightbox:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.sdb-lightbox::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgba(7, 10, 14, 0.92);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .sdb-lightbox-zoomable {
+    cursor: zoom-in;
+    transition: filter 200ms ease, transform 250ms ease;
+  }
+
+  .sdb-lightbox-zoomable:hover {
+    filter: brightness(1.04);
+  }
+
+  .sdb-lightbox-zoomable:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    dialog.sdb-lightbox[open],
+    .sdb-lightbox-img,
+    .sdb-lightbox-zoomable {
+      transition: none;
+    }
+  }
+
+  html[data-site-motion="reduced"] dialog.sdb-lightbox[open],
+  html[data-site-motion="reduced"] .sdb-lightbox-img,
+  html[data-site-motion="reduced"] .sdb-lightbox-zoomable {
+    transition: none;
   }
 
   .editorial-topic-link,

@@ -13,6 +13,7 @@ import { buildBreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { EventVenueMap } from "@/components/maps/event-venue-map";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
+import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
 import { renderMarkdown } from "@/lib/markdown";
 import { polishMarkdown } from "@/lib/ai/editorial";
 import { parseCoverImage } from "@/lib/media/cover-position";
@@ -157,7 +158,8 @@ export default async function EventDetailPage({
 
   return (
     <div className="container mx-auto px-4 py-10">
-      <div className="site-reading-measure">
+      <EditorialImageLightbox />
+      <div data-lightbox-scope className="site-reading-measure">
       <JsonLd data={eventJsonLd} />
 
       <Button variant="ghost" size="sm" asChild className="mb-6">

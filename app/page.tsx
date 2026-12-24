@@ -9,6 +9,8 @@ import { HomeAgendaSection } from "@/components/home/home-agenda-section";
 import { ColumnsShowcaseSection } from "@/components/home/columns-showcase-section";
 import { CultureGuidesSection } from "@/components/home/culture-guides-section";
 import { PopularCitiesSection } from "@/components/home/popular-cities-section";
+import { ContinueReadingBanner } from "@/components/reading/continue-reading-banner";
+import { PersonalizedReadingRail } from "@/components/reading/personalized-reading-rail";
 import { AdBanner } from "@/components/ads/ad-banner";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getSiteUrl } from "@/lib/agents/site";
@@ -89,8 +91,13 @@ export default async function HomePage() {
         style={{ display: "block", minHeight: "90px", width: "100%" }}
       />
 
+      {/* Kişisel Okuma Hafızası (yalnızca geri dönen okurlarda görünür, ilk ziyarette sıfır kalabalık) */}
+      <ContinueReadingBanner />
+
       {/* 2. Netflix Tarzı Kategorik Kültür & Sanat Vitrini (Arkeoloji, Restorasyon, Sinema, Müze) */}
       <NetflixNewsRails groupedNews={groupedNews} />
+
+      <PersonalizedReadingRail newsPool={allLatestNews} />
 
       {/* 2.5 Köşe & Dergi (Öykü, Şiir, Makale ve İnceleme Yazıları) */}
       <ColumnsShowcaseSection columns={featuredColumns} />

@@ -26,6 +26,8 @@ import {
   getColumnSlugs,
   getRelatedColumns,
 } from "@/lib/data/columns";
+import { getContentReactionCounts } from "@/lib/data/reactions";
+import { ContentReactionsBar } from "@/components/reading/content-reactions";
 import { getSiteUrl } from "@/lib/agents/site";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import {
@@ -102,9 +104,10 @@ export default async function ColumnDetailPage({ params }: Props) {
     notFound();
   }
 
-  const [relatedColumns, adjacent] = await Promise.all([
+  const [relatedColumns, adjacent, initialReactions] = await Promise.all([
     getRelatedColumns(column.slug, column.category, 3),
     getAdjacentColumns(column.publishedAt, column.slug),
+    getContentReactionCounts("column", column.id),
   ]);
   const categoryLabel = COLUMN_CATEGORY_LABELS[column.category] || "Köşe";
   const badgeStyle = COLUMN_CATEGORY_BADGE_STYLES[column.category];
@@ -173,7 +176,10 @@ export default async function ColumnDetailPage({ params }: Props) {
               </span>
             </div>
 
-            <h1 className="font-serif text-3xl font-bold tracking-tight leading-[1.14] sm:text-4xl md:text-[2.75rem]">
+            <h1
+              data-reading-title
+              className="font-serif text-3xl font-bold tracking-tight leading-[1.14] sm:text-4xl md:text-[2.75rem]"
+            >
               {column.title}
             </h1>
 
@@ -258,6 +264,13 @@ export default async function ColumnDetailPage({ params }: Props) {
               </div>
             </figure>
           ) : undefined
+        }
+        reactionsSlot={
+          <ContentReactionsBar
+            contentType="column"
+            contentId={column.id}
+            initialCounts={initialReactions}
+          />
         }
         footerSlot={
           column.author ? (

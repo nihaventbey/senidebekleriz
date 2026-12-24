@@ -149,6 +149,7 @@ export function ArticleHero({
           </div>
 
           <h1
+            data-reading-title
             className={`text-3xl font-extrabold tracking-tight sm:text-4xl md:text-5xl ${
               showCover ? "text-white" : ""
             }`}

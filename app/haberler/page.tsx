@@ -6,6 +6,8 @@ import { getPublishedNews, getFeaturedNews } from "@/lib/data/news";
 import { getPopularNewsTags } from "@/lib/data/topics";
 import { getAllCities } from "@/lib/data/cities";
 import { NewsExplorer } from "@/components/news/news-explorer";
+import { ContinueReadingBanner } from "@/components/reading/continue-reading-banner";
+import { PersonalizedReadingRail } from "@/components/reading/personalized-reading-rail";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { NewsListJsonLd } from "@/components/seo/news-jsonld";
 import { getSiteUrl } from "@/lib/agents/site";
@@ -76,6 +78,9 @@ export default async function NewsPage() {
           </div>
         )}
       </div>
+
+      <ContinueReadingBanner className="px-0 pt-0 pb-6" />
+      <PersonalizedReadingRail newsPool={allNews} className="px-0 pt-0 pb-6" />
 
       <Suspense fallback={<div className="py-8 text-muted-foreground animate-pulse">Haberler yükleniyor...</div>}>
         <NewsExplorer

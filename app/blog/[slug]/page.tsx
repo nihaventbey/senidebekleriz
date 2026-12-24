@@ -12,7 +12,12 @@ import { AdBanner } from "@/components/ads/ad-banner";
 import { resolveArticleCoverImage } from "@/lib/articles/cover-from-content";
 import { parseCoverImage } from "@/lib/media/cover-position";
 
-import { ReadingProgressBar } from "@/components/blog/reading-progress-bar";
+import { getContentReactionCounts } from "@/lib/data/reactions";
+import { StickyReadingBar } from "@/components/reading/sticky-reading-bar";
+import { SelectionQuoteToolbar } from "@/components/reading/selection-quote-toolbar";
+import { ContentReactionsBar } from "@/components/reading/content-reactions";
+import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
+import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
 import { getSiteUrl } from "@/lib/agents/site";
 import { buildBreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import {
@@ -74,6 +79,11 @@ export default async function BlogArticlePage({
   );
   const cover = parseCoverImage(coverUrl);
   const html = renderMarkdown(article.content);
+  const readingMinutes = Math.max(
+    1,
+    Math.ceil(article.content.trim().split(/\s+/).length / 200)
+  );
+  const initialReactions = await getContentReactionCounts("article", article.id);
 
   const jsonLd = [
     {
@@ -107,7 +117,34 @@ export default async function BlogArticlePage({
 
   return (
     <div>
-      <ReadingProgressBar />
+      <StickyReadingBar
+        id={article.id}
+        title={article.title}
+        slug={article.slug}
+        path={`/blog/${article.slug}`}
+        type="article"
+        categoryLabel="Gezi & Rehber"
+        readingMinutes={readingMinutes}
+        coverImage={coverUrl}
+        entityLabel="Rehberi"
+      />
+      <ReadingHistoryTracker
+        id={article.id}
+        slug={article.slug}
+        path={`/blog/${article.slug}`}
+        title={article.title}
+        type="article"
+        categoryLabel="Gezi & Rehber"
+        citySlug={article.citySlug}
+        coverImage={coverUrl}
+        readingMinutes={readingMinutes}
+      />
+      <SelectionQuoteToolbar
+        title={article.title}
+        path={`/blog/${article.slug}`}
+        subtitle="Gezi & Rehber"
+      />
+      <EditorialImageLightbox />
       <JsonLd data={jsonLd} />
 
       <ArticleHero
@@ -122,7 +159,11 @@ export default async function BlogArticlePage({
       />
 
       <div className="container mx-auto px-4 py-10 md:py-12">
-        <div className="site-reading-measure">
+        <article
+          data-reading-article
+          data-lightbox-scope
+          className="site-reading-measure"
+        >
           <div className="mb-8">
             <AdBanner
               slot="article-content-top"
@@ -143,7 +184,16 @@ export default async function BlogArticlePage({
             </div>
           )}
 
-          <MarkdownContent html={html} className="max-w-none" />
+          <div data-reading-prose>
+            <MarkdownContent html={html} className="max-w-none" />
+          </div>
+
+          <ContentReactionsBar
+            contentType="article"
+            contentId={article.id}
+            initialCounts={initialReactions}
+            className="mt-10"
+          />
 
           <div className="mt-10">
             <AdBanner
@@ -152,7 +202,7 @@ export default async function BlogArticlePage({
               style={{ display: "block", minHeight: "90px", width: "100%" }}
             />
           </div>
-        </div>
+        </article>
       </div>
     </div>
   );

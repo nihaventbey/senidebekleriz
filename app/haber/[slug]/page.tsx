@@ -2,11 +2,14 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  getMostReadNews,
   getNewsBySlug,
   getNewsCityCrossLinks,
   getRelatedNews,
   getNewsSlugs,
 } from "@/lib/data/news";
+import { getPublishedEvents } from "@/lib/data/events";
+import { getContentReactionCounts } from "@/lib/data/reactions";
 import { getPopularNewsTags } from "@/lib/data/topics";
 import {
   enhanceEditorialHtml,
@@ -26,7 +29,7 @@ import {
   Hash,
   MapPin,
   ExternalLink,
-  ChevronLeft,
+  ChevronRight,
   Compass,
   Newspaper,
 } from "lucide-react";
@@ -37,6 +40,14 @@ import {
   ContentShareSection,
   ContentShareToolbar,
 } from "@/components/shared/content-share-controls";
+import { StickyReadingBar } from "@/components/reading/sticky-reading-bar";
+import { NextArticlePill } from "@/components/reading/next-article-pill";
+import { SelectionQuoteToolbar } from "@/components/reading/selection-quote-toolbar";
+import { ContentReactionsBar } from "@/components/reading/content-reactions";
+import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
+import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
+import { MostReadRail } from "@/components/news/most-read-rail";
+import { NewsViewTracker } from "@/components/news/news-view-tracker";
 import { getSiteUrl } from "@/lib/agents/site";
 import {
   buildPageMetadataTitle,
@@ -131,7 +142,14 @@ export default async function NewsDetailPage({ params }: Props) {
     notFound();
   }
 
-  const [relatedPool, popularTopics, cityCrossLinks] = await Promise.all([
+  const [
+    relatedPool,
+    popularTopics,
+    cityCrossLinks,
+    mostReadNews,
+    initialReactions,
+    cityUpcomingEvents,
+  ] = await Promise.all([
     getRelatedNews(news.slug, {
       category: news.category,
       citySlug: news.citySlug,
@@ -140,7 +158,21 @@ export default async function NewsDetailPage({ params }: Props) {
     }),
     getPopularNewsTags(60),
     getNewsCityCrossLinks(news.citySlug),
+    getMostReadNews(5, news.slug),
+    getContentReactionCounts("news", news.id),
+    news.citySlug
+      ? getPublishedEvents({ citySlug: news.citySlug, limit: 2 })
+      : Promise.resolve([]),
   ]);
+
+  const railEvents =
+    cityUpcomingEvents.length > 0
+      ? cityUpcomingEvents
+      : await getPublishedEvents({ limit: 2 });
+  const railEventsHeading =
+    cityUpcomingEvents.length > 0 && news.cityName
+      ? `${news.cityName} Ajandasından`
+      : "Bu Hafta Sonu";
 
   const categoryLabel = NEWS_CATEGORY_LABELS[news.category] || "Kültür";
   const categoryColor = NEWS_CATEGORY_COLORS[news.category] || "bg-primary text-white";
@@ -221,29 +253,93 @@ export default async function NewsDetailPage({ params }: Props) {
       />
       <NewsArticleJsonLd news={news} />
 
-      {/* Top Bar: Back Button + Save/Share Toolbar */}
-      <div className="site-reading-measure mb-6 flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" asChild className="gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-          <Link href="/haberler">
-            <ChevronLeft className="h-4 w-4" />
-            Tüm Haberlere Dön
-          </Link>
-        </Button>
-
-        <ContentShareToolbar
-          id={news.id}
-          title={news.title}
-          slug={news.slug}
-          path={`/haber/${news.slug}`}
-          type="news"
-          coverImage={news.coverImage}
-          cityName={news.cityName}
-          subtitleText={news.cityName || categoryLabel}
-          entityLabel="Haberi"
+      {/* Interactive Reading Chrome & Trackers */}
+      <StickyReadingBar
+        id={news.id}
+        title={news.title}
+        slug={news.slug}
+        path={`/haber/${news.slug}`}
+        type="news"
+        categoryLabel={categoryLabel}
+        readingMinutes={readingTime}
+        coverImage={news.coverImage}
+        cityName={news.cityName}
+        subtitleText={news.cityName || categoryLabel}
+        entityLabel="Haberi"
+      />
+      <NewsViewTracker newsId={news.id} />
+      <ReadingHistoryTracker
+        id={news.id}
+        slug={news.slug}
+        path={`/haber/${news.slug}`}
+        title={news.title}
+        type="news"
+        category={news.category}
+        categoryLabel={categoryLabel}
+        citySlug={news.citySlug}
+        cityName={news.cityName}
+        coverImage={news.coverImage}
+        readingMinutes={readingTime}
+      />
+      <SelectionQuoteToolbar
+        title={news.title}
+        path={`/haber/${news.slug}`}
+        authorName={news.author?.name || null}
+        subtitle={categoryLabel}
+      />
+      <EditorialImageLightbox />
+      {relatedNews[0] && (
+        <NextArticlePill
+          title={relatedNews[0].title}
+          href={`/haber/${relatedNews[0].slug}`}
+          categoryLabel={NEWS_CATEGORY_LABELS[relatedNews[0].category] || "Kültür"}
+          coverImage={relatedNews[0].coverImage}
         />
-      </div>
+      )}
 
-      <article className="site-reading-measure space-y-8">
+      {/* Desktop 2-Column Layout (Reading Column + Sticky Discovery Rail) */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_312px] xl:items-start xl:gap-10">
+        <div className="min-w-0">
+          {/* Top Bar: Visual Breadcrumb + Save/Share Toolbar */}
+          <div className="site-reading-measure mb-6 flex flex-wrap items-center justify-between gap-3">
+            <nav
+              aria-label="Sayfa konumu"
+              className="flex min-w-0 flex-wrap items-center gap-1 text-xs font-medium text-muted-foreground"
+            >
+              <Link href="/" className="hover:text-foreground hover:underline">
+                Ana Sayfa
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              <Link href="/haberler" className="hover:text-foreground hover:underline">
+                Haberler
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              <Link
+                href={`/haberler?kategori=${encodeURIComponent(news.category)}`}
+                className="truncate font-semibold text-primary hover:underline"
+              >
+                {categoryLabel}
+              </Link>
+            </nav>
+
+            <ContentShareToolbar
+              id={news.id}
+              title={news.title}
+              slug={news.slug}
+              path={`/haber/${news.slug}`}
+              type="news"
+              coverImage={news.coverImage}
+              cityName={news.cityName}
+              subtitleText={news.cityName || categoryLabel}
+              entityLabel="Haberi"
+            />
+          </div>
+
+          <article
+            data-reading-article
+            data-lightbox-scope
+            className="site-reading-measure space-y-8"
+          >
         {/* Header Area */}
         <header className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -277,7 +373,10 @@ export default async function NewsDetailPage({ params }: Props) {
             </span>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight text-foreground">
+          <h1
+            data-reading-title
+            className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight text-foreground"
+          >
             {news.title}
           </h1>
 
@@ -342,7 +441,10 @@ export default async function NewsDetailPage({ params }: Props) {
         />
 
         {/* Markdown Content with H2 anchors, inline related box & topic auto-links */}
-        <div className="prose prose-lg dark:prose-invert max-w-none pt-1">
+        <div
+          data-reading-prose
+          className="prose prose-lg dark:prose-invert max-w-none pt-1"
+        >
           <MarkdownContent html={enhanced.html} />
         </div>
 
@@ -403,6 +505,12 @@ export default async function NewsDetailPage({ params }: Props) {
             </div>
           </Card>
         )}
+
+        <ContentReactionsBar
+          contentType="news"
+          contentId={news.id}
+          initialCounts={initialReactions}
+        />
 
         <ContentShareSection
           id={news.id}
@@ -469,6 +577,26 @@ export default async function NewsDetailPage({ params }: Props) {
           </div>
         </Card>
       </article>
+        </div>
+
+        {/* Sticky Desktop Right Rail: Most Read + Upcoming Events */}
+        <aside
+          aria-label="Keşfet"
+          className="hidden xl:block sticky top-28"
+        >
+          <MostReadRail
+            articles={mostReadNews}
+            upcomingEvents={railEvents}
+            eventsHeading={railEventsHeading}
+            variant="sidebar"
+          />
+        </aside>
+      </div>
+
+      {/* Mobile / Tablet Horizontal Most Read Strip */}
+      <div className="mt-12 xl:hidden">
+        <MostReadRail articles={mostReadNews} variant="strip" />
+      </div>
 
       {/* Related News Section */}
       {relatedNews.length > 0 && (

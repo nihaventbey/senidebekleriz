@@ -21,7 +21,6 @@ import {
   Maximize2,
   MessageCircle,
   Minimize2,
-  Quote,
   Share2,
   SlidersHorizontal,
 } from "lucide-react";
@@ -29,6 +28,10 @@ import { AccessibilityPanel } from "@/components/layout/accessibility-menu";
 import { useSitePreferences } from "@/components/layout/site-preferences-provider";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
 import { getCookieConsent } from "@/components/layout/cookie-consent";
+import { StickyReadingBar } from "@/components/reading/sticky-reading-bar";
+import { SelectionQuoteToolbar } from "@/components/reading/selection-quote-toolbar";
+import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
+import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
 import { SITE_MEASURE_OPTIONS } from "@/lib/accessibility/site-preferences";
 import { useBookmarks } from "@/lib/hooks/use-bookmarks";
 import type { AdjacentColumn } from "@/lib/data/columns";
@@ -37,8 +40,6 @@ import { cn } from "@/lib/utils";
 
 type SelectionQuoteState = {
   text: string;
-  top: number;
-  left: number;
 };
 
 /**
@@ -89,6 +90,7 @@ export type ColumnReaderShellProps = {
   topBreadcrumbSlot?: ReactNode;
   headerSlot: ReactNode;
   coverSlot?: ReactNode;
+  reactionsSlot?: ReactNode;
   footerSlot: ReactNode;
   relatedSlot?: ReactNode;
   adjacent: {
@@ -103,6 +105,7 @@ export function ColumnReaderShell({
   topBreadcrumbSlot,
   headerSlot,
   coverSlot,
+  reactionsSlot,
   footerSlot,
   relatedSlot,
   adjacent,
@@ -316,59 +319,11 @@ export function ColumnReaderShell({
     };
   }, [articleHtml, copyFormattedQuote]);
 
-  // Selection-based floating quote copy button inside prose
+  // Selection quote toolbar is handled by the unified <SelectionQuoteToolbar /> component.
   useEffect(() => {
-    const container = proseRef.current;
-    if (!container) return;
-
-    function updateSelectionPopup() {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
-        setSelectionQuote(null);
-        return;
-      }
-
-      const range = sel.getRangeAt(0);
-      if (!container?.contains(range.commonAncestorContainer)) {
-        setSelectionQuote(null);
-        return;
-      }
-
-      const text = sel.toString().replace(/\s+/g, " ").trim();
-      if (text.length < 20 || text.length > 400) {
-        setSelectionQuote(null);
-        return;
-      }
-
-      const rect = range.getBoundingClientRect();
-      if (!rect || (rect.width === 0 && rect.height === 0)) {
-        setSelectionQuote(null);
-        return;
-      }
-
-      setSelectionQuote({
-        text,
-        top: Math.max(12, rect.top - 44),
-        left: Math.min(
-          window.innerWidth - 150,
-          Math.max(16, rect.left + rect.width / 2 - 70)
-        ),
-      });
-    }
-
-    function handleClear() {
-      setSelectionQuote(null);
-    }
-
-    container.addEventListener("mouseup", updateSelectionPopup);
-    container.addEventListener("keyup", updateSelectionPopup);
-    window.addEventListener("scroll", handleClear, { passive: true });
-    return () => {
-      container.removeEventListener("mouseup", updateSelectionPopup);
-      container.removeEventListener("keyup", updateSelectionPopup);
-      window.removeEventListener("scroll", handleClear);
-    };
-  }, []);
+    void selectionQuote;
+    void setSelectionQuote;
+  }, [selectionQuote]);
 
   function handleBookmarkToggle() {
     toggleBookmark({
@@ -450,35 +405,39 @@ export function ColumnReaderShell({
         focusMode ? "py-6 md:py-10" : "py-8 md:py-12"
       )}
     >
-      {/* Top Scroll Progress Bar */}
-      <div
-        ref={progressBarRef}
-        className="literary-scroll-progress"
-        aria-hidden="true"
+      {/* Unified Sticky Reading Bar (hidden automatically in Zen mode) + Quote Card Toolbar + Lightbox */}
+      <StickyReadingBar
+        id={column.id}
+        title={column.title}
+        slug={column.slug}
+        path={`/kose/${column.slug}`}
+        type="column"
+        categoryLabel={column.categoryLabel}
+        readingMinutes={column.readingMinutes}
+        coverImage={column.coverImage}
+        cityName={column.authorName || column.categoryLabel}
+        subtitleText={column.authorName || column.categoryLabel}
+        entityLabel="Yazıyı"
       />
-
-      {/* Selection Floating Quote Copy Pill */}
-      {selectionQuote && (
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            copyFormattedQuote(selectionQuote.text);
-            setSelectionQuote(null);
-            window.getSelection()?.removeAllRanges();
-          }}
-          style={{
-            top: `${selectionQuote.top}px`,
-            left: `${selectionQuote.left}px`,
-            backgroundColor: "var(--reader-fg)",
-            color: "var(--reader-bg)",
-          }}
-          className="fixed z-50 inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-lg transition-transform hover:scale-105"
-        >
-          <Quote className="h-3.5 w-3.5" aria-hidden="true" />
-          Alıntıyı Kopyala
-        </button>
-      )}
+      <ReadingHistoryTracker
+        id={column.id}
+        slug={column.slug}
+        path={`/kose/${column.slug}`}
+        title={column.title}
+        type="column"
+        categoryLabel={column.categoryLabel}
+        coverImage={column.coverImage}
+        readingMinutes={column.readingMinutes}
+      />
+      <SelectionQuoteToolbar
+        title={column.title}
+        path={`/kose/${column.slug}`}
+        authorName={column.authorName}
+        subtitle={column.categoryLabel}
+      />
+      <EditorialImageLightbox />
+      {/* Keep ref attached cleanly for legacy Zen-mode progress compatibility */}
+      <div ref={progressBarRef} className="sr-only" aria-hidden="true" />
 
       <div className="mx-auto w-full max-w-[78rem] px-4 sm:px-6 lg:px-8">
         {/* Aligned Top Utility Row: Back link on left, grouped Save / Share / Zen bar on right */}
@@ -784,6 +743,8 @@ export function ColumnReaderShell({
 
         {/* Main Literary Essay Surface */}
         <article
+          data-reading-article
+          data-lightbox-scope
           className="editorial-prose mx-auto w-full space-y-8 transition-[max-width] duration-200"
           style={{ maxWidth: measureCss }}
         >
@@ -793,11 +754,14 @@ export function ColumnReaderShell({
 
           <div
             ref={proseRef}
+            data-reading-prose
             data-dropcap={prefs.fontFamily === "dyslexia" ? "false" : "true"}
             className="literary-prose"
           >
             <MarkdownContent html={articleHtml} />
           </div>
+
+          {reactionsSlot || null}
 
           {/* Literary End-of-Essay Colophon Divider & Rich Share Section */}
           <div className="space-y-6 pt-4">
