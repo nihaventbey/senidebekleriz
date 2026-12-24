@@ -24,9 +24,14 @@ import { AiImageModal } from "@/components/admin/ai-image-modal";
 import { CoverImageInput } from "@/components/admin/cover-image-input";
 import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
 import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
+import { ReactionKeysPicker } from "@/components/admin/reaction-keys-picker";
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { NewsActionResult } from "@/lib/actions/news";
 import { NEWS_CATEGORIES } from "@/lib/taxonomy/news-categories";
+import {
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 import {
   MAX_NEWS_KEY_POINTS,
   MAX_NEWS_TAGS,
@@ -58,6 +63,7 @@ type NewsFormProps = {
     category?: string;
     tags?: string[];
     key_points?: string[];
+    reaction_keys?: string[];
     cover_image?: string | null;
     city_slug?: string | null;
     source_name?: string | null;
@@ -92,6 +98,9 @@ export function NewsForm({
     Array.isArray(defaultValues.key_points)
       ? defaultValues.key_points.slice(0, MAX_NEWS_KEY_POINTS)
       : []
+  );
+  const [reactionKeys, setReactionKeys] = useState<ReactionKey[]>(() =>
+    normalizeReactionKeys(defaultValues.reaction_keys)
   );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
@@ -181,6 +190,9 @@ export function NewsForm({
         if (Array.isArray(data.key_points) && data.key_points.length > 0) {
           setKeyPoints(normalizeKeyPoints(data.key_points));
         }
+        if (Array.isArray(data.reaction_keys) && data.reaction_keys.length > 0) {
+          setReactionKeys(normalizeReactionKeys(data.reaction_keys));
+        }
         if (data.cover_image) setCoverImage(data.cover_image);
         if (data.city_slug && citySlug === "none") setCitySlug(data.city_slug);
         if (data.source_name) setSourceName(data.source_name);
@@ -254,6 +266,9 @@ export function NewsForm({
     formData.set("cover_image", coverImage.trim());
     formData.set("source_name", sourceName.trim());
     formData.set("source_url", sourceUrl.trim());
+    formData.set("tags", JSON.stringify(tags));
+    formData.set("key_points", JSON.stringify(keyPoints.filter((p) => p.trim())));
+    formData.set("reaction_keys", JSON.stringify(reactionKeys));
     formData.set("is_published", publishState ? "true" : "false");
     formData.set("is_featured", isFeatured ? "true" : "false");
 
@@ -743,6 +758,15 @@ export function NewsForm({
                 description="Kapalıysa küçük görselli manşet listesinde yer alır."
                 checked={isFeatured}
                 onCheckedChange={setIsFeatured}
+              />
+
+              <ReactionKeysPicker
+                value={reactionKeys}
+                onChange={setReactionKeys}
+                contentType="news"
+                category={category}
+                title={title}
+                summary={summary}
               />
             </section>
 

@@ -2,6 +2,7 @@ import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getCityName } from "@/lib/cities/lookup";
 import type { PublicNewsArticle, CulturalNewsRow, NewsCategory } from "@/lib/data/news";
+import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
 import type { CulturalEventRow, EventType } from "@/lib/events/types";
 import { TOPIC_INDEX_MIN_ITEMS, humanizeTopicSlug } from "@/lib/taxonomy/tags";
 
@@ -71,6 +72,7 @@ function mapTopicNewsRow(row: CulturalNewsRow): PublicNewsArticle {
     tags: Array.isArray(row.tags) ? row.tags.filter(Boolean) : [],
     tagSlugs: Array.isArray(row.tag_slugs) ? row.tag_slugs.filter(Boolean) : [],
     keyPoints: Array.isArray(row.key_points) ? row.key_points.filter(Boolean) : [],
+    reactionKeys: normalizeReactionKeys(row.reaction_keys),
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     isFeatured: row.is_featured,

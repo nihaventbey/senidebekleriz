@@ -44,6 +44,7 @@ import { StickyReadingBar } from "@/components/reading/sticky-reading-bar";
 import { NextArticlePill } from "@/components/reading/next-article-pill";
 import { SelectionQuoteToolbar } from "@/components/reading/selection-quote-toolbar";
 import { ContentReactionsBar } from "@/components/reading/content-reactions";
+import { resolveContentReactionKeys } from "@/lib/reading/reactions-config";
 import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
 import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
 import { MostReadRail } from "@/components/news/most-read-rail";
@@ -264,6 +265,7 @@ export default async function NewsDetailPage({ params }: Props) {
         readingMinutes={readingTime}
         coverImage={news.coverImage}
         cityName={news.cityName}
+        authorName={news.author?.name || null}
         subtitleText={news.cityName || categoryLabel}
         entityLabel="Haberi"
       />
@@ -330,6 +332,9 @@ export default async function NewsDetailPage({ params }: Props) {
               type="news"
               coverImage={news.coverImage}
               cityName={news.cityName}
+              authorName={news.author?.name || null}
+              categoryLabel={categoryLabel}
+              readingMinutes={readingTime}
               subtitleText={news.cityName || categoryLabel}
               entityLabel="Haberi"
             />
@@ -510,6 +515,12 @@ export default async function NewsDetailPage({ params }: Props) {
           contentType="news"
           contentId={news.id}
           initialCounts={initialReactions}
+          reactionKeys={resolveContentReactionKeys(news.reactionKeys, {
+            contentType: "news",
+            category: news.category,
+            title: news.title,
+            summary: news.summary,
+          })}
         />
 
         <ContentShareSection
@@ -520,6 +531,9 @@ export default async function NewsDetailPage({ params }: Props) {
           type="news"
           coverImage={news.coverImage}
           cityName={news.cityName}
+          authorName={news.author?.name || null}
+          categoryLabel={categoryLabel}
+          readingMinutes={readingTime}
           subtitleText={news.cityName || categoryLabel}
           entityLabel="Haberi"
         />

@@ -3,10 +3,20 @@
 import { requireAdmin } from "@/lib/auth/admin";
 import * as discovery from "@/lib/discovery/service";
 import type { DeleteDiscoveryFilter } from "@/lib/discovery/service";
+import {
+  DiscoveryDuplicateError,
+  type SiteDuplicateMatch,
+} from "@/lib/discovery/duplicate-guard";
 import type { DiscoverySourceType } from "@/lib/discovery/types";
 
 export type DiscoveryImportActionResult =
   | { ok: true; slug: string }
+  | {
+      ok: false;
+      code: "DUPLICATE_WARNING";
+      duplicate: SiteDuplicateMatch;
+      error: string;
+    }
   | { ok: false; error: string };
 
 export type DiscoveryDisaggregateActionResult =
@@ -29,13 +39,22 @@ export async function updateDiscoveryCategory(id: string, nextCategory: string) 
 }
 
 export async function importDiscoveryAsEvent(
-  id: string
+  id: string,
+  options?: { force?: boolean; publish?: boolean }
 ): Promise<DiscoveryImportActionResult> {
   await requireAdmin();
   try {
-    const res = await discovery.importDiscoveryAsEvent(id);
+    const res = await discovery.importDiscoveryAsEvent(id, options);
     return { ok: true, slug: res.slug };
   } catch (err) {
+    if (err instanceof DiscoveryDuplicateError) {
+      return {
+        ok: false,
+        code: "DUPLICATE_WARNING",
+        duplicate: err.duplicate,
+        error: err.message,
+      };
+    }
     console.error("[action:importDiscoveryAsEvent]", id, err);
     return {
       ok: false,
@@ -48,13 +67,22 @@ export async function importDiscoveryAsEvent(
 }
 
 export async function importDiscoveryAsArticle(
-  id: string
+  id: string,
+  options?: { force?: boolean; publish?: boolean }
 ): Promise<DiscoveryImportActionResult> {
   await requireAdmin();
   try {
-    const res = await discovery.importDiscoveryAsArticle(id);
+    const res = await discovery.importDiscoveryAsArticle(id, options);
     return { ok: true, slug: res.slug };
   } catch (err) {
+    if (err instanceof DiscoveryDuplicateError) {
+      return {
+        ok: false,
+        code: "DUPLICATE_WARNING",
+        duplicate: err.duplicate,
+        error: err.message,
+      };
+    }
     console.error("[action:importDiscoveryAsArticle]", id, err);
     return {
       ok: false,
@@ -67,13 +95,22 @@ export async function importDiscoveryAsArticle(
 }
 
 export async function importDiscoveryAsNews(
-  id: string
+  id: string,
+  options?: { force?: boolean; publish?: boolean }
 ): Promise<DiscoveryImportActionResult> {
   await requireAdmin();
   try {
-    const res = await discovery.importDiscoveryAsNews(id);
+    const res = await discovery.importDiscoveryAsNews(id, options);
     return { ok: true, slug: res.slug };
   } catch (err) {
+    if (err instanceof DiscoveryDuplicateError) {
+      return {
+        ok: false,
+        code: "DUPLICATE_WARNING",
+        duplicate: err.duplicate,
+        error: err.message,
+      };
+    }
     console.error("[action:importDiscoveryAsNews]", id, err);
     return {
       ok: false,

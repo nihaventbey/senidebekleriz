@@ -5,6 +5,10 @@ import {
   isValidColumnCategory,
   type ColumnCategory,
 } from "@/lib/columns/categories";
+import {
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 
 export type PublicAuthorSummary = {
   id: string;
@@ -32,6 +36,7 @@ export type PublicColumn = {
   metaTitle: string | null;
   metaDescription: string | null;
   isFeatured: boolean;
+  reactionKeys: ReactionKey[];
   publishedAt: string;
   updatedAt: string;
   readingMinutes: number;
@@ -71,6 +76,7 @@ type ColumnDbRow = {
   guest_author_name?: string | null;
   guest_author_role?: string | null;
   guest_author_bio?: string | null;
+  reaction_keys?: string[] | null;
   authors?: JoinedAuthorRow | JoinedAuthorRow[] | null;
 };
 
@@ -79,6 +85,14 @@ const COLUMN_SELECT_BASE =
 
 const COLUMN_SELECT =
   "id, title, slug, subtitle, summary, content, category, cover_image, meta_title, meta_description, is_published, is_featured, published_at, created_at, updated_at, guest_author_name, guest_author_role, guest_author_bio, authors(id, name, slug, role_title, bio, avatar_url, specialty, website_url, instagram_handle, x_handle, is_active)";
+
+const COLUMN_SELECT_WITH_REACTIONS =
+  "id, title, slug, subtitle, summary, content, category, cover_image, meta_title, meta_description, is_published, is_featured, published_at, created_at, updated_at, reaction_keys, guest_author_name, guest_author_role, guest_author_bio, authors(id, name, slug, role_title, bio, avatar_url, specialty, website_url, instagram_handle, x_handle, is_active)";
+
+function isMissingReactionKeysColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("reaction_keys");
+}
 
 function isMissingGuestColumnError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -116,6 +130,7 @@ function mapColumn(row: ColumnDbRow, includeContent = false): PublicColumn {
     metaTitle: row.meta_title,
     metaDescription: row.meta_description,
     isFeatured: row.is_featured,
+    reactionKeys: normalizeReactionKeys(row.reaction_keys),
     publishedAt: row.published_at || row.created_at,
     updatedAt: row.updated_at,
     readingMinutes: estimateColumnReadingMinutes(row.content || ""),
@@ -246,10 +261,19 @@ export const getColumnBySlug = cache(
   async (slug: string): Promise<PublicColumn | undefined> => {
     let res = await supabaseAdmin
       .from("editorial_columns")
-      .select(COLUMN_SELECT)
+      .select(COLUMN_SELECT_WITH_REACTIONS)
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
+
+    if (res.error && isMissingReactionKeysColumnError(res.error)) {
+      res = await supabaseAdmin
+        .from("editorial_columns")
+        .select(COLUMN_SELECT)
+        .eq("slug", slug)
+        .eq("is_published", true)
+        .maybeSingle();
+    }
 
     if (res.error && isMissingGuestColumnError(res.error)) {
       res = await supabaseAdmin

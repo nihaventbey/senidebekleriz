@@ -23,6 +23,15 @@ import {
   insertTextAtCursor,
   replaceMarkdownImageUrl,
 } from "@/lib/media/markdown-images";
+import {
+  INLINE_IMAGE_ALIGN_OPTIONS,
+  INLINE_IMAGE_SIZE_OPTIONS,
+  applyInlineImageLayout,
+  extractMarkdownImages,
+  updateMarkdownImageLayoutAtIndex,
+  type InlineImageAlign,
+  type InlineImageSize,
+} from "@/lib/media/inline-image-layout";
 import { renderMarkdown } from "@/lib/markdown";
 import { slugify } from "@/lib/slugify";
 import { toast } from "@/lib/toast";
@@ -81,6 +90,11 @@ export function EditorialMarkdownEditor({
     [value]
   );
 
+  const inlineImages = useMemo(
+    () => extractMarkdownImages(value),
+    [value]
+  );
+
   function captureTextareaSelection() {
     const textarea = document.getElementById(id) as HTMLTextAreaElement | null;
     if (!textarea) return;
@@ -90,9 +104,19 @@ export function EditorialMarkdownEditor({
     };
   }
 
-  function insertMarkdownImageAtSelection(url: string, alt: string) {
+  function insertMarkdownImageAtSelection(
+    url: string,
+    alt: string,
+    layout?: { size?: InlineImageSize; align?: InlineImageAlign; caption?: string }
+  ) {
     const cleanAlt = (alt || title.trim() || "İçerik görseli").replace(/[\[\]]/g, "");
-    const snippet = `\n\n![${cleanAlt}](${url})\n\n`;
+    const sizedUrl = applyInlineImageLayout(url, {
+      size: layout?.size || "full",
+      align: layout?.align || "center",
+    });
+    const cleanCaption = (layout?.caption || "").trim();
+    const captionBlock = cleanCaption ? `\n\n*${cleanCaption}*` : "";
+    const snippet = `\n\n![${cleanAlt}](${sizedUrl})${captionBlock}\n\n`;
     const sel = selectionRef.current;
     const { value: nextContent, nextCursor } = insertTextAtCursor(
       value,
@@ -582,9 +606,97 @@ export function EditorialMarkdownEditor({
           uploadFolder={uploadFolder}
           slugHint={slugHint || slugify(title) || uploadFolder}
           defaultAlt={title}
-          onInsert={({ url, alt }) => insertMarkdownImageAtSelection(url, alt)}
+          onInsert={({ url, alt, size, align, caption }) =>
+            insertMarkdownImageAtSelection(url, alt, { size, align, caption })
+          }
           onClose={() => setImagePanelOpen(false)}
         />
+      )}
+
+      {!preview && inlineImages.length > 0 && (
+        <details className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2 text-xs">
+          <summary className="cursor-pointer select-none font-semibold text-foreground list-none flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <ImagePlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Metindeki Görselleri Boyutlandır ({inlineImages.length})</span>
+            </span>
+            <span className="text-[11px] font-normal text-muted-foreground">
+              Aç / Kapat
+            </span>
+          </summary>
+
+          <div className="mt-2.5 space-y-2 border-t border-border/50 pt-2.5">
+            {inlineImages.map((img) => (
+              <div
+                key={`${img.index}-${img.src}`}
+                className="flex flex-col gap-2 rounded-lg border border-border/60 bg-background p-2 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <img
+                    src={img.src}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-10 w-14 shrink-0 rounded-md border border-border/60 bg-muted object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-semibold text-foreground">
+                      {img.alt || `Görsel ${img.index + 1}`}
+                    </p>
+                    <p className="truncate text-[10px] text-muted-foreground">
+                      #{img.index + 1} ·{" "}
+                      {INLINE_IMAGE_SIZE_OPTIONS.find((s) => s.key === img.size)?.label} ·{" "}
+                      {INLINE_IMAGE_ALIGN_OPTIONS.find((a) => a.key === img.align)?.label}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1">
+                  {INLINE_IMAGE_SIZE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() =>
+                        onChange(
+                          updateMarkdownImageLayoutAtIndex(value, img.index, {
+                            size: opt.key,
+                          })
+                        )
+                      }
+                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                        img.size === opt.key
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  ))}
+                  <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden="true" />
+                  {INLINE_IMAGE_ALIGN_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() =>
+                        onChange(
+                          updateMarkdownImageLayoutAtIndex(value, img.index, {
+                            align: opt.key,
+                          })
+                        )
+                      }
+                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                        img.align === opt.key
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       {preview ? (

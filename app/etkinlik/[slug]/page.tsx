@@ -14,6 +14,7 @@ import { EventVenueMap } from "@/components/maps/event-venue-map";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
 import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
+import { ContentShareToolbar } from "@/components/shared/content-share-controls";
 import { renderMarkdown } from "@/lib/markdown";
 import { polishMarkdown } from "@/lib/ai/editorial";
 import { parseCoverImage } from "@/lib/media/cover-position";
@@ -162,12 +163,33 @@ export default async function EventDetailPage({
       <div data-lightbox-scope className="site-reading-measure">
       <JsonLd data={eventJsonLd} />
 
-      <Button variant="ghost" size="sm" asChild className="mb-6">
-        <Link href="/etkinlikler">
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Tüm Etkinlikler
-        </Link>
-      </Button>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" size="sm" asChild>
+          <Link href="/etkinlikler">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Tüm Etkinlikler
+          </Link>
+        </Button>
+
+        <ContentShareToolbar
+          id={event.id}
+          title={event.title}
+          slug={event.slug}
+          path={`/etkinlik/${event.slug}`}
+          type="event"
+          coverImage={event.coverImage}
+          cityName={event.cityName}
+          venueName={event.venueName}
+          startsAt={event.startsAt}
+          categoryLabel={TYPE_LABELS[event.eventType] || "Etkinlik"}
+          subtitleText={
+            [event.cityName, event.venueName].filter(Boolean).join(" · ") ||
+            TYPE_LABELS[event.eventType] ||
+            "Etkinlik"
+          }
+          entityLabel="Etkinliği"
+        />
+      </div>
 
       {/* Cover Image or Cultural Logo Fallback Header */}
       <div className="mb-6 overflow-hidden rounded-2xl border">

@@ -332,7 +332,9 @@ export function ColumnReaderShell({
       slug: column.slug,
       type: "column",
       coverImage: column.coverImage,
-      cityName: column.authorName || column.categoryLabel,
+      authorName: column.authorName,
+      categoryLabel: column.categoryLabel,
+      readingMinutes: column.readingMinutes,
     });
     const nextMsg = isSaved
       ? "Yazı okuma listenizden kaldırıldı."

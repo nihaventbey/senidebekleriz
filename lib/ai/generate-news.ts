@@ -40,6 +40,14 @@ import {
   type NewsCategory,
 } from "@/lib/taxonomy/news-categories";
 import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
+import {
+  MAX_CONTENT_REACTIONS,
+  REACTION_KEYS,
+  REACTION_POOL_PROMPT_LIST,
+  inferDefaultReactionKeys,
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 
 export type NewsDepth = "standard" | "deep" | "comprehensive";
 
@@ -61,6 +69,7 @@ export type GeneratedNewsDraft = {
   category: NewsCategory;
   tags: string[];
   key_points: string[];
+  reaction_keys: ReactionKey[];
   cover_image?: string | null;
   inline_images?: string[];
   inline_image_count?: number;
@@ -105,6 +114,15 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
       description:
         "3-4 adet, sabırsız okuyucunun 15 saniyede haberin tamamını kavramasını sağlayan, spotu birebir tekrar etmeyen, somut bilgi (tarih/yer/isim/rakam) içeren tek cümlelik özet maddesi",
     },
+    reaction_keys: {
+      type: "array",
+      items: {
+        type: "string",
+        enum: [...REACTION_KEYS],
+      },
+      description:
+        "Haberin konusuna ve duygusal tonuna en uygun tam 4 adet benzersiz okuyucu tepki anahtarı (vefat haberinde respect/nostalgic/moving; kitapta worth_reading; skandal/hasar/sahtecilikte concerning/important; sergide/tiyatroda/konserde worth_seeing; keşifte surprising/proud)",
+    },
     city_slug: {
       type: ["string", "null"],
     },
@@ -112,7 +130,15 @@ const NEWS_RESPONSE_SCHEMA: Record<string, unknown> = {
       type: ["string", "null"],
     },
   },
-  required: ["title", "summary", "content", "category", "tags", "key_points"],
+  required: [
+    "title",
+    "summary",
+    "content",
+    "category",
+    "tags",
+    "key_points",
+    "reaction_keys",
+  ],
 };
 
 function stripRawHtmlFromMarkdown(md: string): string {
@@ -271,7 +297,12 @@ HABER MİMARİSİ VE ALAN KURALLARI
 
 5. KONU ETİKETLERİ (tags) VE HIZLI ÖZET MADDELERİ (key_points) — BBC Türkçe / T24 Standardı:
    - tags: 3 ila 5 adet somut ve aranabilir Türkçe konu etiketi üret (müze, antik kent, festival, kültür kurumu, sanatçı/yönetmen, edebiyat akımı, önemli eser adı). KRİTİK: Her etiket MUTLAKA haber metninin içinde birebir geçen bir ifade olmalıdır (site içi otomatik linkleme bu ifadeler üzerinden çalışır). Tekrarlı ya da jenerik kelimeleri ("haber", "gündem", "türkiye", "kültür", "sanat", "son dakika") KESİNLİKLE kullanma.
-   - key_points: Sabırsız okuyucu için 3 ila 4 adet, tek cümlelik, birbirini ve spotu tekrar etmeyen, somut veri içeren (ne oldu, nerede, ne zaman, öne çıkan rakam/isim/sonuç) özet maddesi yaz. Her madde nokta ile bitmeli.`;
+   - key_points: Sabırsız okuyucu için 3 ila 4 adet, tek cümlelik, birbirini ve spotu tekrar etmeyen, somut veri içeren (ne oldu, nerede, ne zaman, öne çıkan rakam/isim/sonuç) özet maddesi yaz. Her madde nokta ile bitmeli.
+
+6. OKUYUCU TEPKİLERİ (reaction_keys) — İçerik Tonuna Uygun 4 Seçim:
+   - Aşağıdaki 14 tepki havuzundan bu haberin konusuna ve duygusal tonuna EN UYGUN tam 4 benzersiz anahtar seç:
+${REACTION_POOL_PROMPT_LIST}
+   - Ton kuralları: Kitap/edebiyat haberinde "worth_seeing" (Gidilesi/İzlenesi) yerine "worth_reading" (Okunası) seç. Vefat/anma haberinde asla "exciting" veya "worth_seeing" seçme; "respect", "nostalgic", "moving", "inspiring" kullan. Sahtecilik, tahribat, kapanma veya tartışma haberlerinde "concerning", "surprising", "important", "informative" kullan.`;
 }
 
 function sanitizeGeneratedNewsFields(
@@ -364,6 +395,19 @@ function sanitizeGeneratedNewsFields(
 
   const normalizedTags = normalizeTags(raw.tags);
   const normalizedKeyPoints = normalizeKeyPoints(raw.key_points);
+  const normalizedReactions = normalizeReactionKeys(
+    raw.reaction_keys,
+    MAX_CONTENT_REACTIONS
+  );
+  const resolvedReactionKeys =
+    normalizedReactions.length >= 2
+      ? normalizedReactions
+      : inferDefaultReactionKeys({
+          contentType: "news",
+          category,
+          title: cleanTitle,
+          summary: cleanSummary,
+        });
 
   return {
     cleanTitle,
@@ -372,6 +416,7 @@ function sanitizeGeneratedNewsFields(
     category,
     tags: normalizedTags.tags,
     key_points: normalizedKeyPoints,
+    reaction_keys: resolvedReactionKeys,
     resolvedCitySlug,
     sourceName: resolvedSourceName,
   };
@@ -634,6 +679,7 @@ export async function generateNewsDraft(
       category: sanitized.category,
       tags: sanitized.tags,
       key_points: sanitized.key_points,
+      reaction_keys: sanitized.reaction_keys,
       cover_image: storedCoverImage,
       inline_images: inlineMedia.uploadedInlineImages,
       inline_image_count: inlineMedia.injectedCount,

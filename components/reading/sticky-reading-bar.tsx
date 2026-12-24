@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, Share2 } from "lucide-react";
 import { useSitePreferences } from "@/components/layout/site-preferences-provider";
 import { useBookmarks } from "@/lib/hooks/use-bookmarks";
+import { getBookmarkConfig } from "@/lib/bookmarks/bookmark-config";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { SiteFontSize } from "@/lib/settings/appearance";
@@ -21,6 +22,9 @@ type StickyReadingBarProps = {
   readingMinutes: number;
   coverImage?: string | null;
   cityName?: string | null;
+  authorName?: string | null;
+  startsAt?: string | null;
+  venueName?: string | null;
   subtitleText?: string | null;
   entityLabel?: string;
 };
@@ -107,19 +111,21 @@ export function StickyReadingBar(props: StickyReadingBarProps) {
   }, [showRemainingBadge]);
 
   function handleBookmark() {
+    const config = getBookmarkConfig(props.type);
     toggleBookmark({
       id: props.id,
       title: props.title,
       slug: props.slug,
       type: props.type,
       coverImage: props.coverImage,
-      cityName: props.cityName,
+      cityName: props.type === "column" ? null : props.cityName,
+      authorName: props.authorName,
+      categoryLabel: props.categoryLabel,
+      startsAt: props.startsAt,
+      venueName: props.venueName,
+      readingMinutes: props.readingMinutes,
     });
-    toast.success(
-      isSaved
-        ? `${props.entityLabel || "İçerik"} ajandanızdan çıkarıldı.`
-        : `${props.entityLabel || "İçerik"} kültür ajandanıza kaydedildi.`
-    );
+    toast.success(isSaved ? config.removedToast : config.addedToast);
   }
 
   async function handleShare() {

@@ -57,12 +57,18 @@ export function UniversalUrlImportModal({
   const router = useRouter();
   const [url, setUrl] = useState("");
   const [targetType, setTargetType] = useState<string>(defaultTarget);
+  const [duplicateWarning, setDuplicateWarning] = useState<{
+    title: string;
+    editUrl: string;
+    isPublished: boolean;
+    matchReason: "exact_url" | "high_similarity";
+    score: number;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   if (!isOpen) return null;
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function runImport(force = false) {
     if (!url.trim()) {
       toast.error("Lütfen geçerli bir web sitesi bağlantısı girin");
       return;
@@ -76,10 +82,15 @@ export function UniversalUrlImportModal({
           body: JSON.stringify({
             url: url.trim(),
             targetType,
+            force,
           }),
         });
 
         const data = await res.json();
+        if (res.status === 409 && data?.duplicateWarning && data?.duplicate) {
+          setDuplicateWarning(data.duplicate);
+          return;
+        }
         if (!res.ok) {
           throw new Error(data.error || "İçerik içe aktarılamadı");
         }
@@ -92,12 +103,19 @@ export function UniversalUrlImportModal({
 
         const typeName = typeLabels[data.type] || "İçerik";
         toast.success(`${typeName} taslağı başarıyla oluşturuldu! ✨`);
+        setDuplicateWarning(null);
         onClose();
         router.push(data.editUrl);
       } catch (err: any) {
         toast.error("İçe aktarma hatası", err.message || "İçerik çekilemedi");
       }
     });
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setDuplicateWarning(null);
+    runImport(false);
   }
 
   return (
@@ -180,6 +198,50 @@ export function UniversalUrlImportModal({
               💡 Kültür Bakanlığı, AA, TRT, Biletix, Müze veya haber portallarından doğrudan link yapıştırabilirsiniz.
             </p>
           </div>
+
+          {duplicateWarning && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs space-y-2">
+              <p className="font-bold text-amber-800 dark:text-amber-200">
+                ⚠️ Sitede buna benzer bir içerik zaten var (AI token harcanmadı)
+              </p>
+              <p className="text-foreground font-medium">
+                {duplicateWarning.title}{" "}
+                <span className="text-muted-foreground font-normal">
+                  ({duplicateWarning.isPublished ? "Yayında" : "Taslak"} ·{" "}
+                  {duplicateWarning.matchReason === "exact_url"
+                    ? "Birebir URL"
+                    : `%${Math.round(duplicateWarning.score * 100)} benzerlik`}
+                  )
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    onClose();
+                    router.push(duplicateWarning.editUrl);
+                  }}
+                  className="h-7 text-xs"
+                >
+                  Mevcut İçeriği Aç
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={() => {
+                    setDuplicateWarning(null);
+                    runImport(true);
+                  }}
+                  className="h-7 text-xs"
+                >
+                  Yine de Yeni Üret (AI Kullan)
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Action Submit */}
           <div className="pt-2">

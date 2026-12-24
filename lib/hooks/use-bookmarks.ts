@@ -1,17 +1,16 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
+import {
+  MAX_BOOKMARK_NOTE_LENGTH,
+  computeBookmarkStats,
+  normalizeBookmarkItem,
+  type BookmarkItem,
+  type BookmarkStatus,
+  type BookmarkType,
+} from "@/lib/bookmarks/bookmark-config";
 
-export type BookmarkItem = {
-  id: string;
-  title: string;
-  slug: string;
-  type: "article" | "place" | "city" | "event" | "news" | "column";
-  coverImage?: string | null;
-  cityName?: string | null;
-  status?: "visited" | "bucketlist"; // "Gezdim" vs "Hedefim"
-  savedAt?: string;
-};
+export type { BookmarkItem, BookmarkStatus, BookmarkType };
 
 const STORAGE_KEY = "senidebekleriz_bookmarks";
 const CHANGE_EVENT = "sdb-bookmarks-changed";
@@ -24,12 +23,21 @@ export function useBookmarks() {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        setBookmarks(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          const normalized = parsed
+            .map(normalizeBookmarkItem)
+            .filter((entry): entry is BookmarkItem => entry !== null);
+          setBookmarks(normalized);
+        } else {
+          setBookmarks([]);
+        }
       } else {
         setBookmarks([]);
       }
     } catch (err) {
       console.error("Error reading bookmarks:", err);
+      setBookmarks([]);
     } finally {
       setIsLoaded(true);
     }
@@ -61,14 +69,18 @@ export function useBookmarks() {
     }
   }
 
-  function addBookmark(item: BookmarkItem, defaultStatus: "visited" | "bucketlist" = "bucketlist") {
+  function addBookmark(
+    item: BookmarkItem,
+    defaultStatus: BookmarkStatus = "bucketlist"
+  ) {
     if (bookmarks.some((b) => b.id === item.id)) return;
-    const newItem: BookmarkItem = {
+    const normalized = normalizeBookmarkItem({
       ...item,
       status: item.status || defaultStatus,
-      savedAt: new Date().toISOString(),
-    };
-    saveBookmarks([...bookmarks, newItem]);
+      savedAt: item.savedAt || new Date().toISOString(),
+    });
+    if (!normalized) return;
+    saveBookmarks([normalized, ...bookmarks]);
   }
 
   function removeBookmark(id: string) {
@@ -83,9 +95,29 @@ export function useBookmarks() {
     }
   }
 
-  function updateStatus(id: string, status: "visited" | "bucketlist") {
+  function updateStatus(id: string, status: BookmarkStatus) {
     saveBookmarks(
       bookmarks.map((b) => (b.id === id ? { ...b, status } : b))
+    );
+  }
+
+  function toggleDone(id: string) {
+    saveBookmarks(
+      bookmarks.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              status: b.status === "visited" ? "bucketlist" : "visited",
+            }
+          : b
+      )
+    );
+  }
+
+  function updateNote(id: string, note: string) {
+    const cleaned = note.trim().slice(0, MAX_BOOKMARK_NOTE_LENGTH) || null;
+    saveBookmarks(
+      bookmarks.map((b) => (b.id === id ? { ...b, note: cleaned } : b))
     );
   }
 
@@ -93,24 +125,26 @@ export function useBookmarks() {
     return bookmarks.some((b) => b.id === id);
   }
 
-  function getItemStatus(id: string): "visited" | "bucketlist" | null {
+  function getItemStatus(id: string): BookmarkStatus | null {
     const item = bookmarks.find((b) => b.id === id);
     return item?.status || null;
   }
 
-  const visitedCount = bookmarks.filter((b) => b.status === "visited").length;
-  const bucketlistCount = bookmarks.filter((b) => b.status !== "visited").length;
+  const stats = useMemo(() => computeBookmarkStats(bookmarks), [bookmarks]);
 
   return {
     bookmarks,
     isLoaded,
+    stats,
     addBookmark,
     removeBookmark,
     toggleBookmark,
     updateStatus,
+    toggleDone,
+    updateNote,
     isBookmarked,
     getItemStatus,
-    visitedCount,
-    bucketlistCount,
+    visitedCount: stats.doneCount,
+    bucketlistCount: stats.pendingCount,
   };
 }

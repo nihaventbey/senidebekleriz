@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Kültür Ajandam & Kayıtlılar",
+  title: "Kültür Ajandam & Okuma Listem",
   robots: {
     index: false,
     follow: true,

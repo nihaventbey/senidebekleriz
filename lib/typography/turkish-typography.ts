@@ -1,3 +1,5 @@
+import { parseInlineImageLayout } from "@/lib/media/inline-image-layout";
+
 const FORBIDDEN_TYPOGRAPHY_TAGS = new Set([
   "code",
   "pre",
@@ -33,16 +35,66 @@ function isWordLikeBefore(char: string | undefined): boolean {
   return /[\p{L}\p{N}.,!?;:…)\]]/u.test(char);
 }
 
+function buildLayoutClasses(size: string, align: string): string {
+  return `editorial-figure editorial-img-size-${size} editorial-img-align-${align}`;
+}
+
+function stripLayoutHashFromImgTag(imgTag: string): {
+  tag: string;
+  size: string;
+  align: string;
+  hasCustomLayout: boolean;
+} {
+  const srcMatch = imgTag.match(/\bsrc=(["'])([^"']+)\1/i);
+  if (!srcMatch) {
+    return { tag: imgTag, size: "full", align: "center", hasCustomLayout: false };
+  }
+  const parsed = parseInlineImageLayout(srcMatch[2]);
+  if (!parsed.hasCustomLayout) {
+    return { tag: imgTag, size: "full", align: "center", hasCustomLayout: false };
+  }
+  const cleanedTag = imgTag.replace(srcMatch[0], `src=${srcMatch[1]}${parsed.src}${srcMatch[1]}`);
+  return {
+    tag: cleanedTag,
+    size: parsed.size,
+    align: parsed.align,
+    hasCustomLayout: true,
+  };
+}
+
 /**
  * Promotes standalone Markdown images immediately followed by a single-line italic
- * paragraph caption into a semantic `<figure>` / `<figcaption>` block.
+ * paragraph caption into a semantic `<figure>` / `<figcaption>` block, and applies
+ * non-destructive `#size=sm|md|lg|full&align=left|center|right` layout classes while
+ * stripping layout hashes from `<img src>` so SEO/CDN/Lightbox get clean URLs.
  */
 export function promoteMarkdownImageCaptions(html: string): string {
   if (!html || !html.includes("<img")) return html;
-  return html.replace(
+
+  // 1. Standalone image followed immediately by italic caption paragraph
+  let next = html.replace(
     /<p>\s*(<img\b[^>]*>)\s*<\/p>\s*<p>\s*<em>([^<\n]{2,220})<\/em>\s*<\/p>/gi,
-    '<figure class="editorial-figure">$1<figcaption>$2</figcaption></figure>'
+    (_, imgTag: string, caption: string) => {
+      const processed = stripLayoutHashFromImgTag(imgTag);
+      const cls = processed.hasCustomLayout
+        ? buildLayoutClasses(processed.size, processed.align)
+        : "editorial-figure";
+      return `<figure class="${cls}">${processed.tag}<figcaption>${caption}</figcaption></figure>`;
+    }
   );
+
+  // 2. Standalone image without caption that carries `#size=...` or `#align=...`
+  next = next.replace(
+    /<p>\s*(<img\b[^>]*>)\s*<\/p>/gi,
+    (full, imgTag: string) => {
+      const processed = stripLayoutHashFromImgTag(imgTag);
+      if (!processed.hasCustomLayout) return full;
+      const cls = buildLayoutClasses(processed.size, processed.align);
+      return `<figure class="${cls}">${processed.tag}</figure>`;
+    }
+  );
+
+  return next;
 }
 
 /**

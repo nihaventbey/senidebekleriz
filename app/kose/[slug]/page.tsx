@@ -28,6 +28,7 @@ import {
 } from "@/lib/data/columns";
 import { getContentReactionCounts } from "@/lib/data/reactions";
 import { ContentReactionsBar } from "@/components/reading/content-reactions";
+import { resolveContentReactionKeys } from "@/lib/reading/reactions-config";
 import { getSiteUrl } from "@/lib/agents/site";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import {
@@ -270,6 +271,12 @@ export default async function ColumnDetailPage({ params }: Props) {
             contentType="column"
             contentId={column.id}
             initialCounts={initialReactions}
+            reactionKeys={resolveContentReactionKeys(column.reactionKeys, {
+              contentType: "column",
+              category: column.category,
+              title: column.title,
+              summary: column.summary,
+            })}
           />
         }
         footerSlot={

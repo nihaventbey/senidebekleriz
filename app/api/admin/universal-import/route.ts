@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminUser, unauthorizedResponse } from "@/lib/auth/admin";
 import { classifyDiscoveryItem } from "@/lib/discovery/classify-content";
+import { findExistingSiteMatch } from "@/lib/discovery/duplicate-guard";
 import { isGoogleNewsArticleUrl, resolvePublisherUrl } from "@/lib/discovery/resolve-google-news-url";
 import { generateNewsDraft } from "@/lib/ai/generate-news";
 import { generateArticleDraft } from "@/lib/ai/generate-article";
@@ -31,6 +32,7 @@ import { formatSeoSummary } from "@/lib/utils";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
+import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
 import {
   allocateUniqueEventSlug,
   allocateUniqueNewsSlug,
@@ -48,6 +50,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const rawUrl = String(body.url || "").trim();
     const targetType = body.targetType || "auto"; // "auto" | "news" | "event" | "article"
+    const force = Boolean(body.force);
 
     if (!rawUrl) {
       return NextResponse.json({ error: "Lütfen geçerli bir URL girin" }, { status: 400 });
@@ -79,6 +82,25 @@ export async function POST(request: NextRequest) {
         detectedType = "news";
       }
       detectedCitySlug = classified.city_slug;
+    }
+
+    // 2.5. Zero-token pre-AI duplicate check against existing news, events, and guides
+    if (!force) {
+      const duplicateMatch = await findExistingSiteMatch({
+        title,
+        sourceUrl,
+        citySlug: detectedCitySlug,
+      });
+      if (duplicateMatch) {
+        return NextResponse.json(
+          {
+            duplicateWarning: true,
+            duplicate: duplicateMatch,
+            error: `Sitede buna benzer bir içerik zaten bulunuyor: "${duplicateMatch.title}"`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     // 3. Process according to type
@@ -248,24 +270,43 @@ export async function POST(request: NextRequest) {
 
       const storedCoverImage = await ensureStoredCoverImage(draft.cover_image, "articles", slug);
 
-      const { data, error } = await supabaseAdmin
+      const articleInsertBase = {
+        title: draft.title || title,
+        slug,
+        excerpt: draft.excerpt,
+        content: draft.content,
+        cover_image: storedCoverImage,
+        city_slug: normalizeCitySlug(detectedCitySlug),
+        meta_title: draft.meta_title,
+        meta_description: draft.meta_description,
+        is_published: false,
+        updated_at: new Date().toISOString(),
+      };
+
+      let { data, error } = await supabaseAdmin
         .from("articles")
         .insert({
-          title: draft.title || title,
-          slug,
-          excerpt: draft.excerpt,
-          content: draft.content,
-          cover_image: storedCoverImage,
-          city_slug: normalizeCitySlug(detectedCitySlug),
-          meta_title: draft.meta_title,
-          meta_description: draft.meta_description,
-          is_published: false,
-          updated_at: new Date().toISOString(),
+          ...articleInsertBase,
+          reaction_keys: normalizeReactionKeys(draft.reaction_keys),
         })
         .select("slug")
         .single();
 
-      if (error) throw new Error(error.message);
+      if (
+        error &&
+        error.code === "42703" &&
+        (error.message || "").includes("reaction_keys")
+      ) {
+        const retry = await supabaseAdmin
+          .from("articles")
+          .insert(articleInsertBase)
+          .select("slug")
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
+
+      if (error || !data) throw new Error(error?.message || "Yazı kaydedilemedi");
 
       return NextResponse.json({
         success: true,
@@ -307,6 +348,7 @@ export async function POST(request: NextRequest) {
 
     const normalizedTags = normalizeTags(draft.tags);
     const normalizedKeyPoints = normalizeKeyPoints(draft.key_points);
+    const normalizedReactionKeys = normalizeReactionKeys(draft.reaction_keys);
     const insertBase = {
       title: cleanTitle,
       slug,
@@ -321,16 +363,35 @@ export async function POST(request: NextRequest) {
       updated_at: new Date().toISOString(),
     };
 
+    let insertPayload: Record<string, unknown> = {
+      ...insertBase,
+      tags: normalizedTags.tags,
+      tag_slugs: normalizedTags.tagSlugs,
+      key_points: normalizedKeyPoints,
+      reaction_keys: normalizedReactionKeys,
+    };
+
     let { data, error } = await supabaseAdmin
       .from("cultural_news")
-      .insert({
-        ...insertBase,
-        tags: normalizedTags.tags,
-        tag_slugs: normalizedTags.tagSlugs,
-        key_points: normalizedKeyPoints,
-      })
+      .insert(insertPayload)
       .select("slug")
       .single();
+
+    if (
+      error &&
+      error.code === "42703" &&
+      (error.message || "").includes("reaction_keys")
+    ) {
+      const { reaction_keys: _rk, ...withoutReactions } = insertPayload;
+      insertPayload = withoutReactions;
+      const retry = await supabaseAdmin
+        .from("cultural_news")
+        .insert(insertPayload)
+        .select("slug")
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (
       error &&

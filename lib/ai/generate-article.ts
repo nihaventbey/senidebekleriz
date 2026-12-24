@@ -26,6 +26,14 @@ import {
   stripHtmlAndBoilerplate,
 } from "@/lib/seo/metadata";
 import { formatSeoSummary } from "@/lib/utils";
+import {
+  MAX_CONTENT_REACTIONS,
+  REACTION_KEYS,
+  REACTION_POOL_PROMPT_LIST,
+  inferDefaultReactionKeys,
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 
 export type ArticleDepth = "standard" | "deep" | "comprehensive";
 export type ArticleType = "guide" | "heritage" | "list" | "tips";
@@ -45,6 +53,7 @@ export type GeneratedArticle = {
   excerpt: string;
   content: string;
   meta_description: string;
+  reaction_keys: ReactionKey[];
   city_slug?: string | null;
   cover_image?: string | null;
   uploaded_images?: string[];
@@ -109,9 +118,25 @@ const ARTICLE_RESPONSE_SCHEMA: Record<string, unknown> = {
     city_slug: {
       type: ["string", "null"],
     },
+    reaction_keys: {
+      type: "array",
+      items: {
+        type: "string",
+        enum: [...REACTION_KEYS],
+      },
+      description:
+        "Rehberin konusuna ve tonuna en uygun tam 4 adet benzersiz okuyucu tepki anahtarı",
+    },
     content: { type: "string" },
   },
-  required: ["title", "meta_title", "excerpt", "meta_description", "content"],
+  required: [
+    "title",
+    "meta_title",
+    "excerpt",
+    "meta_description",
+    "reaction_keys",
+    "content",
+  ],
 };
 
 function buildTypeBlueprint(type: ArticleType): string {
@@ -166,6 +191,8 @@ EK REHBER KURALLARI:
   * excerpt: 115 - 160 karakter arası, okuru yazıyı okumaya davet eden, tam cümle ve noktayla biten kurumsal özet.
   * meta_description: 125 - 155 karakter arası, şehir ve ana durak ipuçlarını taşıyan Google arama açıklaması.
   * city_slug: Rehber belli bir Türkiye iline aitse küçük harfli Türkçe slug'ını (ör. "mugla", "istanbul", "mardin") yaz; Türkiye geneli ise null bırak.
+  * reaction_keys: Aşağıdaki 14 tepki havuzundan bu rehberin tonuna en uygun tam 4 benzersiz anahtar seç:
+${REACTION_POOL_PROMPT_LIST}
 - ANLATIM KALİTESİ VE TİPOGRAFİ: Kuru listeleme veya tur broşürü klişeleri ("cennetten bir köşe", "büyüleyici güzellik", "kaçırmayın") yerine; taş işçiliği, dönem geçişleri, müze seçkileri ve şehir dokusu üzerinden okurun zihninde sahne kuran somut, nitelikli bir dergi anlatımı kur. Paragrafları 2-4 cümleyle ferah tut. Mimari/sanatsal terimleri ve eser adlarını *italik* yaz; öne çıkan 5-9 kritik durak, dönem veya pratik bilgiyi ölçülü biçimde **kalın** vurgula. Gerekli yerlerde (rota durakları, pratik öneriler) 3-5 maddelik kısa "- " listesi kullanabilirsin.
 - Markdown formatında yaz (giriş paragrafından sonra ## konuya özgü alt başlıklar ve doyurucu paragraflar). Giriş paragrafının üstüne başlık koyma ve excerpt cümlesini girişte birebir tekrarlama.
 - ŞABLON BAŞLIK YASAĞI: Asla "Tarihsel Köken ve Dönem Bilgileri", "Mimari ve Sanatsal Özellikler", "Detaylı Şehir Kültürü ve Gezi Tavsiyeleri", "Editör Notu", "Kaynakça", "Sonuç", "Detaylar", "Genel Bilgiler" gibi kalıp şablon alt başlıklar kullanma; her alt başlık anlatılan mekâna veya şehre özel olsun.
@@ -220,11 +247,25 @@ function sanitizeArticleFields(
       detectTurkishCityInText(`${cleanTitle} ${cleanExcerpt} ${rawPageText}`)
     );
 
+  const normalizedReactions = normalizeReactionKeys(
+    raw.reaction_keys,
+    MAX_CONTENT_REACTIONS
+  );
+  const resolvedReactionKeys =
+    normalizedReactions.length >= 2
+      ? normalizedReactions
+      : inferDefaultReactionKeys({
+          contentType: "article",
+          title: cleanTitle,
+          summary: cleanExcerpt,
+        });
+
   return {
     cleanTitle,
     cleanExcerpt: cleanExcerpt || cleanTitle,
     polishedContent,
     citySlug,
+    reaction_keys: resolvedReactionKeys,
   };
 }
 
@@ -500,6 +541,7 @@ export async function generateArticleDraft(
       SEO_LIMITS.metaDescription.max
     ),
     content: contentWithImages,
+    reaction_keys: sanitized.reaction_keys,
     city_slug: sanitized.citySlug,
     cover_image: media.coverImage,
     uploaded_images: media.uploadedImages,

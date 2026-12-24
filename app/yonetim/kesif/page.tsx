@@ -57,12 +57,15 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
   const quarterInfo = getCurrentQuarterInfo();
   const activeTab = sekme === "kaynaklar" ? "kaynaklar" : "liste";
 
-  const status: DiscoveryStatus =
+  const statusFilter: DiscoveryStatus | "all" =
     durum === "pending_review" ||
     durum === "imported" ||
-    durum === "rejected"
+    durum === "rejected" ||
+    durum === "all"
       ? durum
       : "pending_review";
+  const status: DiscoveryStatus =
+    statusFilter === "all" ? "pending_review" : statusFilter;
 
   // Default to "news" when `tip` is omitted so 1:1 news subcategories load immediately;
   // explicit `tip=all` views all types together.
@@ -96,25 +99,25 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
     {
       key: "news",
       label: `📰 Haberler (${facets.typeCounts.news})`,
-      href: `/yonetim/kesif?durum=${status}&tip=news`,
+      href: `/yonetim/kesif?durum=${statusFilter}&tip=news`,
       active: activeTab === "liste" && contentType === "news",
     },
     {
       key: "event",
       label: `🎭 Etkinlikler (${facets.typeCounts.event})`,
-      href: `/yonetim/kesif?durum=${status}&tip=event`,
+      href: `/yonetim/kesif?durum=${statusFilter}&tip=event`,
       active: activeTab === "liste" && contentType === "event",
     },
     {
       key: "article",
       label: `🗺️ Gezi & Rehber (${facets.typeCounts.article})`,
-      href: `/yonetim/kesif?durum=${status}&tip=article`,
+      href: `/yonetim/kesif?durum=${statusFilter}&tip=article`,
       active: activeTab === "liste" && contentType === "article",
     },
     {
       key: "all",
       label: `Tümü (${facets.typeCounts.all})`,
-      href: `/yonetim/kesif?durum=${status}&tip=all`,
+      href: `/yonetim/kesif?durum=${statusFilter}&tip=all`,
       active: activeTab === "liste" && !contentType,
     },
   ] as const;
@@ -181,7 +184,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
 
   const [paginated, gapStats] = await Promise.all([
     getDiscoveredContentPaginated({
-      status,
+      status: statusFilter === "all" ? undefined : statusFilter,
       contentType,
       category: kategori,
       citySlug: sehir,
@@ -201,7 +204,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
   function buildFilterHref(overrides: Record<string, string | undefined>) {
     const params = new URLSearchParams();
     const state: Record<string, string | undefined> = {
-      durum: status,
+      durum: statusFilter,
       tip: selectedTipParam,
       kategori,
       sehir,

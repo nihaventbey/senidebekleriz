@@ -11,6 +11,7 @@ import {
   Share2,
 } from "lucide-react";
 import { useBookmarks } from "@/lib/hooks/use-bookmarks";
+import { getBookmarkConfig } from "@/lib/bookmarks/bookmark-config";
 import { getSiteUrl } from "@/lib/agents/site";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,11 @@ export type ContentShareProps = {
   type: "news" | "article" | "event" | "column";
   coverImage?: string | null;
   cityName?: string | null;
+  authorName?: string | null;
+  categoryLabel?: string | null;
+  startsAt?: string | null;
+  venueName?: string | null;
+  readingMinutes?: number | null;
   subtitleText?: string | null;
   entityLabel?: string;
 };
@@ -41,6 +47,7 @@ function useContentShare(props: ContentShareProps) {
   }, [props.path]);
 
   const isSaved = isBookmarked(props.id);
+  const bookmarkConfig = getBookmarkConfig(props.type);
 
   function handleBookmarkToggle() {
     toggleBookmark({
@@ -49,12 +56,15 @@ function useContentShare(props: ContentShareProps) {
       slug: props.slug,
       type: props.type,
       coverImage: props.coverImage,
-      cityName: props.cityName,
+      cityName: props.type === "column" ? null : props.cityName,
+      authorName: props.authorName,
+      categoryLabel: props.categoryLabel,
+      startsAt: props.startsAt,
+      venueName: props.venueName,
+      readingMinutes: props.readingMinutes,
     });
     toast.success(
-      isSaved
-        ? `${props.entityLabel || "İçerik"} ajandanızdan çıkarıldı.`
-        : `${props.entityLabel || "İçerik"} kültür ajandanıza kaydedildi.`
+      isSaved ? bookmarkConfig.removedToast : bookmarkConfig.addedToast
     );
   }
 
@@ -122,6 +132,7 @@ function useContentShare(props: ContentShareProps) {
 
   return {
     isSaved,
+    bookmarkConfig,
     linkCopied,
     canNativeShare,
     handleBookmarkToggle,
@@ -137,6 +148,7 @@ function useContentShare(props: ContentShareProps) {
 export function ContentShareToolbar(props: ContentShareProps) {
   const {
     isSaved,
+    bookmarkConfig,
     linkCopied,
     canNativeShare,
     handleBookmarkToggle,
@@ -184,8 +196,12 @@ export function ContentShareToolbar(props: ContentShareProps) {
           "inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:bg-muted",
           isSaved ? "text-primary" : "text-foreground"
         )}
-        aria-label={isSaved ? "Kaydedilenlerden çıkar" : "Ajandama kaydet"}
-        title={isSaved ? "Kaydedildi" : "Ajandama Kaydet"}
+        aria-label={
+          isSaved
+            ? bookmarkConfig.removedToast
+            : bookmarkConfig.addLabel
+        }
+        title={isSaved ? "Kaydedildi" : bookmarkConfig.addLabel}
       >
         {isSaved ? (
           <BookmarkCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -309,6 +325,7 @@ export function ContentShareToolbar(props: ContentShareProps) {
 export function ContentShareSection(props: ContentShareProps) {
   const {
     isSaved,
+    bookmarkConfig,
     linkCopied,
     canNativeShare,
     handleBookmarkToggle,
@@ -333,7 +350,9 @@ export function ContentShareSection(props: ContentShareProps) {
             {entityLabel} Kaydet &amp; Paylaş
           </h2>
           <p className="text-xs text-muted-foreground">
-            Ajandanıza ekleyin veya tek tıkla bağlantıyı paylaşın.
+            {bookmarkConfig.group === "reading"
+              ? "Okuma listenize ekleyin veya tek tıkla bağlantıyı paylaşın."
+              : "Ajandanıza ekleyin veya tek tıkla bağlantıyı paylaşın."}
           </p>
         </div>
 

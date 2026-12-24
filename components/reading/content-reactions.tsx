@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
+  MAX_CONTENT_REACTIONS,
+  REACTION_OPTION_MAP,
   REACTION_OPTIONS,
+  isValidReactionKey,
   type ReactionContentType,
   type ReactionCounts,
   type ReactionKey,
@@ -13,6 +16,7 @@ type ContentReactionsBarProps = {
   contentType: ReactionContentType;
   contentId: string;
   initialCounts: ReactionCounts;
+  reactionKeys?: ReactionKey[];
   className?: string;
 };
 
@@ -24,11 +28,20 @@ export function ContentReactionsBar({
   contentType,
   contentId,
   initialCounts,
+  reactionKeys,
   className,
 }: ContentReactionsBarProps) {
   const [counts, setCounts] = useState<ReactionCounts>(initialCounts);
   const [selected, setSelected] = useState<Set<ReactionKey>>(new Set());
   const [poppedKey, setPoppedKey] = useState<ReactionKey | null>(null);
+
+  const displayedOptions =
+    reactionKeys && reactionKeys.length > 0
+      ? Array.from(new Set(reactionKeys))
+          .filter(isValidReactionKey)
+          .slice(0, MAX_CONTENT_REACTIONS)
+          .map((key) => REACTION_OPTION_MAP[key])
+      : REACTION_OPTIONS.slice(0, MAX_CONTENT_REACTIONS);
 
   useEffect(() => {
     const key = storageKeyFor(contentType, contentId);
@@ -134,7 +147,7 @@ export function ContentReactionsBar({
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
-          {REACTION_OPTIONS.map((opt) => {
+          {displayedOptions.map((opt) => {
             const active = selected.has(opt.key);
             const count = counts[opt.key] || 0;
             const popping = poppedKey === opt.key;

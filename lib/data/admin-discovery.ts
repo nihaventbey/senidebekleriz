@@ -6,6 +6,12 @@ import {
   inferSourceDefaultCategory,
   normalizeDiscoveryCategory,
 } from "@/lib/discovery/categories";
+import {
+  attachSiteDuplicateMatches,
+  buildTargetUrls,
+  type DuplicateTargetTable,
+  type SiteDuplicateMatch,
+} from "@/lib/discovery/duplicate-guard";
 import type {
   DiscoveryCategory,
   DiscoveryContentType,
@@ -29,6 +35,14 @@ export type AdminDiscoveryListItem = {
   cover_image: string | null;
   published_at_source: string | null;
   discovered_at: string;
+  target_table: string | null;
+  target_id: string | null;
+  target_slug: string | null;
+  target_is_published: boolean | null;
+  target_edit_url: string | null;
+  target_public_url: string | null;
+  target_deleted: boolean;
+  existingMatch: SiteDuplicateMatch | null;
 };
 
 export type PaginatedDiscoveryResult = {
@@ -167,8 +181,8 @@ export async function getDiscoveredContentPaginated({
 
   const hasCatCol = await hasDiscoveryCategoryColumn();
   const selectCols = hasCatCol
-    ? "id, title, source_url, source_name, snippet, content_type, category, status, city_slug, cover_image, published_at_source, discovered_at, raw_payload"
-    : "id, title, source_url, source_name, snippet, content_type, status, city_slug, cover_image, published_at_source, discovered_at, raw_payload";
+    ? "id, title, source_url, source_name, snippet, content_type, category, status, city_slug, cover_image, published_at_source, discovered_at, target_table, target_id, raw_payload"
+    : "id, title, source_url, source_name, snippet, content_type, status, city_slug, cover_image, published_at_source, discovered_at, target_table, target_id, raw_payload";
 
   const applyFilters = <TQuery extends any>(query: TQuery): TQuery => {
     let qBuilder = query as any;
@@ -263,9 +277,10 @@ export async function getDiscoveredContentPaginated({
     const total = rows.length;
     const totalPages = Math.ceil(total / safeLimit) || 1;
     const sliced = rows.slice(from, to + 1);
+    const enriched = await enrichDiscoveryItems(sliced.map(mapDiscoveryRow));
 
     return {
-      items: sliced.map(mapDiscoveryRow),
+      items: enriched,
       totalCount: total,
       totalPages,
       page: safePage,
@@ -305,14 +320,106 @@ export async function getDiscoveredContentPaginated({
 
   const total = count || 0;
   const totalPages = Math.ceil(total / safeLimit) || 1;
+  const enriched = await enrichDiscoveryItems((data || []).map(mapDiscoveryRow));
 
   return {
-    items: (data || []).map(mapDiscoveryRow),
+    items: enriched,
     totalCount: total,
     totalPages,
     page: safePage,
     limit: safeLimit,
   };
+}
+
+async function enrichDiscoveryItems(
+  items: AdminDiscoveryListItem[]
+): Promise<AdminDiscoveryListItem[]> {
+  if (items.length === 0) return items;
+
+  const newsIds: string[] = [];
+  const eventIds: string[] = [];
+  const articleIds: string[] = [];
+
+  for (const item of items) {
+    if (!item.target_id) continue;
+    if (item.target_table === "cultural_events") eventIds.push(item.target_id);
+    else if (item.target_table === "articles") articleIds.push(item.target_id);
+    else newsIds.push(item.target_id);
+  }
+
+  const [newsRes, eventsRes, articlesRes, duplicateMatches] = await Promise.all([
+    newsIds.length > 0
+      ? supabaseAdmin
+          .from("cultural_news")
+          .select("id, slug, is_published")
+          .in("id", newsIds)
+      : Promise.resolve({ data: [] as any[] }),
+    eventIds.length > 0
+      ? supabaseAdmin
+          .from("cultural_events")
+          .select("id, slug, status")
+          .in("id", eventIds)
+      : Promise.resolve({ data: [] as any[] }),
+    articleIds.length > 0
+      ? supabaseAdmin
+          .from("articles")
+          .select("id, slug, is_published")
+          .in("id", articleIds)
+      : Promise.resolve({ data: [] as any[] }),
+    attachSiteDuplicateMatches(items),
+  ]);
+
+  const targetMeta = new Map<
+    string,
+    { slug: string; isPublished: boolean; table: DuplicateTargetTable }
+  >();
+
+  for (const r of newsRes.data || []) {
+    targetMeta.set(String(r.id), {
+      slug: String(r.slug),
+      isPublished: Boolean(r.is_published),
+      table: "cultural_news",
+    });
+  }
+  for (const r of eventsRes.data || []) {
+    targetMeta.set(String(r.id), {
+      slug: String(r.slug),
+      isPublished: r.status === "published",
+      table: "cultural_events",
+    });
+  }
+  for (const r of articlesRes.data || []) {
+    targetMeta.set(String(r.id), {
+      slug: String(r.slug),
+      isPublished: Boolean(r.is_published),
+      table: "articles",
+    });
+  }
+
+  return items.map((item) => {
+    const existingMatch = duplicateMatches.get(item.id) || null;
+    if (!item.target_id) {
+      return { ...item, existingMatch };
+    }
+    const resolved = targetMeta.get(item.target_id);
+    if (!resolved) {
+      return {
+        ...item,
+        target_deleted: true,
+        existingMatch,
+      };
+    }
+    const urls = buildTargetUrls(resolved.table, resolved.slug);
+    return {
+      ...item,
+      target_slug: resolved.slug,
+      target_is_published: resolved.isPublished,
+      target_edit_url: urls.editUrl,
+      target_public_url: urls.publicUrl,
+      target_deleted: false,
+      existingMatch,
+    };
+  });
 }
 
 function mapDiscoveryRow(row: any): AdminDiscoveryListItem {
@@ -347,6 +454,14 @@ function mapDiscoveryRow(row: any): AdminDiscoveryListItem {
         : null),
     published_at_source: row.published_at_source || null,
     discovered_at: row.discovered_at,
+    target_table: row.target_table || null,
+    target_id: row.target_id || null,
+    target_slug: null,
+    target_is_published: null,
+    target_edit_url: null,
+    target_public_url: null,
+    target_deleted: false,
+    existingMatch: null,
   };
 }
 

@@ -11,6 +11,7 @@ export type AdminNewsListItem = {
   tags?: string[] | null;
   tag_slugs?: string[] | null;
   key_points?: string[] | null;
+  reaction_keys?: string[] | null;
   cover_image: string | null;
   source_name: string | null;
   source_url: string | null;

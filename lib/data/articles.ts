@@ -1,6 +1,10 @@
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { excerptFromMarkdown } from "@/lib/markdown";
+import {
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 
 export type ArticleData = {
   id: string;
@@ -12,6 +16,7 @@ export type ArticleData = {
   citySlug: string | null;
   metaTitle: string;
   metaDescription: string;
+  reactionKeys: ReactionKey[];
   publishedAt: string | null;
   updatedAt: string;
 };
@@ -32,6 +37,7 @@ function mapArticle(row: {
   city_slug: string | null;
   meta_title: string | null;
   meta_description: string | null;
+  reaction_keys?: string[] | null;
   published_at: string | null;
   updated_at: string;
 }): ArticleData {
@@ -45,6 +51,7 @@ function mapArticle(row: {
     citySlug: row.city_slug,
     metaTitle: row.meta_title || row.title,
     metaDescription: row.meta_description || excerptFromMarkdown(row.content),
+    reactionKeys: normalizeReactionKeys(row.reaction_keys),
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
   };
@@ -75,6 +82,7 @@ export async function getPublishedArticles(limit = 12): Promise<ArticleData[]> {
     citySlug: row.city_slug,
     metaTitle: row.meta_title || row.title,
     metaDescription: row.meta_description || row.excerpt || "",
+    reactionKeys: [],
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
   }));

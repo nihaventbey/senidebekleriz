@@ -16,6 +16,7 @@ import { getContentReactionCounts } from "@/lib/data/reactions";
 import { StickyReadingBar } from "@/components/reading/sticky-reading-bar";
 import { SelectionQuoteToolbar } from "@/components/reading/selection-quote-toolbar";
 import { ContentReactionsBar } from "@/components/reading/content-reactions";
+import { resolveContentReactionKeys } from "@/lib/reading/reactions-config";
 import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
 import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
 import { getSiteUrl } from "@/lib/agents/site";
@@ -192,6 +193,11 @@ export default async function BlogArticlePage({
             contentType="article"
             contentId={article.id}
             initialCounts={initialReactions}
+            reactionKeys={resolveContentReactionKeys(article.reactionKeys, {
+              contentType: "article",
+              title: article.title,
+              summary: article.excerpt,
+            })}
             className="mt-10"
           />
 

@@ -107,6 +107,8 @@ export function ArticleHero({
                 type: "article",
                 coverImage: coverUrl,
                 cityName,
+                categoryLabel: "Gezi & Rehber",
+                readingMinutes: estimatedMinutes,
               }}
               className={showCover ? "bg-white/15 text-white border-white/20 hover:bg-white/25" : ""}
             />

@@ -21,6 +21,10 @@ import {
   mapDiscoveryCategoryToNewsCategory,
   normalizeDiscoveryCategory,
 } from "@/lib/discovery/categories";
+import {
+  DiscoveryDuplicateError,
+  findExistingSiteMatch,
+} from "@/lib/discovery/duplicate-guard";
 import { discoverContent } from "@/lib/discovery/sync";
 import type { DiscoveryCategory, DiscoverySourceType } from "@/lib/discovery/types";
 import {
@@ -32,6 +36,7 @@ import { slugify } from "@/lib/slugify";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
+import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
 import {
   allocateUniqueEventSlug,
   allocateUniqueNewsSlug,
@@ -120,13 +125,22 @@ export async function runDiscoverySync() {
 }
 
 export async function rejectDiscovery(id: string) {
+  const existing = await getDiscoveredContentById(id);
+  if (existing && (existing.status === "imported" || existing.target_id)) {
+    throw new Error(
+      "İçeriğe dönüştürülmüş (kilitli) keşif kaydı reddedilemez."
+    );
+  }
+
   const { error } = await supabaseAdmin
     .from("discovered_content")
     .update({
       status: "rejected",
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .neq("status", "imported")
+    .is("target_id", null);
 
   if (error) throw new Error(error.message);
   revalidateDiscoveryPaths();
@@ -134,11 +148,21 @@ export async function rejectDiscovery(id: string) {
 
 export async function importDiscoveryAsEvent(
   id: string,
-  options?: { publish?: boolean }
+  options?: { publish?: boolean; force?: boolean }
 ) {
   const publish = options?.publish ?? false;
+  const force = options?.force ?? false;
   const item = await getDiscoveredContentById(id);
   if (!item) throw new Error("Keşif kaydı bulunamadı");
+
+  if (!force && item.status === "imported" && item.target_id && item.target_table === "cultural_events") {
+    const { data: linked } = await supabaseAdmin
+      .from("cultural_events")
+      .select("slug")
+      .eq("id", item.target_id)
+      .maybeSingle();
+    if (linked?.slug) return { slug: linked.slug };
+  }
 
   const publisherUrl = await resolveDiscoveryUrl(item);
 
@@ -153,6 +177,18 @@ export async function importDiscoveryAsEvent(
     await markDiscoveryImported(id, "cultural_events", existingEvent.id);
     revalidateDiscoveryPaths();
     return { slug: existingEvent.slug };
+  }
+
+  // Zero-token pre-AI duplicate warning against existing site content
+  if (!force) {
+    const duplicate = await findExistingSiteMatch({
+      title: item.title,
+      sourceUrl: publisherUrl,
+      citySlug: item.city_slug,
+    });
+    if (duplicate) {
+      throw new DiscoveryDuplicateError(duplicate);
+    }
   }
 
   const imported = await importEventFromUrl(publisherUrl, {
@@ -285,13 +321,35 @@ export async function importDiscoveryAsEvent(
 
 export async function importDiscoveryAsArticle(
   id: string,
-  options?: { publish?: boolean }
+  options?: { publish?: boolean; force?: boolean }
 ) {
   const publish = options?.publish ?? false;
+  const force = options?.force ?? false;
   const item = await getDiscoveredContentById(id);
   if (!item) throw new Error("Keşif kaydı bulunamadı");
 
+  if (!force && item.status === "imported" && item.target_id && item.target_table === "articles") {
+    const { data: linked } = await supabaseAdmin
+      .from("articles")
+      .select("slug")
+      .eq("id", item.target_id)
+      .maybeSingle();
+    if (linked?.slug) return { slug: linked.slug };
+  }
+
   const publisherUrl = await resolveDiscoveryUrl(item);
+
+  // Zero-token pre-AI duplicate warning against existing site content
+  if (!force) {
+    const duplicate = await findExistingSiteMatch({
+      title: item.title,
+      sourceUrl: publisherUrl,
+      citySlug: item.city_slug,
+    });
+    if (duplicate) {
+      throw new DiscoveryDuplicateError(duplicate);
+    }
+  }
   const cityName = getCityName(item.city_slug) || undefined;
   const draft = await generateArticleDraft({
     topic: item.title,
@@ -334,25 +392,44 @@ export async function importDiscoveryAsArticle(
     slug
   );
 
-  const { data, error } = await supabaseAdmin
+  const articleInsertBase = {
+    title: draft.title || item.title,
+    slug,
+    excerpt: draft.excerpt,
+    content: draft.content,
+    cover_image: storedCoverImage,
+    city_slug: normalizeCitySlug(item.city_slug),
+    meta_title: draft.meta_title,
+    meta_description: draft.meta_description,
+    is_published: publish,
+    published_at: publish ? new Date().toISOString() : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data, error } = await supabaseAdmin
     .from("articles")
     .insert({
-      title: draft.title || item.title,
-      slug,
-      excerpt: draft.excerpt,
-      content: draft.content,
-      cover_image: storedCoverImage,
-      city_slug: normalizeCitySlug(item.city_slug),
-      meta_title: draft.meta_title,
-      meta_description: draft.meta_description,
-      is_published: publish,
-      published_at: publish ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
+      ...articleInsertBase,
+      reaction_keys: normalizeReactionKeys(draft.reaction_keys),
     })
     .select("id, slug")
     .single();
 
-  if (error) throw new Error(error.message);
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const retry = await supabaseAdmin
+      .from("articles")
+      .insert(articleInsertBase)
+      .select("id, slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (error || !data) throw new Error(error?.message || "Yazı kaydedilemedi");
 
   await markDiscoveryImported(id, "articles", data.id);
   revalidateDiscoveryPaths();
@@ -361,11 +438,21 @@ export async function importDiscoveryAsArticle(
 
 export async function importDiscoveryAsNews(
   id: string,
-  options?: { publish?: boolean }
+  options?: { publish?: boolean; force?: boolean }
 ) {
   const publish = options?.publish ?? false;
+  const force = options?.force ?? false;
   const item = await getDiscoveredContentById(id);
   if (!item) throw new Error("Keşif kaydı bulunamadı");
+
+  if (!force && item.status === "imported" && item.target_id && item.target_table === "cultural_news") {
+    const { data: linked } = await supabaseAdmin
+      .from("cultural_news")
+      .select("slug")
+      .eq("id", item.target_id)
+      .maybeSingle();
+    if (linked?.slug) return { slug: linked.slug };
+  }
 
   const publisherUrl = await resolveDiscoveryUrl(item);
 
@@ -384,6 +471,18 @@ export async function importDiscoveryAsNews(
     await markDiscoveryImported(id, "cultural_news", existingNews.id);
     revalidateDiscoveryPaths();
     return { slug: existingNews.slug };
+  }
+
+  // Zero-token pre-AI duplicate warning against existing site content
+  if (!force && !existingNews) {
+    const duplicate = await findExistingSiteMatch({
+      title: item.title,
+      sourceUrl: publisherUrl,
+      citySlug: item.city_slug,
+    });
+    if (duplicate) {
+      throw new DiscoveryDuplicateError(duplicate);
+    }
   }
 
   const cityName = getCityName(item.city_slug) || undefined;
@@ -412,6 +511,7 @@ export async function importDiscoveryAsNews(
 
   const normalizedTags = normalizeTags(draft.tags);
   const normalizedKeyPoints = normalizeKeyPoints(draft.key_points);
+  const normalizedReactionKeys = normalizeReactionKeys(draft.reaction_keys);
 
   if (existingNews) {
     const rawCover =
@@ -432,15 +532,31 @@ export async function importDiscoveryAsNews(
       city_slug: normalizeCitySlug(item.city_slug || draft.city_slug),
       updated_at: new Date().toISOString(),
     };
+    let updatePayload: Record<string, unknown> = {
+      ...updateBase,
+      tags: normalizedTags.tags,
+      tag_slugs: normalizedTags.tagSlugs,
+      key_points: normalizedKeyPoints,
+      reaction_keys: normalizedReactionKeys,
+    };
     let { error: updateErr } = await supabaseAdmin
       .from("cultural_news")
-      .update({
-        ...updateBase,
-        tags: normalizedTags.tags,
-        tag_slugs: normalizedTags.tagSlugs,
-        key_points: normalizedKeyPoints,
-      })
+      .update(updatePayload)
       .eq("id", existingNews.id);
+
+    if (
+      updateErr &&
+      updateErr.code === "42703" &&
+      (updateErr.message || "").includes("reaction_keys")
+    ) {
+      const { reaction_keys: _rk, ...withoutReactions } = updatePayload;
+      updatePayload = withoutReactions;
+      const retry = await supabaseAdmin
+        .from("cultural_news")
+        .update(updatePayload)
+        .eq("id", existingNews.id);
+      updateErr = retry.error;
+    }
 
     if (
       updateErr &&
@@ -487,16 +603,35 @@ export async function importDiscoveryAsNews(
     updated_at: new Date().toISOString(),
   };
 
+  let insertPayload: Record<string, unknown> = {
+    ...insertBase,
+    tags: normalizedTags.tags,
+    tag_slugs: normalizedTags.tagSlugs,
+    key_points: normalizedKeyPoints,
+    reaction_keys: normalizedReactionKeys,
+  };
+
   let { data, error } = await supabaseAdmin
     .from("cultural_news")
-    .insert({
-      ...insertBase,
-      tags: normalizedTags.tags,
-      tag_slugs: normalizedTags.tagSlugs,
-      key_points: normalizedKeyPoints,
-    })
+    .insert(insertPayload)
     .select("id, slug")
     .single();
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const { reaction_keys: _rk, ...withoutReactions } = insertPayload;
+    insertPayload = withoutReactions;
+    const retry = await supabaseAdmin
+      .from("cultural_news")
+      .insert(insertPayload)
+      .select("id, slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (
     error &&
@@ -567,32 +702,51 @@ export async function bulkImportDiscovery(
 export async function bulkRejectDiscovery(ids: string[]) {
   if (!ids || ids.length === 0) return { success: true, count: 0 };
 
-  const { error } = await supabaseAdmin
+  const { error, count } = await supabaseAdmin
     .from("discovered_content")
     .update({
       status: "rejected",
       updated_at: new Date().toISOString(),
     })
-    .in("id", ids);
+    .in("id", ids)
+    .neq("status", "imported")
+    .is("target_id", null)
+    .select("id");
 
   if (error) throw new Error(error.message);
 
   revalidateDiscoveryPaths();
-  return { success: true, count: ids.length };
+  return { success: true, count: count ?? 0 };
 }
 
 export async function bulkDeleteDiscovery(ids: string[]) {
-  if (!ids || ids.length === 0) return { success: true, count: 0 };
+  if (!ids || ids.length === 0) {
+    return { success: true, count: 0, skippedLockedCount: 0 };
+  }
 
-  const { error } = await supabaseAdmin
+  const { data: lockedRows } = await supabaseAdmin
     .from("discovered_content")
-    .delete()
-    .in("id", ids);
+    .select("id")
+    .in("id", ids)
+    .or("status.eq.imported,target_id.not.is.null");
+
+  const lockedCount = lockedRows?.length || 0;
+
+  const { error, count } = await supabaseAdmin
+    .from("discovered_content")
+    .delete({ count: "exact" })
+    .in("id", ids)
+    .neq("status", "imported")
+    .is("target_id", null);
 
   if (error) throw new Error(error.message);
 
   revalidateDiscoveryPaths();
-  return { success: true, count: ids.length };
+  return {
+    success: true,
+    count: count ?? 0,
+    skippedLockedCount: lockedCount,
+  };
 }
 
 export async function updateDiscoveryCategory(
@@ -651,9 +805,16 @@ export async function deleteAllDiscoveredContentByFilter(
   const normalized =
     typeof filter === "string" ? { status: filter } : filter || {};
 
-  let query = supabaseAdmin.from("discovered_content").delete({ count: "exact" });
+  let query = supabaseAdmin
+    .from("discovered_content")
+    .delete({ count: "exact" })
+    .neq("status", "imported")
+    .is("target_id", null);
 
   if (normalized.status && normalized.status !== "all") {
+    if (normalized.status === "imported") {
+      return { success: true, deletedCount: 0, protectedLocked: true };
+    }
     query = query.eq("status", normalized.status);
   } else {
     query = query.neq("id", "00000000-0000-0000-0000-000000000000");
@@ -707,7 +868,7 @@ export async function deleteAllDiscoveredContentByFilter(
   if (error) throw new Error(error.message);
 
   revalidateDiscoveryPaths();
-  return { success: true, deletedCount: count || 0 };
+  return { success: true, deletedCount: count || 0, protectedLocked: true };
 }
 
 export async function createDiscoverySource(input: {

@@ -7,6 +7,10 @@ import {
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import type { NewsCategory } from "@/lib/taxonomy/news-categories";
+import {
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 
 export type { NewsCategory };
 
@@ -26,6 +30,7 @@ export type PublicNewsArticle = {
   tags: string[];
   tagSlugs: string[];
   keyPoints: string[];
+  reactionKeys: ReactionKey[];
   sourceName: string | null;
   sourceUrl: string | null;
   authorId?: string | null;
@@ -48,6 +53,7 @@ export type CulturalNewsRow = {
   tags?: string[] | null;
   tag_slugs?: string[] | null;
   key_points?: string[] | null;
+  reaction_keys?: string[] | null;
   source_name: string | null;
   source_url: string | null;
   author_id?: string | null;
@@ -99,6 +105,7 @@ function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): Pub
     tags: Array.isArray(row.tags) ? row.tags.filter(Boolean) : [],
     tagSlugs: Array.isArray(row.tag_slugs) ? row.tag_slugs.filter(Boolean) : [],
     keyPoints: Array.isArray(row.key_points) ? row.key_points.filter(Boolean) : [],
+    reactionKeys: normalizeReactionKeys(row.reaction_keys),
     sourceName: row.source_name,
     sourceUrl: row.source_url,
     authorId: row.author_id ?? null,

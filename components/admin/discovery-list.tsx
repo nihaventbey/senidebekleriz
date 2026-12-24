@@ -15,8 +15,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  AlertTriangle,
   BookOpen,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   CheckSquare,
   Clock,
@@ -25,6 +27,7 @@ import {
   GitMerge,
   Layers,
   Loader2,
+  Lock,
   Newspaper,
   Search,
   Sparkles,
@@ -47,6 +50,7 @@ import { getCityName } from "@/lib/cities/lookup";
 import { getCategoryMeta } from "@/lib/discovery/categories";
 import { clusterDiscoveryItems } from "@/lib/discovery/clustering";
 import { DiscoveryPreviewDrawer } from "@/components/admin/discovery-preview-drawer";
+import type { SiteDuplicateMatch } from "@/lib/discovery/duplicate-guard";
 import type {
   AdminDiscoveryListItem,
   DiscoverySortOption,
@@ -102,6 +106,11 @@ export function DiscoveryList({
     item: AdminDiscoveryListItem;
     duplicates: AdminDiscoveryListItem[];
   } | null>(null);
+  const [duplicatePrompt, setDuplicatePrompt] = useState<{
+    id: string;
+    action: "news" | "event" | "article";
+    duplicate: SiteDuplicateMatch;
+  } | null>(null);
   const [clusterSimilar, setClusterSimilar] = useState(
     filter === "pending_review"
   );
@@ -118,13 +127,19 @@ export function DiscoveryList({
     return clusterDiscoveryItems(items);
   }, [items, clusterSimilar]);
 
-  const isAllSelected = items.length > 0 && selectedIds.size === items.length;
+  const unlockedItems = useMemo(
+    () => items.filter((i) => i.status !== "imported" && !i.target_id),
+    [items]
+  );
+
+  const isAllSelected =
+    unlockedItems.length > 0 && selectedIds.size === unlockedItems.length;
 
   function toggleSelectAll() {
     if (isAllSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(items.map((i) => i.id)));
+      setSelectedIds(new Set(unlockedItems.map((i) => i.id)));
     }
   }
 
@@ -245,8 +260,12 @@ export function DiscoveryList({
 
     startTransition(async () => {
       try {
-        await bulkDeleteDiscovery(ids);
-        toast.success(`${ids.length} adet keşif kaydı kalıcı olarak silindi`);
+        const res = await bulkDeleteDiscovery(ids);
+        const lockedNote =
+          res.skippedLockedCount && res.skippedLockedCount > 0
+            ? ` (${res.skippedLockedCount} kilitli kayıt korundu)`
+            : "";
+        toast.success(`${res.count} adet keşif kaydı silindi${lockedNote}`);
         setSelectedIds(new Set());
         router.refresh();
       } catch (err: any) {
@@ -302,8 +321,8 @@ export function DiscoveryList({
         });
         toast.success(
           olderThanDays
-            ? `${res.deletedCount} adet eski kayıt temizlendi`
-            : `${scopeLabel} içindeki ${res.deletedCount} kayıt temizlendi`
+            ? `${res.deletedCount} adet eski kayıt temizlendi (kilitli içerikler korundu)`
+            : `${scopeLabel} içindeki ${res.deletedCount} kayıt temizlendi (kilitli içerikler korundu)`
         );
         setSelectedIds(new Set());
         router.refresh();
@@ -324,6 +343,19 @@ export function DiscoveryList({
       try {
         const result = await fn();
         if (result && typeof result === "object" && "ok" in result && !result.ok) {
+          if (
+            "code" in result &&
+            result.code === "DUPLICATE_WARNING" &&
+            "duplicate" in result &&
+            (action === "news" || action === "event" || action === "article")
+          ) {
+            setDuplicatePrompt({
+              id,
+              action,
+              duplicate: result.duplicate as SiteDuplicateMatch,
+            });
+            return;
+          }
           toast.error("İşlem başarısız", result.error);
           return;
         }
@@ -376,7 +408,8 @@ export function DiscoveryList({
     isDuplicateSubRow = false
   ) {
     const busy = isPending && pendingId === item.id;
-    const isSelected = selectedIds.has(item.id);
+    const isLocked = item.status === "imported" || Boolean(item.target_id);
+    const isSelected = !isLocked && selectedIds.has(item.id);
     const formattedTitle =
       item.title.length > 90 ? `${item.title.slice(0, 90).trim()}...` : item.title;
     const formattedSnippet =
@@ -389,34 +422,93 @@ export function DiscoveryList({
     return (
       <TableRow
         key={item.id}
-        className={`hover:bg-muted/40 transition-colors ${
-          isSelected ? "bg-primary/5" : ""
-        } ${isDuplicateSubRow ? "bg-muted/25 text-xs" : ""}`}
+        className={`transition-colors ${
+          isLocked
+            ? "bg-emerald-500/[0.08] hover:bg-emerald-500/[0.13] border-l-4 border-l-emerald-500"
+            : "hover:bg-muted/40"
+        } ${isSelected ? "bg-primary/5" : ""} ${
+          isDuplicateSubRow ? "bg-muted/25 text-xs" : ""
+        }`}
       >
         <TableCell className="text-center py-3">
-          <button
-            type="button"
-            onClick={() => toggleSelect(item.id)}
-            className="p-1 rounded text-muted-foreground hover:text-foreground"
-            aria-label={isSelected ? "Seçimi kaldır" : "Seç"}
-          >
-            {isSelected ? (
-              <CheckSquare className="h-4 w-4 text-primary" />
-            ) : (
-              <Square className="h-4 w-4" />
-            )}
-          </button>
+          {isLocked ? (
+            <span
+              className="inline-flex items-center justify-center gap-0.5 text-emerald-600 dark:text-emerald-400"
+              title="İçeriğe dönüştürüldü — silinmeye karşı kilitli"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <Lock className="h-3 w-3 shrink-0 opacity-80" />
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleSelect(item.id)}
+              className="p-1 rounded text-muted-foreground hover:text-foreground"
+              aria-label={isSelected ? "Seçimi kaldır" : "Seç"}
+            >
+              {isSelected ? (
+                <CheckSquare className="h-4 w-4 text-primary" />
+              ) : (
+                <Square className="h-4 w-4" />
+              )}
+            </button>
+          )}
         </TableCell>
         <TableCell className="overflow-hidden py-3 pr-3">
           <div className={`space-y-1 ${isDuplicateSubRow ? "pl-4 border-l-2 border-primary/30" : ""}`}>
             <button
               type="button"
               onClick={() => setPreviewItem({ item, duplicates })}
-              className="text-left font-bold text-sm leading-snug line-clamp-2 break-words text-foreground hover:text-primary transition-colors"
+              className={`text-left font-bold text-sm leading-snug line-clamp-2 break-words transition-colors ${
+                isLocked
+                  ? "text-emerald-950 dark:text-emerald-100 hover:text-emerald-700 dark:hover:text-emerald-300"
+                  : "text-foreground hover:text-primary"
+              }`}
               title="Önizleme ve kategori düzenleme için tıklayın"
             >
               {formattedTitle}
             </button>
+            {isLocked && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>İçeriğe Dönüştürüldü</span>
+                  <Lock className="h-2.5 w-2.5" />
+                </span>
+                {item.target_edit_url ? (
+                  <Link
+                    href={item.target_edit_url}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-background px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                  >
+                    <span>
+                      {item.target_is_published ? "Yayında · Düzenle" : "Taslak · Düzenle"} →
+                    </span>
+                  </Link>
+                ) : item.target_deleted ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                    Hedef içerik silinmiş
+                  </span>
+                ) : null}
+              </div>
+            )}
+            {!isLocked && item.existingMatch && (
+              <div className="pt-0.5">
+                <Link
+                  href={item.existingMatch.editUrl}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                  title={item.existingMatch.title}
+                >
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  <span className="truncate">
+                    Sitede benzeri var (
+                    {item.existingMatch.matchReason === "exact_url"
+                      ? "Birebir URL"
+                      : `%${Math.round(item.existingMatch.score * 100)}`}
+                    ): {item.existingMatch.title}
+                  </span>
+                </Link>
+              </div>
+            )}
             {formattedSnippet && !isDuplicateSubRow && (
               <p
                 className="line-clamp-2 text-xs text-muted-foreground break-words leading-relaxed"
@@ -703,13 +795,27 @@ export function DiscoveryList({
               >
                 <Eye className="h-3.5 w-3.5" />
               </Button>
-              {item.status === "imported" ? (
-                <Badge
-                  variant="outline"
-                  className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300"
-                >
-                  ✓ İçe Aktarıldı
-                </Badge>
+              {item.status === "imported" || item.target_id ? (
+                <div className="inline-flex items-center gap-1">
+                  {item.target_edit_url ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      asChild
+                      className="h-7 px-2 text-[11px] font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                    >
+                      <Link href={item.target_edit_url}>Düzenle →</Link>
+                    </Button>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 gap-1"
+                    >
+                      <Lock className="h-3 w-3" />
+                      Kilitli
+                    </Badge>
+                  )}
+                </div>
               ) : (
                 <Badge
                   variant="outline"
@@ -749,6 +855,7 @@ export function DiscoveryList({
           >
             <option value="pending_review">⏳ Onay Bekleyen</option>
             <option value="imported">✅ İçe Aktarılan</option>
+            <option value="all">📋 Tümü (Kilitliler Dahil)</option>
             <option value="rejected">❌ Reddedilen</option>
           </select>
         </div>
@@ -1146,6 +1253,97 @@ export function DiscoveryList({
         duplicates={previewItem?.duplicates || []}
         onClose={() => setPreviewItem(null)}
       />
+
+      {/* 0-Token Pre-AI Duplicate Warning Confirmation Modal */}
+      {duplicatePrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dup-guard-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-card p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="h-5 w-5" />
+              </span>
+              <div className="space-y-1 min-w-0">
+                <h3 id="dup-guard-title" className="text-sm font-bold text-foreground">
+                  Sitede Benzer Bir İçerik Bulundu
+                </h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Mükerrer üretim ve gereksiz AI token harcamasını önlemek için işlem durduruldu.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border/70 bg-muted/35 p-3 space-y-1.5 text-xs">
+              <p className="font-bold text-foreground leading-snug">
+                {duplicatePrompt.duplicate.title}
+              </p>
+              <p className="text-muted-foreground">
+                Durum:{" "}
+                <strong className="text-foreground">
+                  {duplicatePrompt.duplicate.isPublished ? "Yayında" : "Taslak"}
+                </strong>{" "}
+                · Eşleşme:{" "}
+                <strong className="text-amber-700 dark:text-amber-300">
+                  {duplicatePrompt.duplicate.matchReason === "exact_url"
+                    ? "Birebir Kaynak URL"
+                    : `%${Math.round(duplicatePrompt.duplicate.score * 100)} Başlık Benzerliği`}
+                </strong>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setDuplicatePrompt(null)}
+                className="h-8 text-xs"
+              >
+                Vazgeç
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                asChild
+                className="h-8 text-xs"
+              >
+                <Link
+                  href={duplicatePrompt.duplicate.editUrl}
+                  onClick={() => setDuplicatePrompt(null)}
+                >
+                  Mevcut İçeriği Aç →
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const { id, action } = duplicatePrompt;
+                  setDuplicatePrompt(null);
+                  runAction(id, action, () => {
+                    if (action === "event") {
+                      return importDiscoveryAsEvent(id, { force: true });
+                    }
+                    if (action === "article") {
+                      return importDiscoveryAsArticle(id, { force: true });
+                    }
+                    return importDiscoveryAsNews(id, { force: true });
+                  });
+                }}
+                className="h-8 text-xs border-amber-500/40 hover:bg-amber-500/10"
+              >
+                Yine de Yeni Üret (AI)
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
