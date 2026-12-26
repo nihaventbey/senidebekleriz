@@ -17,6 +17,7 @@ import { getPublishedColumns } from "@/lib/data/columns";
 import { getPublishedEventsByAuthor } from "@/lib/data/events";
 import { getPublishedNewsByAuthor } from "@/lib/data/news";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import { getSiteUrl } from "@/lib/agents/site";
 import {
   buildPageMetadataTitle,
   formatSeoDescription,
@@ -60,6 +61,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: seoTitle,
       description: seoDescription,
       type: "profile",
+      siteName: "Seni de Bekleriz",
+      locale: "tr_TR",
+      url: `${getSiteUrl()}/kose/yazar/${author.slug}`,
+      images: avatar ? [{ url: avatar, alt: author.name }] : undefined,
+    },
+    twitter: {
+      card: avatar ? "summary_large_image" : "summary",
+      title: seoTitle,
+      description: seoDescription,
       images: avatar ? [{ url: avatar, alt: author.name }] : undefined,
     },
   };

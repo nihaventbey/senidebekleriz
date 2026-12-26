@@ -21,6 +21,13 @@ import {
   COLUMN_CATEGORY_LABELS,
 } from "@/lib/columns/categories";
 import {
+  COLUMN_OG_HEIGHT,
+  COLUMN_OG_WIDTH,
+  buildColumnOgImageUrl,
+  buildColumnOgVersion,
+  resolveColumnOgSourceImage,
+} from "@/lib/columns/og-image";
+import {
   getAdjacentColumns,
   getColumnBySlug,
   getColumnSlugs,
@@ -55,12 +62,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Yazı Bulunamadı" };
   }
 
-  const cover = parseCoverImage(column.coverImage);
   const seoTitle = buildPageMetadataTitle(column.metaTitle || column.title);
   const seoDescription = formatSeoDescription(
     column.metaDescription || column.summary || column.subtitle,
     155
   );
+  const categoryLabel = COLUMN_CATEGORY_LABELS[column.category] || "Köşe";
+  const ogSourceImage = resolveColumnOgSourceImage(
+    column.coverImage,
+    column.content
+  );
+  const ogVersion = buildColumnOgVersion(ogSourceImage, column.updatedAt);
+  const ogImageUrl = buildColumnOgImageUrl(column.slug, ogVersion);
+  const pageUrl = `${getSiteUrl()}/kose/${column.slug}`;
 
   return {
     title: seoTitle,
@@ -73,18 +87,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: seoTitle,
       description: seoDescription,
       type: "article",
+      siteName: "Seni de Bekleriz",
+      locale: "tr_TR",
+      section: categoryLabel,
+      authors: column.author ? [column.author.name] : undefined,
       publishedTime: column.publishedAt,
       modifiedTime: column.updatedAt,
-      url: `${getSiteUrl()}/kose/${column.slug}`,
-      images: cover.src
-        ? [{ url: cover.src, alt: column.title }]
-        : undefined,
+      url: pageUrl,
+      images: [
+        {
+          url: ogImageUrl,
+          secureUrl: ogImageUrl,
+          width: COLUMN_OG_WIDTH,
+          height: COLUMN_OG_HEIGHT,
+          type: "image/jpeg",
+          alt: column.title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title: seoTitle,
       description: seoDescription,
-      images: cover.src ? [cover.src] : undefined,
+      images: [{ url: ogImageUrl, alt: column.title }],
     },
   };
 }
@@ -132,10 +157,14 @@ export default async function ColumnDetailPage({ params }: Props) {
           id: column.id,
           title: column.title,
           slug: column.slug,
+          subtitle: column.subtitle,
+          summary: column.summary,
           coverImage: column.coverImage,
           readingMinutes: column.readingMinutes,
           publishedAt: column.publishedAt,
           authorName: column.author?.name || null,
+          authorRole: column.author?.roleTitle || null,
+          authorAvatarUrl: column.author?.avatarUrl || null,
           categoryLabel,
         }}
         articleHtml={articleHtml}
@@ -149,7 +178,8 @@ export default async function ColumnDetailPage({ params }: Props) {
           >
             <Link href="/kose">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Köşe &amp; Dergi Sayfasına Dön
+              <span className="sm:hidden">Köşe</span>
+              <span className="hidden sm:inline">Köşe &amp; Dergi Sayfasına Dön</span>
             </Link>
           </Button>
         }

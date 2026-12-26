@@ -14,7 +14,10 @@ import { EventVenueMap } from "@/components/maps/event-venue-map";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
 import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
-import { ContentShareToolbar } from "@/components/shared/content-share-controls";
+import {
+  ContentShareSection,
+  ContentShareToolbar,
+} from "@/components/shared/content-share-controls";
 import { renderMarkdown } from "@/lib/markdown";
 import { polishMarkdown } from "@/lib/ai/editorial";
 import { parseCoverImage } from "@/lib/media/cover-position";
@@ -333,6 +336,27 @@ export default async function EventDetailPage({
         cityName={event.cityName}
         eventTitle={event.title}
       />
+
+      <div className="mt-8">
+        <ContentShareSection
+          id={event.id}
+          title={event.title}
+          slug={event.slug}
+          path={`/etkinlik/${event.slug}`}
+          type="event"
+          coverImage={event.coverImage}
+          cityName={event.cityName}
+          venueName={event.venueName}
+          startsAt={event.startsAt}
+          categoryLabel={TYPE_LABELS[event.eventType] || "Etkinlik"}
+          subtitleText={
+            [event.cityName, event.venueName].filter(Boolean).join(" · ") ||
+            TYPE_LABELS[event.eventType] ||
+            "Etkinlik"
+          }
+          entityLabel="Etkinliği"
+        />
+      </div>
       </div>
 
       {event.sourceName && (

@@ -1,4 +1,11 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import {
+  groupGuestAuthorColumns,
+  type AdminGuestAuthorGroup,
+  type GuestAuthorColumnRow,
+} from "@/lib/columns/guest-authors";
+
+export type { AdminGuestAuthorGroup } from "@/lib/columns/guest-authors";
 
 export type AdminAuthorItem = {
   id: string;
@@ -259,4 +266,48 @@ export async function getAdminColumnBySlug(
     created_at: String(data.created_at || ""),
     updated_at: String(data.updated_at || ""),
   };
+}
+
+function isMissingGuestColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("guest_author_");
+}
+
+export async function getAdminGuestAuthorsList(
+  existingAuthors?: Array<{ id: string; name: string; slug: string }>
+): Promise<AdminGuestAuthorGroup[]> {
+  const { data, error } = await supabaseAdmin
+    .from("editorial_columns")
+    .select(
+      "id, title, slug, is_published, published_at, updated_at, author_id, guest_author_name, guest_author_role, guest_author_bio"
+    )
+    .is("author_id", null)
+    .not("guest_author_name", "is", null)
+    .order("updated_at", { ascending: false });
+
+  if (error) {
+    if (!isMissingRelationError(error) && !isMissingGuestColumnError(error)) {
+      console.error("getAdminGuestAuthorsList error:", error.message);
+    }
+    return [];
+  }
+
+  let authorsToMatch = existingAuthors;
+  if (!authorsToMatch) {
+    const { data: authorRows } = await supabaseAdmin
+      .from("authors")
+      .select("id, name, slug");
+    authorsToMatch = (authorRows || []) as Array<{
+      id: string;
+      name: string;
+      slug: string;
+    }>;
+  }
+
+  return groupGuestAuthorColumns(
+    (data || []) as unknown as GuestAuthorColumnRow[],
+    authorsToMatch
+  );
 }

@@ -12,16 +12,9 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
-  Bookmark,
-  BookmarkCheck,
-  Check,
   Clock,
-  Copy,
-  Mail,
   Maximize2,
-  MessageCircle,
   Minimize2,
-  Share2,
   SlidersHorizontal,
 } from "lucide-react";
 import { AccessibilityPanel } from "@/components/layout/accessibility-menu";
@@ -32,58 +25,31 @@ import { StickyReadingBar } from "@/components/reading/sticky-reading-bar";
 import { SelectionQuoteToolbar } from "@/components/reading/selection-quote-toolbar";
 import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
 import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
+import {
+  ContentShareSection,
+  ContentShareToolbar,
+  copyTextToClipboard,
+  type ContentShareProps,
+} from "@/components/shared/content-share-controls";
+import { getSiteUrl } from "@/lib/agents/site";
 import { SITE_MEASURE_OPTIONS } from "@/lib/accessibility/site-preferences";
-import { useBookmarks } from "@/lib/hooks/use-bookmarks";
 import type { AdjacentColumn } from "@/lib/data/columns";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-
-type SelectionQuoteState = {
-  text: string;
-};
-
-/**
- * Copies text reliably across HTTPS, localhost, and non-HTTPS LAN origins.
- */
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to execCommand fallback
-    }
-  }
-
-  if (typeof document === "undefined") return false;
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.top = "-9999px";
-    textarea.style.left = "-9999px";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    textarea.setSelectionRange(0, text.length);
-    const copied = document.execCommand("copy");
-    document.body.removeChild(textarea);
-    return copied;
-  } catch {
-    return false;
-  }
-}
 
 export type ColumnReaderShellProps = {
   column: {
     id: string;
     title: string;
     slug: string;
+    subtitle?: string | null;
+    summary?: string | null;
     coverImage: string | null;
     readingMinutes: number;
     publishedAt: string;
     authorName: string | null;
+    authorRole?: string | null;
+    authorAvatarUrl?: string | null;
     categoryLabel: string;
   };
   articleHtml: string;
@@ -113,36 +79,18 @@ export function ColumnReaderShell({
   const { prefs, announce: setAnnouncement } = useSitePreferences();
   const [focusMode, setFocusMode] = useState(false);
   const [zenPanelOpen, setZenPanelOpen] = useState(false);
-  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [remainingMinutes, setRemainingMinutes] = useState(column.readingMinutes);
-  const [selectionQuote, setSelectionQuote] =
-    useState<SelectionQuoteState | null>(null);
-  const [shareUrl, setShareUrl] = useState(
-    `https://www.senidebekleriz.com/kose/${column.slug}`
-  );
-  const [canNativeShare, setCanNativeShare] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
   const [cookieBannerVisible, setCookieBannerVisible] = useState(false);
 
   const zenPanelId = useId();
-  const shareMenuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const proseRef = useRef<HTMLDivElement>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const zenPanelRef = useRef<HTMLDivElement>(null);
   const zenTriggerRef = useRef<HTMLButtonElement>(null);
-  const shareContainerRef = useRef<HTMLDivElement>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { isLoaded: bookmarksLoaded, isBookmarked, toggleBookmark } =
-    useBookmarks();
-  const isSaved = bookmarksLoaded && isBookmarked(column.id);
-
-  // Sync client runtime share URL, native share availability & CookieConsent bar state
+  // Sync CookieConsent bar state
   useEffect(() => {
-    setShareUrl(window.location.href);
-    setCanNativeShare(typeof navigator.share === "function");
-
     const syncCookieBanner = () => {
       setCookieBannerVisible(!getCookieConsent());
     };
@@ -153,11 +101,8 @@ export function ColumnReaderShell({
     return () => {
       window.removeEventListener("sdb-cookie-consent-changed", syncCookieBanner);
       window.removeEventListener("storage", syncCookieBanner);
-      if (copyTimerRef.current) {
-        clearTimeout(copyTimerRef.current);
-      }
     };
-  }, [column.slug]);
+  }, []);
 
   // Manage Focus Mode attribute on <html>
   useEffect(() => {
@@ -176,10 +121,6 @@ export function ColumnReaderShell({
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      if (shareMenuOpen) {
-        setShareMenuOpen(false);
-        return;
-      }
       if (zenPanelOpen) {
         setZenPanelOpen(false);
         setAnnouncement("Görünüm ayarları paneli kapatıldı.");
@@ -194,9 +135,6 @@ export function ColumnReaderShell({
     function onPointerDown(e: PointerEvent) {
       const target = e.target as Node | null;
       if (!target) return;
-      if (shareMenuOpen && !shareContainerRef.current?.contains(target)) {
-        setShareMenuOpen(false);
-      }
       if (
         zenPanelOpen &&
         !zenPanelRef.current?.contains(target) &&
@@ -212,7 +150,7 @@ export function ColumnReaderShell({
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [shareMenuOpen, zenPanelOpen, focusMode, setAnnouncement]);
+  }, [zenPanelOpen, focusMode, setAnnouncement]);
 
   // Track reading progress & remaining reading minutes
   useEffect(() => {
@@ -265,7 +203,9 @@ export function ColumnReaderShell({
       if (!cleaned) return;
       const authorPart = column.authorName || "Seni de Bekleriz";
       const currentUrl =
-        typeof window !== "undefined" ? window.location.href : shareUrl;
+        typeof window !== "undefined"
+          ? `${window.location.origin}/kose/${column.slug}`
+          : `${getSiteUrl()}/kose/${column.slug}`;
       const formatted = `«${cleaned}»\n— ${authorPart}, "${column.title}"\n${currentUrl}`;
 
       const ok = await copyTextToClipboard(formatted);
@@ -276,7 +216,7 @@ export function ColumnReaderShell({
         toast.error("Kopyalanamadı", "Tarayıcı pano erişimine izin vermedi.");
       }
     },
-    [column.authorName, column.title, shareUrl]
+    [column.authorName, column.slug, column.title, setAnnouncement]
   );
 
   // Attach copy-quote controls to blockquotes after mount
@@ -319,85 +259,28 @@ export function ColumnReaderShell({
     };
   }, [articleHtml, copyFormattedQuote]);
 
-  // Selection quote toolbar is handled by the unified <SelectionQuoteToolbar /> component.
-  useEffect(() => {
-    void selectionQuote;
-    void setSelectionQuote;
-  }, [selectionQuote]);
-
-  function handleBookmarkToggle() {
-    toggleBookmark({
-      id: column.id,
-      title: column.title,
-      slug: column.slug,
-      type: "column",
-      coverImage: column.coverImage,
-      authorName: column.authorName,
-      categoryLabel: column.categoryLabel,
-      readingMinutes: column.readingMinutes,
-    });
-    const nextMsg = isSaved
-      ? "Yazı okuma listenizden kaldırıldı."
-      : "Yazı okuma listenize kaydedildi.";
-    setAnnouncement(nextMsg);
-    toast.success(isSaved ? "Kayıt kaldırıldı" : "Okuma listesine eklendi");
-  }
-
-  async function handleCopyLink() {
-    const urlToCopy =
-      typeof window !== "undefined" ? window.location.href : shareUrl;
-    const ok = await copyTextToClipboard(urlToCopy);
-    if (ok) {
-      setLinkCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setLinkCopied(false), 2500);
-      toast.success("Bağlantı kopyalandı", "Yazının bağlantısı panoya alındı.");
-      setAnnouncement("Yazı bağlantısı panoya kopyalandı.");
-    } else {
-      toast.error("Kopyalanamadı", "Tarayıcı pano erişimine izin vermedi.");
-    }
-  }
-
-  async function handleNativeShare() {
-    const currentUrl =
-      typeof window !== "undefined" ? window.location.href : shareUrl;
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      try {
-        await navigator.share({
-          title: column.title,
-          text: column.authorName
-            ? `${column.authorName} — ${column.title}`
-            : column.title,
-          url: currentUrl,
-        });
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          return;
-        }
-      }
-    }
-    await handleCopyLink();
-  }
-
   const measureCss =
     SITE_MEASURE_OPTIONS.find((m) => m.key === prefs.measure)?.css || "48rem";
 
-  const shareText = column.authorName
-    ? `${column.title} — ${column.authorName}`
-    : column.title;
-  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(
-    `${shareText}\n${shareUrl}`
-  )}`;
-  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-    shareText
-  )}&url=${encodeURIComponent(shareUrl)}`;
-  const linkedinHref = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
-    shareUrl
-  )}`;
-  const mailHref = `mailto:?subject=${encodeURIComponent(
-    column.title
-  )}&body=${encodeURIComponent(`${shareText}\n\n${shareUrl}`)}`;
+  const sharePayload: ContentShareProps = {
+    id: column.id,
+    title: column.title,
+    slug: column.slug,
+    path: `/kose/${column.slug}`,
+    type: "column",
+    coverImage: column.coverImage,
+    authorName: column.authorName,
+    authorRole: column.authorRole,
+    authorAvatarUrl: column.authorAvatarUrl,
+    categoryLabel: column.categoryLabel,
+    summary: column.summary,
+    subtitle: column.subtitle,
+    publishedAt: column.publishedAt,
+    readingMinutes: column.readingMinutes,
+    subtitleText: column.authorName || column.categoryLabel,
+    entityLabel: "Yazıyı",
+    enableShareCard: true,
+  };
 
   return (
     <div
@@ -418,8 +301,15 @@ export function ColumnReaderShell({
         readingMinutes={column.readingMinutes}
         coverImage={column.coverImage}
         cityName={column.authorName || column.categoryLabel}
+        authorName={column.authorName}
+        authorRole={column.authorRole}
+        authorAvatarUrl={column.authorAvatarUrl}
+        summary={column.summary}
+        subtitle={column.subtitle}
+        publishedAt={column.publishedAt}
         subtitleText={column.authorName || column.categoryLabel}
         entityLabel="Yazıyı"
+        enableShareCard
       />
       <ReadingHistoryTracker
         id={column.id}
@@ -471,190 +361,42 @@ export function ColumnReaderShell({
             ) : null}
           </div>
 
-          <div
-            className="inline-flex items-center rounded-xl border p-0.5 shadow-2xs"
-            style={{
-              borderColor: "var(--reader-border)",
-              backgroundColor: "var(--reader-surface)",
-            }}
-          >
-            <button
-              type="button"
-              aria-pressed={isSaved}
-              onClick={handleBookmarkToggle}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-              style={{
-                backgroundColor: isSaved ? "var(--reader-bg)" : "transparent",
-                color: isSaved ? "var(--reader-accent)" : "var(--reader-fg)",
-              }}
-              aria-label={
-                isSaved
-                  ? "Okuma listesinden kaldır"
-                  : "Okuma listesine kaydet"
-              }
-              title={
-                isSaved
-                  ? "Okuma listesinden kaldır"
-                  : "Okuma listesine kaydet"
-              }
-            >
-              {isSaved ? (
-                <BookmarkCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">
-                {isSaved ? "Kaydedildi" : "Kaydet"}
-              </span>
-            </button>
-
-            <span
-              className="mx-0.5 h-4 w-px"
-              style={{ backgroundColor: "var(--reader-border)" }}
-              aria-hidden="true"
-            />
-
-            <div ref={shareContainerRef} className="relative">
+          <ContentShareToolbar
+            {...sharePayload}
+            variant="reader"
+            extraSlot={
               <button
                 type="button"
-                aria-expanded={shareMenuOpen}
-                aria-controls={shareMenuOpen ? shareMenuId : undefined}
-                onClick={() => setShareMenuOpen((prev) => !prev)}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                style={{
-                  backgroundColor: shareMenuOpen
-                    ? "var(--reader-bg)"
-                    : "transparent",
-                  color: "var(--reader-fg)",
+                aria-pressed={focusMode}
+                onClick={() => {
+                  const next = !focusMode;
+                  setFocusMode(next);
+                  if (!next) setZenPanelOpen(false);
+                  setAnnouncement(
+                    next
+                      ? "Odak modu açıldı. Çıkmak için Esc tuşuna basabilirsiniz."
+                      : "Odak modu kapatıldı."
+                  );
                 }}
-                aria-label="Yazıyı paylaş"
-                title="Yazıyı Paylaş"
+                className="inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85 sm:min-h-8 sm:min-w-0"
+                style={{
+                  backgroundColor: focusMode ? "var(--reader-bg)" : "transparent",
+                  color: focusMode ? "var(--reader-accent)" : "var(--reader-fg)",
+                }}
+                aria-label={focusMode ? "Odak modundan çık" : "Odak Modu (Zen)"}
+                title={focusMode ? "Odak Modundan Çık (Esc)" : "Odak Modu (Zen)"}
               >
-                <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Paylaş</span>
+                {focusMode ? (
+                  <Minimize2 className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">
+                  {focusMode ? "Odaktan Çık" : "Odak"}
+                </span>
               </button>
-
-              {shareMenuOpen && (
-                <div
-                  id={shareMenuId}
-                  role="region"
-                  aria-label="Paylaşım seçenekleri"
-                  className="absolute right-0 top-full z-40 mt-2 w-52 rounded-2xl border p-1.5 shadow-xl"
-                  style={{
-                    borderColor: "var(--reader-border)",
-                    backgroundColor: "var(--reader-surface)",
-                    color: "var(--reader-fg)",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await handleCopyLink();
-                      setShareMenuOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors hover:opacity-80"
-                  >
-                    {linkCopied ? (
-                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{linkCopied ? "Bağlantı Kopyalandı" : "Bağlantıyı Kopyala"}</span>
-                  </button>
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShareMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                    <span>WhatsApp</span>
-                  </a>
-                  <a
-                    href={xHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShareMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
-                  >
-                    <span className="inline-flex w-3.5 justify-center font-bold" aria-hidden="true">𝕏</span>
-                    <span>X&apos;te Paylaş</span>
-                  </a>
-                  <a
-                    href={linkedinHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setShareMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
-                  >
-                    <span className="inline-flex w-3.5 justify-center font-extrabold text-sky-600 dark:text-sky-400" aria-hidden="true">
-                      in
-                    </span>
-                    <span>LinkedIn</span>
-                  </a>
-                  <a
-                    href={mailHref}
-                    onClick={() => setShareMenuOpen(false)}
-                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors hover:opacity-80"
-                  >
-                    <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>E-posta</span>
-                  </a>
-                  {canNativeShare && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await handleNativeShare();
-                        setShareMenuOpen(false);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors hover:opacity-80"
-                    >
-                      <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Diğer…</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <span
-              className="mx-0.5 h-4 w-px"
-              style={{ backgroundColor: "var(--reader-border)" }}
-              aria-hidden="true"
-            />
-
-            <button
-              type="button"
-              aria-pressed={focusMode}
-              onClick={() => {
-                const next = !focusMode;
-                setFocusMode(next);
-                if (!next) setZenPanelOpen(false);
-                setAnnouncement(
-                  next
-                    ? "Odak modu açıldı. Çıkmak için Esc tuşuna basabilirsiniz."
-                    : "Odak modu kapatıldı."
-                );
-              }}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-              style={{
-                backgroundColor: focusMode ? "var(--reader-bg)" : "transparent",
-                color: focusMode ? "var(--reader-accent)" : "var(--reader-fg)",
-              }}
-              aria-label={focusMode ? "Odak modundan çık" : "Odak Modu (Zen)"}
-              title={focusMode ? "Odak Modundan Çık (Esc)" : "Odak Modu (Zen)"}
-            >
-              {focusMode ? (
-                <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">
-                {focusMode ? "Odaktan Çık" : "Odak"}
-              </span>
-            </button>
-          </div>
+            }
+          />
         </div>
 
         {/* Zen Mode Floating Corner Controls (only shown in Zen mode since global Header is hidden) */}
@@ -783,150 +525,11 @@ export function ColumnReaderShell({
               />
             </div>
 
-            <section
-              id="yazi-paylas"
-              aria-label="Yazıyı paylaş ve kaydet"
-              className="rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4"
-              style={{
-                borderColor: "var(--reader-border)",
-                backgroundColor: "var(--reader-surface)",
-              }}
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <h2 className="font-serif text-base font-bold tracking-tight">
-                    Yazıyı Kaydet &amp; Paylaş
-                  </h2>
-                  <p
-                    className="text-xs"
-                    style={{ color: "var(--reader-muted)" }}
-                  >
-                    Okuma listenize ekleyin veya bağlantıyı paylaşın.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-pressed={isSaved}
-                    onClick={handleBookmarkToggle}
-                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                    style={{
-                      borderColor: isSaved
-                        ? "var(--reader-accent)"
-                        : "var(--reader-border)",
-                      backgroundColor: "var(--reader-bg)",
-                      color: isSaved ? "var(--reader-accent)" : "var(--reader-fg)",
-                    }}
-                  >
-                    {isSaved ? (
-                      <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {isSaved ? "Kaydedildi" : "Kaydet"}
-                  </button>
-
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                    style={{
-                      borderColor: "var(--reader-border)",
-                      backgroundColor: "var(--reader-bg)",
-                      color: "var(--reader-fg)",
-                    }}
-                  >
-                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                    WhatsApp
-                  </a>
-
-                  <a
-                    href={xHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                    style={{
-                      borderColor: "var(--reader-border)",
-                      backgroundColor: "var(--reader-bg)",
-                      color: "var(--reader-fg)",
-                    }}
-                  >
-                    <span className="font-bold" aria-hidden="true">𝕏</span>
-                    <span className="sr-only sm:not-sr-only">X</span>
-                  </a>
-
-                  <a
-                    href={linkedinHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                    style={{
-                      borderColor: "var(--reader-border)",
-                      backgroundColor: "var(--reader-bg)",
-                      color: "var(--reader-fg)",
-                    }}
-                  >
-                    <span className="font-extrabold text-sky-600 dark:text-sky-400" aria-hidden="true">
-                      in
-                    </span>
-                    <span className="sr-only sm:not-sr-only">LinkedIn</span>
-                  </a>
-
-                  <a
-                    href={mailHref}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                    style={{
-                      borderColor: "var(--reader-border)",
-                      backgroundColor: "var(--reader-bg)",
-                      color: "var(--reader-fg)",
-                    }}
-                  >
-                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="sr-only sm:not-sr-only">E-posta</span>
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                    style={{
-                      borderColor: linkCopied
-                        ? "var(--reader-accent)"
-                        : "var(--reader-border)",
-                      backgroundColor: "var(--reader-bg)",
-                      color: linkCopied
-                        ? "var(--reader-accent)"
-                        : "var(--reader-fg)",
-                    }}
-                  >
-                    {linkCopied ? (
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {linkCopied ? "Kopyalandı" : "Kopyala"}
-                  </button>
-
-                  {canNativeShare && (
-                    <button
-                      type="button"
-                      onClick={handleNativeShare}
-                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:opacity-85"
-                      style={{
-                        borderColor: "var(--reader-border)",
-                        backgroundColor: "var(--reader-bg)",
-                        color: "var(--reader-fg)",
-                      }}
-                    >
-                      <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Diğer
-                    </button>
-                  )}
-                </div>
-              </div>
-            </section>
+            <ContentShareSection
+              sectionId="yazi-paylas"
+              variant="reader"
+              {...sharePayload}
+            />
           </div>
 
           {/* Compact Author Teaser Card */}

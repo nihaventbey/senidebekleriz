@@ -36,6 +36,7 @@ export default async function EditColumnPage({ params }: Props) {
       authors={authors}
       currentSlug={column.slug}
       defaultValues={{
+        id: column.id,
         title: column.title,
         slug: column.slug,
         subtitle: column.subtitle,

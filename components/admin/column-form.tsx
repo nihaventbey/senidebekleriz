@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Link2, Plus, RotateCw } from "lucide-react";
+import { Link2, Plus, RotateCw, UserPlus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,6 +21,10 @@ import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-e
 import { MetaFields } from "@/components/admin/meta-fields";
 import { DisclosureSection } from "@/components/admin/editorial/disclosure-section";
 import { EditorialShell } from "@/components/admin/editorial/editorial-shell";
+import {
+  PromoteGuestAuthorModal,
+  type PromotedAuthorSummary,
+} from "@/components/admin/promote-guest-author-modal";
 import { COLUMN_CATEGORIES } from "@/lib/columns/categories";
 import { buildColumnSlugBase } from "@/lib/columns/slug";
 import type { ColumnActionResult } from "@/lib/actions/columns";
@@ -34,6 +38,7 @@ type ColumnFormProps = {
   authors: AdminAuthorItem[];
   currentSlug?: string;
   defaultValues?: {
+    id?: string;
     title?: string;
     slug?: string;
     subtitle?: string | null;
@@ -61,6 +66,9 @@ export function ColumnForm({
 }: ColumnFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+
+  const [authorOptions, setAuthorOptions] = useState<AdminAuthorItem[]>(authors);
+  const [promoteOpen, setPromoteOpen] = useState(false);
 
   const [title, setTitle] = useState(defaultValues.title || "");
   const [slug, setSlug] = useState(defaultValues.slug || "");
@@ -111,7 +119,7 @@ export function ColumnForm({
       nextAuthorId === "__guest__"
         ? nextGuestName.trim() || null
         : nextAuthorId && nextAuthorId !== "none"
-          ? authors.find((a) => a.id === nextAuthorId)?.name || null
+          ? authorOptions.find((a) => a.id === nextAuthorId)?.name || null
           : null;
     return buildColumnSlugBase({
       title: nextTitle,
@@ -398,7 +406,7 @@ export function ColumnForm({
                             ? `${guestAuthorName.trim()} (Profilsiz)`
                             : "Profilsiz Yazar Bilgisi Gir"
                           : (() => {
-                              const selected = authors.find((a) => a.id === authorId);
+                              const selected = authorOptions.find((a) => a.id === authorId);
                               if (!selected) return "Yazar seçin";
                               return `${selected.name}${!selected.is_active ? " (Pasif)" : ""}`;
                             })()}
@@ -411,7 +419,7 @@ export function ColumnForm({
                     <SelectItem value="__guest__" className="text-xs font-medium text-primary">
                       + Profilsiz Yazar Bilgisi Gir (Künyesiz)
                     </SelectItem>
-                    {authors.map((a) => (
+                    {authorOptions.map((a) => (
                       <SelectItem key={a.id} value={a.id} className="text-xs">
                         {a.name}
                         {!a.is_active ? " (Pasif)" : ""}
@@ -472,6 +480,16 @@ export function ColumnForm({
                         className="text-xs leading-relaxed"
                       />
                     </div>
+                    {currentSlug && defaultValues.id && guestAuthorName.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setPromoteOpen(true)}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-primary/35 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Bu Yazarı Kalıcı Profile Dönüştür
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -578,6 +596,57 @@ export function ColumnForm({
           </>
         }
       />
+      {currentSlug && defaultValues.id && guestAuthorName.trim() && (
+        <PromoteGuestAuthorModal
+          open={promoteOpen}
+          onClose={() => setPromoteOpen(false)}
+          guestGroup={{
+            displayName: guestAuthorName.trim(),
+            sampleRole: guestAuthorRole.trim() || null,
+            sampleBio: guestAuthorBio.trim() || null,
+            columns: [
+              {
+                id: defaultValues.id,
+                title: title.trim() || defaultValues.title || "Köşe Yazısı",
+                slug: currentSlug,
+                is_published: isPublished,
+              },
+            ],
+          }}
+          existingAuthors={authorOptions}
+          onPromoted={(promoted: PromotedAuthorSummary) => {
+            setAuthorOptions((prev) => {
+              if (prev.some((item) => item.id === promoted.id)) return prev;
+              return [
+                ...prev,
+                {
+                  id: promoted.id,
+                  name: promoted.name,
+                  slug: promoted.slug,
+                  role_title: promoted.role_title,
+                  bio: guestAuthorBio.trim() || null,
+                  avatar_url: null,
+                  specialty: null,
+                  website_url: null,
+                  instagram_handle: null,
+                  x_handle: null,
+                  is_active: promoted.is_active,
+                  show_in_directory: promoted.show_in_directory,
+                  sort_order: 0,
+                  total_columns: 1,
+                  published_columns: isPublished ? 1 : 0,
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                },
+              ];
+            });
+            setAuthorId(promoted.id);
+            setGuestAuthorName("");
+            setGuestAuthorRole("");
+            setGuestAuthorBio("");
+          }}
+        />
+      )}
     </form>
   );
 }

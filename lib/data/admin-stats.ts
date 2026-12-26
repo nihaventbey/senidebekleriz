@@ -4,6 +4,7 @@ import {
 } from "@/lib/content/place-quality";
 import { turkeyCities } from "@/data/turkey-cities";
 import { getCityName } from "@/lib/cities/lookup";
+import { normalizeGuestAuthorKey } from "@/lib/columns/guest-authors";
 import { existsSync } from "fs";
 import { join } from "path";
 
@@ -28,6 +29,8 @@ export type AdminDashboardStats = {
   citiesWithActivity: number;
   citiesWithoutActivity: number;
   missingActivityCityNames: string[];
+  guestAuthorCount: number;
+  guestAuthorPreviewNames: string[];
   recentNews: Array<{
     id: string;
     title: string;
@@ -206,6 +209,7 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
     recentEventsRes,
     eventsCitySlugsRes,
     newsCitySlugsRes,
+    guestAuthorsRes,
   ] = await Promise.all([
     supabaseAdmin.from("cities").select("*", { count: "exact", head: true }),
     supabaseAdmin.from("places").select("*", { count: "exact", head: true }),
@@ -260,7 +264,26 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
       .select("city_slug")
       .eq("is_published", true)
       .not("city_slug", "is", null),
+    supabaseAdmin
+      .from("editorial_columns")
+      .select("guest_author_name")
+      .is("author_id", null)
+      .not("guest_author_name", "is", null),
   ]);
+
+  const uniqueGuestNames = new Map<string, string>();
+  if (!guestAuthorsRes.error && guestAuthorsRes.data) {
+    for (const row of guestAuthorsRes.data as Array<{
+      guest_author_name: string | null;
+    }>) {
+      const cleanName = (row.guest_author_name || "").trim().replace(/\s+/g, " ");
+      const key = normalizeGuestAuthorKey(cleanName);
+      if (key && !uniqueGuestNames.has(key)) {
+        uniqueGuestNames.set(key, cleanName);
+      }
+    }
+  }
+  const guestAuthorNames = Array.from(uniqueGuestNames.values());
 
   const recentPlaces = (recentPlacesRes.data || []).map((place) => {
     const cities = place.cities as { name: string }[] | { name: string } | null;
@@ -333,6 +356,8 @@ export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
     citiesWithActivity: activeCitySlugs.size,
     citiesWithoutActivity: Math.max(0, turkeyCities.length - activeCitySlugs.size),
     missingActivityCityNames,
+    guestAuthorCount: guestAuthorNames.length,
+    guestAuthorPreviewNames: guestAuthorNames.slice(0, 3),
     recentNews,
     recentEvents,
     recentPlaces,

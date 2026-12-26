@@ -5,6 +5,10 @@ import { Bookmark, BookmarkCheck, Share2 } from "lucide-react";
 import { useSitePreferences } from "@/components/layout/site-preferences-provider";
 import { useBookmarks } from "@/lib/hooks/use-bookmarks";
 import { getBookmarkConfig } from "@/lib/bookmarks/bookmark-config";
+import {
+  ShareOptionsDialog,
+  buildCanonicalShareUrl,
+} from "@/components/shared/content-share-controls";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { SiteFontSize } from "@/lib/settings/appearance";
@@ -23,16 +27,23 @@ type StickyReadingBarProps = {
   coverImage?: string | null;
   cityName?: string | null;
   authorName?: string | null;
+  authorRole?: string | null;
+  authorAvatarUrl?: string | null;
+  summary?: string | null;
+  subtitle?: string | null;
+  publishedAt?: string | null;
   startsAt?: string | null;
   venueName?: string | null;
   subtitleText?: string | null;
   entityLabel?: string;
+  enableShareCard?: boolean;
 };
 
 export function StickyReadingBar(props: StickyReadingBarProps) {
   const { prefs, updatePref } = useSitePreferences();
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const [visible, setVisible] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const progressFillRef = useRef<HTMLDivElement>(null);
 
@@ -129,10 +140,12 @@ export function StickyReadingBar(props: StickyReadingBarProps) {
   }
 
   async function handleShare() {
-    const shareUrl =
-      typeof window !== "undefined"
-        ? window.location.href
-        : `https://www.senidebekleriz.com${props.path}`;
+    if (props.enableShareCard) {
+      setShareSheetOpen(true);
+      return;
+    }
+
+    const shareUrl = buildCanonicalShareUrl(props.path);
 
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
@@ -147,12 +160,7 @@ export function StickyReadingBar(props: StickyReadingBarProps) {
       }
     }
 
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      toast.success("Bağlantı kopyalandı.");
-    } catch {
-      toast.error("Bağlantı kopyalanamadı.");
-    }
+    setShareSheetOpen(true);
   }
 
   function stepFontSize(delta: -1 | 1) {
@@ -231,7 +239,7 @@ export function StickyReadingBar(props: StickyReadingBarProps) {
             aria-label={isSaved ? "Kaydı kaldır" : "Kaydet"}
             aria-pressed={isSaved}
             className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+              "inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:h-8 sm:w-8",
               isSaved
                 ? "bg-primary/12 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -249,7 +257,7 @@ export function StickyReadingBar(props: StickyReadingBarProps) {
             onClick={handleShare}
             tabIndex={visible ? 0 : -1}
             aria-label="Paylaş"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:h-8 sm:w-8"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -267,6 +275,35 @@ export function StickyReadingBar(props: StickyReadingBarProps) {
           className="h-full w-full origin-left bg-gradient-to-r from-primary via-emerald-500 to-amber-500"
         />
       </div>
+
+      <ShareOptionsDialog
+        open={shareSheetOpen}
+        onClose={() => setShareSheetOpen(false)}
+        forceSheet
+        variant={props.type === "column" ? "reader" : "default"}
+        props={{
+          id: props.id,
+          title: props.title,
+          slug: props.slug,
+          path: props.path,
+          type: props.type,
+          coverImage: props.coverImage,
+          cityName: props.cityName,
+          authorName: props.authorName,
+          authorRole: props.authorRole,
+          authorAvatarUrl: props.authorAvatarUrl,
+          categoryLabel: props.categoryLabel,
+          summary: props.summary,
+          subtitle: props.subtitle,
+          publishedAt: props.publishedAt,
+          startsAt: props.startsAt,
+          venueName: props.venueName,
+          readingMinutes: props.readingMinutes,
+          subtitleText: props.subtitleText,
+          entityLabel: props.entityLabel,
+          enableShareCard: props.enableShareCard,
+        }}
+      />
     </div>
   );
 }

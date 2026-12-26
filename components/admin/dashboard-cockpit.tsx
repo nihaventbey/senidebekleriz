@@ -27,6 +27,7 @@ import {
   Bot,
   Layers,
   ChevronDown,
+  UserPlus,
 } from "lucide-react";
 import { DisclosureSection } from "@/components/admin/editorial/disclosure-section";
 import { DiscoverySyncButton } from "@/components/admin/discovery-sync-button";
@@ -243,6 +244,30 @@ export function DashboardCockpit({
             </span>
           </Link>
         )}
+
+      {stats.guestAuthorCount > 0 && (
+        <Link
+          href="/yonetim/yazarlar#profilsiz-yazarlar"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/8 px-4 py-3 text-sm transition-colors hover:bg-amber-500/12"
+        >
+          <div className="flex items-center gap-2.5">
+            <UserPlus
+              className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400"
+              aria-hidden="true"
+            />
+            <span className="font-semibold text-foreground">
+              {stats.guestAuthorCount} profilsiz köşe yazarı kalıcı profile dönüştürülebilir
+              {stats.guestAuthorPreviewNames.length > 0
+                ? ` (${stats.guestAuthorPreviewNames.join(", ")})`
+                : ""}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+            Yazarları Yönet
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </Link>
+      )}
 
       {/* 1. Yönetim Üst Başlık ve Hızlı İşlem Çubuğu */}
       <section className="relative overflow-hidden rounded-3xl border border-border/70 bg-card p-5 sm:p-6 shadow-xs">

@@ -12,24 +12,39 @@ import {
   Pencil,
   Plus,
   Trash2,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
+import {
+  PromoteGuestAuthorModal,
+  type GuestAuthorModalGroup,
+} from "@/components/admin/promote-guest-author-modal";
 import { deleteAuthor, toggleAuthorActive } from "@/lib/actions/authors";
-import type { AdminAuthorItem } from "@/lib/data/admin-columns";
+import type {
+  AdminAuthorItem,
+  AdminGuestAuthorGroup,
+} from "@/lib/data/admin-columns";
 import { toast } from "@/lib/toast";
 
 type Props = {
   authors: AdminAuthorItem[];
+  guestAuthors?: AdminGuestAuthorGroup[];
   missingTable?: boolean;
 };
 
-export function AdminAuthorsList({ authors, missingTable = false }: Props) {
+export function AdminAuthorsList({
+  authors,
+  guestAuthors = [],
+  missingTable = false,
+}: Props) {
   const router = useRouter();
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [promoteTarget, setPromoteTarget] =
+    useState<GuestAuthorModalGroup | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const activeCount = authors.filter((a) => a.is_active).length;
@@ -86,9 +101,19 @@ export function AdminAuthorsList({ authors, missingTable = false }: Props) {
         title="Yazar Ekibi"
         description="Köşe & Dergi alanında öykü, gezi yazısı, deneme ve inceleme yazan yazarları yönetin."
         badge={
-          <Badge variant="secondary" className="text-xs font-semibold">
-            {activeCount} / 10 Aktif Yazar
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary" className="text-xs font-semibold">
+              {activeCount} Aktif Yazar
+            </Badge>
+            {guestAuthors.length > 0 && (
+              <Badge
+                variant="outline"
+                className="border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-800 dark:text-amber-300"
+              >
+                {guestAuthors.length} Profilsiz
+              </Badge>
+            )}
+          </div>
         }
         actions={
           <>
@@ -169,12 +194,22 @@ export function AdminAuthorsList({ authors, missingTable = false }: Props) {
                       </div>
                     </div>
 
-                    <Badge
-                      variant={author.is_active ? "default" : "secondary"}
-                      className="shrink-0 text-[10px]"
-                    >
-                      {author.is_active ? "Aktif" : "Pasif"}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <Badge
+                        variant={author.is_active ? "default" : "secondary"}
+                        className="text-[10px]"
+                      >
+                        {author.is_active ? "Aktif" : "Pasif"}
+                      </Badge>
+                      {author.is_active && !author.show_in_directory && (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300"
+                        >
+                          Vitrinde Gizli
+                        </Badge>
+                      )}
+                    </div>
                   </div>
 
                   {author.specialty && (
@@ -263,6 +298,115 @@ export function AdminAuthorsList({ authors, missingTable = false }: Props) {
           })}
         </div>
       )}
+
+      {guestAuthors.length > 0 && (
+        <section
+          id="profilsiz-yazarlar"
+          className="scroll-mt-20 space-y-4 rounded-3xl border border-amber-500/35 bg-amber-500/[0.04] p-5 sm:p-6"
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-bold text-foreground">
+                Profilsiz Eklenen Yazarlar ({guestAuthors.length})
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Köşe yazılarına geçici olarak eklenen yazarları tek adımda kalıcı
+                yazar profiline dönüştürün veya mevcut bir yazara bağlayın.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {guestAuthors.map((guest) => (
+              <div
+                key={guest.key}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-border/75 bg-card p-5 shadow-xs"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <AuthorAvatar name={guest.displayName} size="md" />
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-bold text-foreground">
+                          {guest.displayName}
+                        </h3>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {guest.sampleRole || "Unvan girilmemiş"}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="shrink-0 border-amber-500/40 bg-amber-500/10 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
+                    >
+                      Profilsiz
+                    </Badge>
+                  </div>
+
+                  {guest.matchedExistingAuthor && (
+                    <div className="rounded-xl border border-primary/30 bg-primary/8 px-3 py-2 text-[11px] text-foreground">
+                      Aynı isimde kayıtlı yazar var:{" "}
+                      <strong>{guest.matchedExistingAuthor.name}</strong>
+                    </div>
+                  )}
+
+                  {guest.sampleBio && (
+                    <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                      {guest.sampleBio}
+                    </p>
+                  )}
+
+                  <ul className="space-y-1">
+                    {guest.columns.slice(0, 3).map((col) => (
+                      <li key={col.id} className="truncate text-xs">
+                        <Link
+                          href={`/yonetim/kose/${col.slug}/duzenle`}
+                          className="text-primary hover:underline"
+                        >
+                          {col.title}
+                        </Link>
+                        {!col.is_published && (
+                          <span className="ml-1.5 text-[10px] text-muted-foreground">
+                            (Taslak)
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                    {guest.columns.length > 3 && (
+                      <li className="text-[11px] text-muted-foreground">
+                        +{guest.columns.length - 3} yazı daha
+                      </li>
+                    )}
+                  </ul>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-3">
+                  <span className="text-xs text-muted-foreground">
+                    <strong>{guest.publishedColumns}</strong> yayında /{" "}
+                    {guest.totalColumns} yazı
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setPromoteTarget(guest)}
+                    className="h-8 gap-1.5 text-xs font-semibold"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Kalıcı Yazara Dönüştür
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <PromoteGuestAuthorModal
+        open={Boolean(promoteTarget)}
+        onClose={() => setPromoteTarget(null)}
+        guestGroup={promoteTarget}
+        existingAuthors={authors}
+      />
     </div>
   );
 }

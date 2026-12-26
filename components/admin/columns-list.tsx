@@ -17,6 +17,7 @@ import {
   Square,
   Star,
   Trash2,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,12 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminTableToolbar } from "@/components/admin/data-table/admin-table-toolbar";
 import { AdminBulkActionBar } from "@/components/admin/data-table/admin-bulk-action-bar";
 import { AdminContentPreviewDrawer } from "@/components/admin/data-table/admin-content-preview-drawer";
+import {
+  PromoteGuestAuthorModal,
+  type GuestAuthorModalGroup,
+} from "@/components/admin/promote-guest-author-modal";
 import { AuthorAvatar } from "@/components/columns/author-avatar";
+import { normalizeGuestAuthorKey } from "@/lib/columns/guest-authors";
 import {
   bulkDeleteColumns,
   bulkPublishColumns,
@@ -81,8 +87,51 @@ export function AdminColumnsList({
   const [authorFilter, setAuthorFilter] = useState<string>("all");
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [promoteTarget, setPromoteTarget] =
+    useState<GuestAuthorModalGroup | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
+
+  function openPromoteModalForColumn(col: AdminColumnListItem) {
+    const guestName = (col.guest_author_name || "").trim();
+    if (!guestName) return;
+    const key = normalizeGuestAuthorKey(guestName);
+    const matching = columns.filter(
+      (item) =>
+        !item.author_id &&
+        item.guest_author_name &&
+        normalizeGuestAuthorKey(item.guest_author_name) === key
+    );
+    const matchedExisting =
+      authors.find((a) => normalizeGuestAuthorKey(a.name) === key) || null;
+    setPromoteTarget({
+      displayName: guestName,
+      sampleRole:
+        matching.find((m) => m.guest_author_role?.trim())?.guest_author_role ||
+        null,
+      sampleBio:
+        matching.find((m) => m.guest_author_bio?.trim())?.guest_author_bio ||
+        null,
+      columns: matching.map((m) => ({
+        id: m.id,
+        title: m.title,
+        slug: m.slug,
+        is_published: m.is_published,
+      })),
+      matchedExistingAuthor: matchedExisting
+        ? {
+            id: matchedExisting.id,
+            name: matchedExisting.name,
+            slug: matchedExisting.slug,
+          }
+        : null,
+    });
+  }
+
+  const guestColumnsCount = useMemo(
+    () => columns.filter((c) => !c.author_id && Boolean(c.guest_author_name)).length,
+    [columns]
+  );
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLocaleLowerCase("tr-TR");
@@ -94,8 +143,11 @@ export function AdminColumnsList({
         return false;
       }
       if (authorFilter !== "all") {
-        if (authorFilter === "none" && col.author_id) return false;
-        if (authorFilter !== "none" && col.author_id !== authorFilter) {
+        if (authorFilter === "__guest__") {
+          if (col.author_id || !col.guest_author_name) return false;
+        } else if (authorFilter === "none") {
+          if (col.author_id || col.guest_author_name) return false;
+        } else if (col.author_id !== authorFilter) {
           return false;
         }
       }
@@ -348,15 +400,20 @@ export function AdminColumnsList({
                 <SelectValue placeholder="Tüm Yazarlar">
                   {authorFilter === "all"
                     ? "Tüm Yazarlar"
-                    : authorFilter === "none"
-                      ? "Yazar Atanmamış"
-                      : authors.find((a) => a.id === authorFilter)?.name ||
-                        "Tüm Yazarlar"}
+                    : authorFilter === "__guest__"
+                      ? `Profilsiz Yazarlar (${guestColumnsCount})`
+                      : authorFilter === "none"
+                        ? "Yazar Atanmamış"
+                        : authors.find((a) => a.id === authorFilter)?.name ||
+                          "Tüm Yazarlar"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">
                   Tüm Yazarlar
+                </SelectItem>
+                <SelectItem value="__guest__" className="text-xs">
+                  Profilsiz Yazarlar ({guestColumnsCount})
                 </SelectItem>
                 <SelectItem value="none" className="text-xs">
                   Yazar Atanmamış
@@ -520,15 +577,35 @@ export function AdminColumnsList({
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       {col.author_name ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <AuthorAvatar
                             name={col.author_name}
                             avatarUrl={col.author_avatar_url}
                             size="sm"
                           />
-                          <span className="text-xs font-medium text-foreground">
-                            {col.author_name}
-                          </span>
+                          <div className="min-w-0">
+                            <span className="text-xs font-medium text-foreground">
+                              {col.author_name}
+                            </span>
+                            {!col.author_id && col.guest_author_name && (
+                              <div className="mt-0.5 flex items-center gap-1.5">
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
+                                >
+                                  Profilsiz
+                                </Badge>
+                                <button
+                                  type="button"
+                                  onClick={() => openPromoteModalForColumn(col)}
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary hover:underline"
+                                >
+                                  <UserPlus className="h-2.5 w-2.5" aria-hidden="true" />
+                                  Kalıcı Yap
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">
@@ -673,6 +750,13 @@ export function AdminColumnsList({
         onTogglePublish={(payload) =>
           handleTogglePublish(payload.id, payload.isPublished)
         }
+      />
+
+      <PromoteGuestAuthorModal
+        open={Boolean(promoteTarget)}
+        onClose={() => setPromoteTarget(null)}
+        guestGroup={promoteTarget}
+        existingAuthors={authors}
       />
     </div>
   );

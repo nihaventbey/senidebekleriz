@@ -20,7 +20,15 @@ export const metadata: Metadata = {
     description:
       "Yazarlarımızın kaleminden özgün öyküler, kişisel gezi yazıları, denemeler, edebiyat ve kültür-sanat yazıları.",
     type: "website",
+    siteName: "Seni de Bekleriz",
+    locale: "tr_TR",
     url: `${getSiteUrl()}/kose`,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Köşe & Dergi | Seni de Bekleriz",
+    description:
+      "Özgün öyküler, kişisel gezi yazıları, denemeler, edebiyat, sinema ve kültür-sanat yazıları.",
   },
 };
 

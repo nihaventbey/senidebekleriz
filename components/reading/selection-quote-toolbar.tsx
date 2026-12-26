@@ -8,12 +8,15 @@ import {
   getSafeSelectionRect,
   isRangeWithinProse,
 } from "@/lib/reading/selection-utils";
+import { getCookieConsent } from "@/components/layout/cookie-consent";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 type SelectionState = {
   text: string;
   top: number;
   left: number;
+  dockBottom: boolean;
 };
 
 type SelectionQuoteToolbarProps = {
@@ -74,8 +77,20 @@ export function SelectionQuoteToolbar({
 }: SelectionQuoteToolbarProps) {
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [creatingCard, setCreatingCard] = useState(false);
+  const [cookieBannerVisible, setCookieBannerVisible] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const anchorScrollYRef = useRef<number>(0);
+
+  useEffect(() => {
+    const syncCookieBanner = () => setCookieBannerVisible(!getCookieConsent());
+    syncCookieBanner();
+    window.addEventListener("sdb-cookie-consent-changed", syncCookieBanner);
+    window.addEventListener("storage", syncCookieBanner);
+    return () => {
+      window.removeEventListener("sdb-cookie-consent-changed", syncCookieBanner);
+      window.removeEventListener("storage", syncCookieBanner);
+    };
+  }, []);
 
   const clearSelection = useCallback(() => {
     setSelection(null);
@@ -130,8 +145,13 @@ export function SelectionQuoteToolbar({
           ? Math.min(window.innerHeight - 64, rect.bottom + 10)
           : preferredTop;
 
+      const dockBottom =
+        window.innerWidth < 640 ||
+        (typeof window.matchMedia === "function" &&
+          window.matchMedia("(pointer: coarse)").matches);
+
       anchorScrollYRef.current = window.scrollY;
-      setSelection({ text, top: clampedTop, left: clampedLeft });
+      setSelection({ text, top: clampedTop, left: clampedLeft, dockBottom });
     }
 
     function scheduleMeasure(delay = 90) {
@@ -230,12 +250,22 @@ export function SelectionQuoteToolbar({
       ref={toolbarRef}
       role="toolbar"
       aria-label="Seçili alıntı paylaşım araçları"
-      style={{
-        top: `${selection.top}px`,
-        left: `${selection.left}px`,
-        transform: "translateX(-50%)",
-      }}
-      className="fixed z-50 flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-white/15 bg-zinc-950/95 px-1.5 py-1 text-white shadow-2xl backdrop-blur-md"
+      style={
+        selection.dockBottom
+          ? undefined
+          : {
+              top: `${selection.top}px`,
+              left: `${selection.left}px`,
+              transform: "translateX(-50%)",
+            }
+      }
+      className={cn(
+        "fixed z-50 flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-full border border-white/15 bg-zinc-950/95 px-1.5 py-1 text-white shadow-2xl backdrop-blur-md",
+        selection.dockBottom &&
+          (cookieBannerVisible
+            ? "left-1/2 bottom-24 -translate-x-1/2"
+            : "left-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] -translate-x-1/2")
+      )}
     >
       <button
         type="button"
