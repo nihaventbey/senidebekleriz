@@ -26,6 +26,7 @@ import {
   Compass,
   CheckSquare,
   Square,
+  Share2,
 } from "lucide-react";
 import {
   deleteNews,
@@ -509,6 +510,23 @@ export function AdminNewsList({ newsList }: Props) {
                           title={item.is_published ? "Taslağa al" : "Yayına al"}
                         >
                           {item.is_published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </Button>
+
+                        {/* Social Media Studio */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          asChild
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-primary"
+                          title="Sosyal Medya Paketi Üret"
+                        >
+                          <Link
+                            href={`/yonetim/sosyal-medya?sourceType=news&sourceId=${item.id}`}
+                            prefetch={false}
+                            aria-label="Sosyal Medya Paketi Üret"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </Link>
                         </Button>
 
                         {/* Edit */}

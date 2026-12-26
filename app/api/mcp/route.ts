@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { absoluteUrl } from "@/lib/agents/site";
 import { jsonResponse } from "@/lib/agents/http";
+import { createClient } from "@/lib/supabase/server";
+import { parseCoverImage } from "@/lib/media/cover-position";
 
 export const runtime = "nodejs";
 
@@ -33,6 +35,31 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: "list_latest_news",
+    description:
+      "List latest published cultural and arts news items for social media and content workflows.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        category: { type: "string", description: "Optional news category filter" },
+        limit: { type: "integer", minimum: 1, maximum: 30 },
+      },
+    },
+  },
+  {
+    name: "list_upcoming_events",
+    description:
+      "List upcoming published cultural events (theatre, concert, exhibition, festival) with optional city and free filters.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        city: { type: "string", description: "Optional city slug, e.g. istanbul" },
+        is_free: { type: "boolean", description: "Filter only free events" },
+        limit: { type: "integer", minimum: 1, maximum: 30 },
+      },
+    },
+  },
 ];
 
 async function callTool(
@@ -59,6 +86,61 @@ async function callTool(
       headers: { Accept: "application/json" },
     });
     return res.json();
+  }
+
+  if (name === "list_latest_news") {
+    const supabase = await createClient();
+    const limit = Math.min(30, Math.max(1, Number(args.limit ?? 10) || 10));
+    let query = supabase
+      .from("cultural_news")
+      .select("id, title, slug, summary, category, city_slug, cover_image, published_at")
+      .eq("is_published", true)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(limit);
+    if (args.category) {
+      query = query.eq("category", String(args.category));
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => ({
+      ...row,
+      cover_image: row.cover_image ? parseCoverImage(row.cover_image).src : null,
+      url: absoluteUrl(`/haber/${row.slug}`),
+    }));
+  }
+
+  if (name === "list_upcoming_events") {
+    const supabase = await createClient();
+    const limit = Math.min(30, Math.max(1, Number(args.limit ?? 10) || 10));
+    let query = supabase
+      .from("cultural_events")
+      .select(
+        "id, title, slug, event_type, city_slug, venue_name, starts_at, is_free, cover_image"
+      )
+      .eq("status", "published")
+      .gte("starts_at", new Date().toISOString())
+      .order("starts_at", { ascending: true })
+      .limit(limit);
+    if (args.city) {
+      query = query.eq("city_slug", String(args.city));
+    }
+    if (args.is_free === true) {
+      query = query.eq("is_free", true);
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => ({
+      id: row.id,
+      title: row.title,
+      slug: row.slug,
+      category: row.event_type,
+      city_slug: row.city_slug,
+      venue_name: row.venue_name,
+      starts_at: row.starts_at,
+      is_free: row.is_free,
+      cover_image: row.cover_image ? parseCoverImage(row.cover_image).src : null,
+      url: absoluteUrl(`/etkinlik/${row.slug}`),
+    }));
   }
 
   throw new Error(`Unknown tool: ${name}`);

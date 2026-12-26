@@ -21,6 +21,7 @@ import {
   Users,
   BadgeCheck,
   Inbox,
+  Share2,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ export const adminNavSections: NavSection[] = [
       { href: "/yonetim/kunye", label: "Künye Yönetimi", icon: BadgeCheck },
       { href: "/yonetim/etkinlikler", label: "Etkinlik Takvimi", icon: CalendarDays },
       { href: "/yonetim/yazilar", label: "Rehber & Yazılar", icon: BookOpen },
+      { href: "/yonetim/sosyal-medya", label: "Sosyal Medya Stüdyosu", icon: Share2 },
     ],
   },
   {
