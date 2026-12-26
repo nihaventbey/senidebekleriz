@@ -19,6 +19,7 @@ import {
   isValidColumnCategory,
   type ColumnCategory,
 } from "@/lib/columns/categories";
+import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
 
 export type ColumnActionResult = {
   success: boolean;
@@ -97,6 +98,9 @@ export async function createColumn(
     ? String(formData.get("guest_author_bio") || "").trim() || null
     : null;
   const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
+  const reactionKeys = normalizeReactionKeys(
+    formData.get("reaction_keys") as string | null
+  );
   const rawMetaTitle = String(formData.get("meta_title") || "").trim();
   const rawMetaDesc = String(formData.get("meta_description") || "").trim();
   const isPublished =
@@ -179,16 +183,35 @@ export async function createColumn(
     updated_at: new Date().toISOString(),
   };
 
+  let insertPayload: Record<string, unknown> = {
+    ...baseInsert,
+    reaction_keys: reactionKeys,
+    guest_author_name: guestAuthorName,
+    guest_author_role: guestAuthorRole,
+    guest_author_bio: guestAuthorBio,
+  };
+
   let { data, error } = await supabaseAdmin
     .from("editorial_columns")
-    .insert({
-      ...baseInsert,
-      guest_author_name: guestAuthorName,
-      guest_author_role: guestAuthorRole,
-      guest_author_bio: guestAuthorBio,
-    })
+    .insert(insertPayload)
     .select("slug")
     .single();
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const { reaction_keys: _rk, ...withoutReactions } = insertPayload;
+    insertPayload = withoutReactions;
+    const retry = await supabaseAdmin
+      .from("editorial_columns")
+      .insert(insertPayload)
+      .select("slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (
     error &&
@@ -201,9 +224,15 @@ export async function createColumn(
         error: "Profilsiz yazar bilgileri için Supabase SQL Editor'da 'supabase/migrations/028_external_and_guest_authors.sql' dosyasını çalıştırın.",
       };
     }
+    const {
+      guest_author_name: _gn,
+      guest_author_role: _gr,
+      guest_author_bio: _gb,
+      ...withoutGuest
+    } = insertPayload;
     const retry = await supabaseAdmin
       .from("editorial_columns")
-      .insert(baseInsert)
+      .insert(withoutGuest)
       .select("slug")
       .single();
     data = retry.data;
@@ -246,6 +275,9 @@ export async function updateColumn(
     ? String(formData.get("guest_author_bio") || "").trim() || null
     : null;
   const coverImageRaw = String(formData.get("cover_image") || "").trim() || null;
+  const reactionKeys = normalizeReactionKeys(
+    formData.get("reaction_keys") as string | null
+  );
   const rawMetaTitle = String(formData.get("meta_title") || "").trim();
   const rawMetaDesc = String(formData.get("meta_description") || "").trim();
   const isPublished =
@@ -337,17 +369,37 @@ export async function updateColumn(
     updated_at: new Date().toISOString(),
   };
 
+  let updatePayload: Record<string, unknown> = {
+    ...baseUpdate,
+    reaction_keys: reactionKeys,
+    guest_author_name: guestAuthorName,
+    guest_author_role: guestAuthorRole,
+    guest_author_bio: guestAuthorBio,
+  };
+
   let { data, error } = await supabaseAdmin
     .from("editorial_columns")
-    .update({
-      ...baseUpdate,
-      guest_author_name: guestAuthorName,
-      guest_author_role: guestAuthorRole,
-      guest_author_bio: guestAuthorBio,
-    })
+    .update(updatePayload)
     .eq("slug", originalSlug)
     .select("slug")
     .single();
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const { reaction_keys: _rk, ...withoutReactions } = updatePayload;
+    updatePayload = withoutReactions;
+    const retry = await supabaseAdmin
+      .from("editorial_columns")
+      .update(updatePayload)
+      .eq("slug", originalSlug)
+      .select("slug")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (
     error &&
@@ -360,9 +412,15 @@ export async function updateColumn(
         error: "Profilsiz yazar bilgileri için Supabase SQL Editor'da 'supabase/migrations/028_external_and_guest_authors.sql' dosyasını çalıştırın.",
       };
     }
+    const {
+      guest_author_name: _gn,
+      guest_author_role: _gr,
+      guest_author_bio: _gb,
+      ...withoutGuest
+    } = updatePayload;
     const retry = await supabaseAdmin
       .from("editorial_columns")
-      .update(baseUpdate)
+      .update(withoutGuest)
       .eq("slug", originalSlug)
       .select("slug")
       .single();

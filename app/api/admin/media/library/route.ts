@@ -13,6 +13,8 @@ const ALLOWED_FOLDERS = [
   "columns",
   "uploads",
   "cities",
+  "authors",
+  "places",
 ] as const;
 
 type AllowedFolder = (typeof ALLOWED_FOLDERS)[number];

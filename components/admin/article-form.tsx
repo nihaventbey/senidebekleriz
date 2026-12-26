@@ -20,8 +20,13 @@ import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-e
 import { EditorialChecklist } from "@/components/admin/editorial-checklist";
 import { ArticleImageGallery } from "@/components/admin/article-image-gallery";
 import { CoverImageInput } from "@/components/admin/cover-image-input";
+import { ReactionKeysPicker } from "@/components/admin/reaction-keys-picker";
 import { evaluateArticleContent } from "@/lib/content/editorial-checklist";
 import { collectArticleImageUrls } from "@/lib/markdown/extract-images";
+import {
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 import { slugify } from "@/lib/slugify";
 import { toast } from "@/lib/toast";
 import {
@@ -49,6 +54,7 @@ type ArticleFormProps = {
     content?: string;
     cover_image?: string | null;
     city_slug?: string | null;
+    reaction_keys?: string[];
     meta_title?: string;
     meta_description?: string;
     is_published?: boolean;
@@ -75,6 +81,9 @@ export function ArticleForm({
   );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
+  const [reactionKeys, setReactionKeys] = useState<ReactionKey[]>(() =>
+    normalizeReactionKeys(defaultValues.reaction_keys)
+  );
   const [isPublished, setIsPublished] = useState<boolean>(
     defaultValues.is_published ?? false
   );
@@ -144,6 +153,9 @@ export function ArticleForm({
         if (data.content) setContent(data.content);
         if (data.meta_description) setMetaDescription(data.meta_description);
         if (data.cover_image) setCoverImage(data.cover_image);
+        if (Array.isArray(data.reaction_keys) && data.reaction_keys.length > 0) {
+          setReactionKeys(normalizeReactionKeys(data.reaction_keys));
+        }
         if (aiCity) {
           setCitySlug(aiCity);
         } else if (data.city_slug && citySlug === "none") {
@@ -207,6 +219,7 @@ export function ArticleForm({
     formData.set("content", cleanContent);
     formData.set("cover_image", coverImage.trim());
     formData.set("city_slug", citySlug || "none");
+    formData.set("reaction_keys", JSON.stringify(reactionKeys));
     formData.set("meta_title", metaTitle.trim());
     formData.set("meta_description", metaDescription.trim());
     if (publishState) {
@@ -572,6 +585,19 @@ export function ArticleForm({
                 slugHint={slug || title || "yazi"}
                 label="Kapak Görseli"
                 name="cover_image"
+              />
+            </section>
+
+            <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Okuyucu Etkileşimi
+              </h2>
+              <ReactionKeysPicker
+                value={reactionKeys}
+                onChange={setReactionKeys}
+                contentType="article"
+                title={title}
+                summary={excerpt}
               />
             </section>
 

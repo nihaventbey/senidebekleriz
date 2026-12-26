@@ -48,6 +48,7 @@ export default async function EditColumnPage({ params }: Props) {
         guest_author_role: column.guest_author_role,
         guest_author_bio: column.guest_author_bio,
         cover_image: column.cover_image,
+        reaction_keys: column.reaction_keys || [],
         meta_title: column.meta_title,
         meta_description: column.meta_description,
         is_published: column.is_published,

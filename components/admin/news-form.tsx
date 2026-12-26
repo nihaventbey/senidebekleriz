@@ -666,7 +666,43 @@ export function NewsForm({
                 </Select>
               </div>
 
-              <div className="space-y-2 border-t border-border/60 pt-3">
+              <SwitchControl
+                id="news-is-featured"
+                label="Vitrin Slider'ında Göster"
+                description="Kapalıysa küçük görselli manşet listesinde yer alır."
+                checked={isFeatured}
+                onCheckedChange={setIsFeatured}
+              />
+            </section>
+
+            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+              <CoverImageInput
+                compact
+                value={coverImage}
+                onChange={setCoverImage}
+                folder="news"
+                slugHint={slug || title || "haber"}
+                label="Kapak Görseli"
+                name="cover_image"
+                onOpenAiModal={() => setIsAiImageModalOpen(true)}
+              />
+
+              <AiImageModal
+                isOpen={isAiImageModalOpen}
+                onClose={() => setIsAiImageModalOpen(false)}
+                onSelectImage={(url) => setCoverImage(url)}
+                initialTitle={title}
+                initialCity={cities.find((c) => c.slug === citySlug)?.name}
+                initialCategory={category}
+              />
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Okuyucu Etkileşimi &amp; Konular
+              </h2>
+
+              <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="news-tag-input" className="text-xs font-semibold flex items-center gap-1.5">
                     <Tag className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -752,14 +788,6 @@ export function NewsForm({
                 </p>
               </div>
 
-              <SwitchControl
-                id="news-is-featured"
-                label="Vitrin Slider'ında Göster"
-                description="Kapalıysa küçük görselli manşet listesinde yer alır."
-                checked={isFeatured}
-                onCheckedChange={setIsFeatured}
-              />
-
               <ReactionKeysPicker
                 value={reactionKeys}
                 onChange={setReactionKeys}
@@ -767,28 +795,6 @@ export function NewsForm({
                 category={category}
                 title={title}
                 summary={summary}
-              />
-            </section>
-
-            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
-              <CoverImageInput
-                compact
-                value={coverImage}
-                onChange={setCoverImage}
-                folder="news"
-                slugHint={slug || title || "haber"}
-                label="Kapak Görseli"
-                name="cover_image"
-                onOpenAiModal={() => setIsAiImageModalOpen(true)}
-              />
-
-              <AiImageModal
-                isOpen={isAiImageModalOpen}
-                onClose={() => setIsAiImageModalOpen(false)}
-                onSelectImage={(url) => setCoverImage(url)}
-                initialTitle={title}
-                initialCity={cities.find((c) => c.slug === citySlug)?.name}
-                initialCategory={category}
               />
             </section>
 

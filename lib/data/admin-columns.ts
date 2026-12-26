@@ -43,6 +43,7 @@ export type AdminColumnListItem = {
   author_slug: string | null;
   author_avatar_url: string | null;
   cover_image: string | null;
+  reaction_keys?: string[] | null;
   meta_title: string | null;
   meta_description: string | null;
   is_published: boolean;
@@ -258,6 +259,9 @@ export async function getAdminColumnBySlug(
     author_slug: author?.slug ?? null,
     author_avatar_url: author?.avatar_url ?? null,
     cover_image: data.cover_image ?? null,
+    reaction_keys: Array.isArray(data.reaction_keys)
+      ? (data.reaction_keys as string[])
+      : [],
     meta_title: data.meta_title ?? null,
     meta_description: data.meta_description ?? null,
     is_published: Boolean(data.is_published),

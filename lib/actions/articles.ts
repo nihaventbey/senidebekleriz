@@ -10,6 +10,7 @@ import { slugify } from "@/lib/slugify";
 import { getAdminArticleBySlug } from "@/lib/data/admin-articles";
 import { isValidCitySlug } from "@/lib/cities/lookup";
 import { evaluateArticleContent } from "@/lib/content/editorial-checklist";
+import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
 
 export type ArticleActionResult = {
   success: true;
@@ -56,6 +57,9 @@ function articleFromForm(formData: FormData) {
     content,
     cover_image: (formData.get("cover_image") as string) || null,
     city_slug: resolvedCitySlug,
+    reaction_keys: normalizeReactionKeys(
+      formData.get("reaction_keys") as string | null
+    ),
     meta_title: (formData.get("meta_title") as string) || null,
     meta_description: (formData.get("meta_description") as string) || null,
     is_published: isPublished,
@@ -83,7 +87,16 @@ export async function createArticle(
     data.slug || data.title
   );
 
-  const { error } = await supabaseAdmin.from("articles").insert(data);
+  let { error } = await supabaseAdmin.from("articles").insert(data);
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const { reaction_keys: _rk, ...withoutReactions } = data;
+    const retry = await supabaseAdmin.from("articles").insert(withoutReactions);
+    error = retry.error;
+  }
   if (error) throw new Error(error.message);
 
   revalidateArticlePaths(data.slug);
@@ -110,10 +123,23 @@ export async function updateArticle(
     data.published_at = null;
   }
 
-  const { error } = await supabaseAdmin
+  let { error } = await supabaseAdmin
     .from("articles")
     .update(data)
     .eq("slug", slug);
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const { reaction_keys: _rk, ...withoutReactions } = data;
+    const retry = await supabaseAdmin
+      .from("articles")
+      .update(withoutReactions)
+      .eq("slug", slug);
+    error = retry.error;
+  }
 
   if (error) throw new Error(error.message);
 

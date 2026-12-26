@@ -19,6 +19,7 @@ import { CoverImageInput } from "@/components/admin/cover-image-input";
 import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
 import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
 import { MetaFields } from "@/components/admin/meta-fields";
+import { ReactionKeysPicker } from "@/components/admin/reaction-keys-picker";
 import { DisclosureSection } from "@/components/admin/editorial/disclosure-section";
 import { EditorialShell } from "@/components/admin/editorial/editorial-shell";
 import {
@@ -27,6 +28,10 @@ import {
 } from "@/components/admin/promote-guest-author-modal";
 import { COLUMN_CATEGORIES } from "@/lib/columns/categories";
 import { buildColumnSlugBase } from "@/lib/columns/slug";
+import {
+  normalizeReactionKeys,
+  type ReactionKey,
+} from "@/lib/reading/reactions-config";
 import type { ColumnActionResult } from "@/lib/actions/columns";
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import { slugify } from "@/lib/slugify";
@@ -50,6 +55,7 @@ type ColumnFormProps = {
     guest_author_role?: string | null;
     guest_author_bio?: string | null;
     cover_image?: string | null;
+    reaction_keys?: string[];
     meta_title?: string | null;
     meta_description?: string | null;
     is_published?: boolean;
@@ -95,6 +101,9 @@ export function ColumnForm({
     defaultValues.guest_author_bio || ""
   );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
+  const [reactionKeys, setReactionKeys] = useState<ReactionKey[]>(() =>
+    normalizeReactionKeys(defaultValues.reaction_keys)
+  );
   const [isPublished, setIsPublished] = useState(
     defaultValues.is_published ?? false
   );
@@ -186,6 +195,7 @@ export function ColumnForm({
     formData.set("guest_author_role", guestAuthorRole.trim());
     formData.set("guest_author_bio", guestAuthorBio.trim());
     formData.set("cover_image", coverImage.trim());
+    formData.set("reaction_keys", JSON.stringify(reactionKeys));
     formData.set("is_published", publishState ? "true" : "false");
     formData.set("is_featured", isFeatured ? "true" : "false");
 
@@ -541,6 +551,20 @@ export function ColumnForm({
                 label="Kapak Görseli (İsteğe Bağlı)"
                 name="cover_image"
                 compact
+              />
+            </section>
+
+            <section className="space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Okuyucu Etkileşimi
+              </h2>
+              <ReactionKeysPicker
+                value={reactionKeys}
+                onChange={setReactionKeys}
+                contentType="column"
+                category={category}
+                title={title}
+                summary={summary || subtitle}
               />
             </section>
 

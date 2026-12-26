@@ -5,9 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Crop, Loader2, Sparkles, Upload, X, Wand2 } from "lucide-react";
+import { Crop, FolderOpen, Loader2, Sparkles, Upload, X, Wand2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { AiImageModal } from "@/components/admin/ai-image-modal";
+import { MediaLibraryModal } from "@/components/admin/media-library-modal";
 import {
   ImageCropModal,
   type CropConfirmResult,
@@ -46,6 +47,7 @@ export function CoverImageField({
   const [sourceLabel, setSourceLabel] = useState(source || "");
   const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
+  const [isLibraryModalOpen, setIsLibraryModalOpen] = useState(false);
   const [uploading, startUpload] = useTransition();
   const [suggesting, startSuggest] = useTransition();
   const [cropSaving, setCropSaving] = useState(false);
@@ -206,8 +208,10 @@ export function CoverImageField({
     uploadFileDirect(file, file.name);
   }
 
-  async function openCropForExistingUrl() {
-    const cleanSrc = parseCoverImage(value).src;
+  async function openCropForExistingUrl(explicitUrl?: string) {
+    const cleanSrc = explicitUrl
+      ? parseCoverImage(explicitUrl).src
+      : parseCoverImage(value).src;
     if (!cleanSrc) return;
     const dims = await probeImageDimensions(cleanSrc);
     setPendingCrop({
@@ -328,6 +332,16 @@ export function CoverImageField({
         <Button
           type="button"
           variant="outline"
+          onClick={() => setIsLibraryModalOpen(true)}
+          className="shrink-0 gap-1.5 text-xs font-semibold"
+        >
+          <FolderOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          Kütüphane
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => setIsAiModalOpen(true)}
           className="shrink-0 text-xs font-semibold gap-1 text-primary border-primary/30 hover:bg-primary/5"
         >
@@ -354,7 +368,7 @@ export function CoverImageField({
             <Button
               type="button"
               variant="outline"
-              onClick={openCropForExistingUrl}
+              onClick={() => void openCropForExistingUrl()}
               disabled={uploading || cropSaving}
               className="shrink-0"
             >
@@ -400,6 +414,21 @@ export function CoverImageField({
           setSuggestionNote("AI tarafından üretildi (kaydetmek için formu gönderin)");
         }}
         initialTitle={slug}
+      />
+
+      <MediaLibraryModal
+        isOpen={isLibraryModalOpen}
+        onClose={() => setIsLibraryModalOpen(false)}
+        defaultFolder={folder}
+        title="Kapak Görseli Seç (Medya Kütüphanesi)"
+        onSelect={(item) => {
+          setValue(item.url);
+          setSourceLabel("manual");
+          setSuggestionNote("Medya kütüphanesinden seçildi (kaydetmek için formu gönderin)");
+        }}
+        onSelectAndCrop={(item) => {
+          void openCropForExistingUrl(item.url);
+        }}
       />
 
       <ImageCropModal

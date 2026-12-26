@@ -293,45 +293,89 @@ export async function bulkToggleActivePlaces(ids: string[], isActive: boolean) {
 }
 
 // Pages
-export async function createPage(formData: FormData) {
+export type PageActionResult = {
+  success: boolean;
+  error?: string;
+  slug?: string;
+};
+
+export async function createPage(formData: FormData): Promise<PageActionResult> {
   await requireAdmin();
+  const title = String(formData.get("title") || "").trim();
+  const rawSlug = String(formData.get("slug") || "").trim();
+  const slug = slugify(rawSlug || title);
+  if (!title) return { success: false, error: "Sayfa başlığı zorunludur." };
+  if (!slug) return { success: false, error: "Geçerli bir URL slug gerekli." };
+
   const data = {
-    title: formData.get("title") as string,
-    slug: slugify(formData.get("slug") as string),
-    content: formData.get("content") as string,
-    meta_title: formData.get("meta_title") as string,
-    meta_description: formData.get("meta_description") as string,
-    is_published: formData.get("is_published") === "on",
+    title,
+    slug,
+    content: String(formData.get("content") || ""),
+    meta_title: String(formData.get("meta_title") || "").trim() || null,
+    meta_description: String(formData.get("meta_description") || "").trim() || null,
+    is_published:
+      formData.get("is_published") === "on" ||
+      formData.get("is_published") === "true",
+    updated_at: new Date().toISOString(),
   };
 
   const { error } = await supabaseAdmin.from("pages").insert(data);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (error.code === "23505") {
+      return { success: false, error: "Bu URL slug zaten kullanımda." };
+    }
+    return { success: false, error: error.message };
+  }
 
   revalidatePath("/");
   revalidatePath("/yonetim/sayfalar");
-  redirect("/yonetim/sayfalar");
+  revalidatePath(`/sayfa/${slug}`);
+  revalidatePath("/sitemap.xml");
+  return { success: true, slug };
 }
 
-export async function updatePage(slug: string, formData: FormData) {
+export async function updatePage(
+  originalSlug: string,
+  formData: FormData
+): Promise<PageActionResult> {
   await requireAdmin();
+  const title = String(formData.get("title") || "").trim();
+  const rawSlug = String(formData.get("slug") || "").trim();
+  const slug = slugify(rawSlug || title || originalSlug);
+  if (!title) return { success: false, error: "Sayfa başlığı zorunludur." };
+  if (!slug) return { success: false, error: "Geçerli bir URL slug gerekli." };
+
   const data = {
-    title: formData.get("title") as string,
-    slug: slugify(formData.get("slug") as string),
-    content: formData.get("content") as string,
-    meta_title: formData.get("meta_title") as string,
-    meta_description: formData.get("meta_description") as string,
-    is_published: formData.get("is_published") === "on",
+    title,
+    slug,
+    content: String(formData.get("content") || ""),
+    meta_title: String(formData.get("meta_title") || "").trim() || null,
+    meta_description: String(formData.get("meta_description") || "").trim() || null,
+    is_published:
+      formData.get("is_published") === "on" ||
+      formData.get("is_published") === "true",
+    updated_at: new Date().toISOString(),
   };
 
   const { error } = await supabaseAdmin
     .from("pages")
     .update(data)
-    .eq("slug", slug);
-  if (error) throw new Error(error.message);
+    .eq("slug", originalSlug);
+  if (error) {
+    if (error.code === "23505") {
+      return { success: false, error: "Bu URL slug zaten kullanımda." };
+    }
+    return { success: false, error: error.message };
+  }
 
   revalidatePath("/");
   revalidatePath("/yonetim/sayfalar");
-  redirect("/yonetim/sayfalar");
+  revalidatePath(`/sayfa/${originalSlug}`);
+  if (slug !== originalSlug) {
+    revalidatePath(`/sayfa/${slug}`);
+  }
+  revalidatePath("/sitemap.xml");
+  return { success: true, slug };
 }
 
 export async function publishPage(id: string) {
