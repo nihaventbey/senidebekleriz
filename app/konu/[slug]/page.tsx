@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   ArrowRight,
   BookOpen,
@@ -26,6 +26,10 @@ import { getSiteUrl } from "@/lib/agents/site";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import { serializeJsonLd } from "@/lib/security/html";
 import { EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
+import {
+  getTopicHref,
+  resolveCitySlugFromTopic,
+} from "@/lib/taxonomy/tags";
 
 export const revalidate = 7200;
 
@@ -40,6 +44,14 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
+  const matchedCity = resolveCitySlugFromTopic(slug);
+  if (matchedCity) {
+    return {
+      alternates: { canonical: `/sehir/${matchedCity}` },
+      robots: { index: false, follow: true },
+    };
+  }
+
   const hub = await getTopicHubBySlug(slug);
 
   if (!hub) {
@@ -88,6 +100,11 @@ function estimateReadingTime(content?: string): number {
 
 export default async function TopicHubPage({ params }: Props) {
   const { slug } = await params;
+  const matchedCity = resolveCitySlugFromTopic(slug);
+  if (matchedCity) {
+    permanentRedirect(`/sehir/${matchedCity}`);
+  }
+
   const hub = await getTopicHubBySlug(slug);
 
   if (!hub) {
@@ -239,7 +256,7 @@ export default async function TopicHubPage({ params }: Props) {
                 {hub.relatedTopics.map((topic) => (
                   <Link
                     key={topic.slug}
-                    href={`/konu/${topic.slug}`}
+                    href={getTopicHref(topic.slug)}
                     className="inline-flex items-center gap-1 rounded-full border border-border/75 bg-background/80 px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/8 hover:text-primary"
                   >
                     <span>#{topic.label}</span>

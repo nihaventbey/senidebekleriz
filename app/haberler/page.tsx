@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Hash } from "lucide-react";
 import { getPublishedNews, getFeaturedNews } from "@/lib/data/news";
 import { getPopularNewsTags } from "@/lib/data/topics";
+import { getTopicHref } from "@/lib/taxonomy/tags";
 import { getAllCities } from "@/lib/data/cities";
 import { NewsExplorer } from "@/components/news/news-explorer";
 import { ContinueReadingBanner } from "@/components/reading/continue-reading-banner";
@@ -68,7 +69,7 @@ export default async function NewsPage() {
             {activeTopics.map((topic) => (
               <Link
                 key={topic.slug}
-                href={`/konu/${topic.slug}`}
+                href={getTopicHref(topic.slug)}
                 className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:border-primary/45 hover:bg-primary/8 hover:text-primary"
               >
                 <span>#{topic.label}</span>

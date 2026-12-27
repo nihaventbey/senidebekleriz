@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   TOPIC_INDEX_MIN_ITEMS,
+  getTopicHref,
   humanizeTopicSlug,
   normalizeKeyPoints,
   normalizeTags,
+  resolveCitySlugFromTopic,
 } from "@/lib/taxonomy/tags";
 import {
   autoLinkTopicsInHtml,
@@ -63,6 +65,15 @@ describe("taxonomy tags & key points normalization", () => {
 
   it("humanizes slugs cleanly for Turkish fallback titles", () => {
     expect(humanizeTopicSlug("devlet-tiyatrolari")).toBe("Devlet Tiyatrolari");
+  });
+
+  it("maps city-matching topic slugs directly to /sehir/[slug] while keeping non-city topics on /konu/[slug]", () => {
+    expect(resolveCitySlugFromTopic("ankara")).toBe("ankara");
+    expect(resolveCitySlugFromTopic("canakkale")).toBe("canakkale");
+    expect(resolveCitySlugFromTopic("iksv")).toBeNull();
+    expect(getTopicHref("ankara")).toBe("/sehir/ankara");
+    expect(getTopicHref("istanbul")).toBe("/sehir/istanbul");
+    expect(getTopicHref("gobeklitepe")).toBe("/konu/gobeklitepe");
   });
 });
 
@@ -180,5 +191,20 @@ describe("editorial HTML enhancement & in-text topic auto-linking", () => {
     expect(enhanced.html).not.toContain("javascript:alert(1)");
     const thumbCount = (enhanced.html.match(/class="editorial-inline-related-thumb"/g) || []).length;
     expect(thumbCount).toBe(1);
+  });
+
+  it("auto-links city-matching topic terms directly to /sehir/[slug] instead of /konu/[slug]", () => {
+    const html = "<p>Ankara'da ve Göbeklitepe'de yeni kültür etkinlikleri başlıyor.</p>";
+    const linked = autoLinkTopicsInHtml(html, [
+      { label: "Ankara", slug: "ankara" },
+      { label: "Göbeklitepe", slug: "gobeklitepe" },
+    ]);
+
+    expect(linked).toContain(
+      '<a href="/sehir/ankara" class="editorial-topic-link" data-topic-slug="ankara">Ankara</a>\'da'
+    );
+    expect(linked).toContain(
+      '<a href="/konu/gobeklitepe" class="editorial-topic-link" data-topic-slug="gobeklitepe">Göbeklitepe</a>\'de'
+    );
   });
 });

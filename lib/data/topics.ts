@@ -4,7 +4,11 @@ import { getCityName } from "@/lib/cities/lookup";
 import type { PublicNewsArticle, CulturalNewsRow, NewsCategory } from "@/lib/data/news";
 import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
 import type { CulturalEventRow, EventType } from "@/lib/events/types";
-import { TOPIC_INDEX_MIN_ITEMS, humanizeTopicSlug } from "@/lib/taxonomy/tags";
+import {
+  TOPIC_INDEX_MIN_ITEMS,
+  humanizeTopicSlug,
+  resolveCitySlugFromTopic,
+} from "@/lib/taxonomy/tags";
 
 export type TopicRegistryEntry = {
   slug: string;
@@ -159,7 +163,9 @@ export async function getIndexableTopicSlugs(): Promise<
 > {
   const tags = await getPopularNewsTags(300);
   return tags
-    .filter((t) => t.count >= TOPIC_INDEX_MIN_ITEMS)
+    .filter(
+      (t) => t.count >= TOPIC_INDEX_MIN_ITEMS && !resolveCitySlugFromTopic(t.slug)
+    )
     .map((t) => ({ slug: t.slug, updatedAt: t.latestUpdatedAt }));
 }
 

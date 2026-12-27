@@ -1,4 +1,5 @@
 import { slugify } from "@/lib/slugify";
+import { getTopicHref } from "@/lib/taxonomy/tags";
 
 export type EditorialSection = {
   id: string;
@@ -185,7 +186,7 @@ function buildTurkishTermRegex(label: string): RegExp {
       if (re.test(nextText)) {
         nextText = nextText.replace(re, (match) => {
           const placeholder = `\u0000TOPIC_LINK_${placeholders.length}\u0000`;
-          const safeHref = `/konu/${encodeURIComponent(cand.slug)}`;
+          const safeHref = getTopicHref(cand.slug);
           placeholders.push(
             `<a href="${safeHref}" class="editorial-topic-link" data-topic-slug="${escapeHtml(
               cand.slug

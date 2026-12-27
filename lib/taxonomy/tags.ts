@@ -1,4 +1,5 @@
 import { slugify } from "@/lib/slugify";
+import { normalizeCitySlug } from "@/lib/cities/lookup";
 
 export const TOPIC_INDEX_MIN_ITEMS = 3;
 export const MAX_NEWS_TAGS = 5;
@@ -123,4 +124,29 @@ export function humanizeTopicSlug(slug: string): string {
       return `${first}${part.slice(1)}`;
     })
     .join(" ");
+}
+
+/**
+ * Returns the canonical Turkish city slug when a topic/tag slug matches one of
+ * the 81 `/sehir/[slug]` portals (preventing duplicate `/konu/[city]` pages).
+ */
+export function resolveCitySlugFromTopic(
+  slug: string | null | undefined
+): string | null {
+  if (!slug) return null;
+  const cleaned = slug.trim().toLowerCase();
+  return normalizeCitySlug(cleaned);
+}
+
+/**
+ * Resolves the canonical internal URL for a topic/tag slug:
+ * city-matching tags route straight to `/sehir/[slug]`, all others to `/konu/[slug]`.
+ */
+export function getTopicHref(slug: string): string {
+  const cleaned = slug.trim().toLowerCase();
+  const citySlug = resolveCitySlugFromTopic(cleaned);
+  if (citySlug) {
+    return `/sehir/${encodeURIComponent(citySlug)}`;
+  }
+  return `/konu/${encodeURIComponent(cleaned)}`;
 }

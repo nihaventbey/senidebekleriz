@@ -20,6 +20,7 @@ import { NewsBriefCard } from "@/components/news/news-brief-card";
 import { MarkdownContent } from "@/components/markdown/markdown-content";
 import { renderMarkdown } from "@/lib/markdown";
 import { slugify } from "@/lib/slugify";
+import { getTopicHref } from "@/lib/taxonomy/tags";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -468,7 +469,7 @@ export default async function NewsDetailPage({ params }: Props) {
               return (
                 <Link
                   key={tagSlug}
-                  href={`/konu/${tagSlug}`}
+                  href={getTopicHref(tagSlug)}
                   className="inline-flex min-h-8 items-center rounded-full border border-border/80 bg-muted/40 px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-primary/8 hover:text-primary"
                 >
                   #{tag}

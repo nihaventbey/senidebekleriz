@@ -3,6 +3,7 @@ import type { PublicNewsArticle } from "@/lib/data/news";
 import { getSiteUrl } from "@/lib/agents/site";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import { slugify } from "@/lib/slugify";
+import { getTopicHref } from "@/lib/taxonomy/tags";
 
 export function NewsArticleJsonLd({
   news,
@@ -74,7 +75,9 @@ export function NewsArticleJsonLd({
           about: news.tags.map((tag, i) => ({
             "@type": "Thing",
             name: tag,
-            url: `${effectiveBaseUrl}/konu/${news.tagSlugs?.[i] || slugify(tag)}`,
+            url: `${effectiveBaseUrl}${getTopicHref(
+              news.tagSlugs?.[i] || slugify(tag)
+            )}`,
           })),
         }
       : {}),
