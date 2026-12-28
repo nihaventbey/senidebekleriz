@@ -15,6 +15,7 @@ import {
 } from "@/lib/columns/og-image";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import { fetchPublicResource } from "@/lib/security/public-fetch";
+import { loadBrandLogoDataUri } from "@/lib/social/card-assets";
 
 export const runtime = "nodejs";
 
@@ -76,6 +77,7 @@ async function renderTypographicOgJpeg(params: {
   authorName?: string | null;
   summary?: string | null;
 }): Promise<Buffer> {
+  const brandLogo = await loadBrandLogoDataUri("light", 46);
   const displayTitle =
     params.title.length > 96
       ? `${params.title.slice(0, 93).trim()}…`
@@ -121,22 +123,43 @@ async function renderTypographicOgJpeg(params: {
           style: {
             display: "flex",
             alignItems: "center",
-            gap: "12px",
+            gap: "14px",
           },
         },
-        createElement("div", {
-          style: {
-            width: "12px",
-            height: "12px",
-            borderRadius: "999px",
-            backgroundColor: "#8c3f19",
-          },
-        }),
+        brandLogo
+          ? createElement("img", {
+              src: brandLogo.dataUri,
+              alt: "Seni de Bekleriz",
+              width: brandLogo.width,
+              height: brandLogo.height,
+              style: {
+                width: `${brandLogo.width}px`,
+                height: `${brandLogo.height}px`,
+                objectFit: "contain",
+              },
+            })
+          : createElement("div", {
+              style: {
+                width: "12px",
+                height: "12px",
+                borderRadius: "999px",
+                backgroundColor: "#8c3f19",
+              },
+            }),
+        brandLogo
+          ? createElement("div", {
+              style: {
+                width: "2px",
+                height: "24px",
+                backgroundColor: "rgba(43, 33, 24, 0.25)",
+              },
+            })
+          : null,
         createElement(
           "span",
           {
             style: {
-              fontSize: "20px",
+              fontSize: "19px",
               fontWeight: 700,
               letterSpacing: "0.18em",
               color: "#5f4936",
@@ -144,7 +167,7 @@ async function renderTypographicOgJpeg(params: {
               fontFamily: "sans-serif",
             },
           },
-          "SENİ DE BEKLERİZ · KÖŞE"
+          brandLogo ? "KÖŞE" : "SENİ DE BEKLERİZ · KÖŞE"
         )
       ),
       createElement(

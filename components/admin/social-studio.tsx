@@ -9,7 +9,9 @@ import {
   Loader2,
   Mic,
   Palette,
+  Play,
   Save,
+  Send,
   Sparkles,
   Trash2,
   Video,
@@ -56,6 +58,8 @@ type Props = {
   migrationPending: boolean;
   geminiConfigured: boolean;
   elevenLabsConfigured: boolean;
+  publisherConfigured: boolean;
+  publisherLabel: string;
   initialSourceType?: string;
   initialSourceId?: string;
 };
@@ -198,6 +202,8 @@ export function SocialMediaStudio({
   migrationPending: initialMigrationPending,
   geminiConfigured,
   elevenLabsConfigured,
+  publisherConfigured,
+  publisherLabel,
   initialSourceType,
   initialSourceId,
 }: Props) {
@@ -242,9 +248,11 @@ export function SocialMediaStudio({
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
   const [isSynthesizing, setIsSynthesizing] = useState(false);
 
-  // Queue filters
+  // Queue filters & autopilot
   const [queuePlatform, setQueuePlatform] = useState<SocialPlatform | "all">("all");
   const [queueStatus, setQueueStatus] = useState<SocialPostStatus | "all">("all");
+  const [isRunningAutopilot, setIsRunningAutopilot] = useState(false);
+  const [publishingPostId, setPublishingPostId] = useState<string | null>(null);
 
   const filteredSources = useMemo(() => {
     const list = sources[sourceType] || [];
@@ -546,6 +554,64 @@ export function SocialMediaStudio({
     }
   }
 
+  async function handleRunAutopilot() {
+    setIsRunningAutopilot(true);
+    try {
+      const res = await fetch("/api/admin/social/autopilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "run", limit: 1, generateVoiceover: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Otomasyon çalışmadı");
+      if (data.skipped === "migration_pending") {
+        setMigrationPending(true);
+        toast.error("Önce 033_social_media_studio.sql migration'ını çalıştırın");
+        return;
+      }
+
+      const listRes = await fetch("/api/admin/social/posts?sources=0");
+      if (listRes.ok) {
+        const listData = await listRes.json();
+        if (Array.isArray(listData.posts)) setPosts(listData.posts);
+      }
+
+      toast.success(
+        `Otomasyon tamamlandı: ${data.generatedCount || 0} kart üretildi, ${data.publishedCount || 0} yayınlandı.`
+      );
+      if (data.generatedCount > 0) setActiveTab("queue");
+    } catch (err) {
+      toast.error("Otomasyon hatası", err instanceof Error ? err.message : undefined);
+    } finally {
+      setIsRunningAutopilot(false);
+    }
+  }
+
+  async function handlePublishNow(postId: string) {
+    setPublishingPostId(postId);
+    try {
+      const res = await fetch("/api/admin/social/autopilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "publish", postId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Yayınlanamadı");
+      }
+      if (data.post) {
+        setPosts((prev) =>
+          prev.map((p) => (p.id === postId ? (data.post as SocialPostRecord) : p))
+        );
+      }
+      toast.success("Gönderi yayınlandı");
+    } catch (err) {
+      toast.error("Yayın hatası", err instanceof Error ? err.message : undefined);
+    } finally {
+      setPublishingPostId(null);
+    }
+  }
+
   async function handleDeletePost(id: string) {
     try {
       const res = await fetch(`/api/admin/social/posts?id=${encodeURIComponent(id)}`, {
@@ -587,19 +653,39 @@ export function SocialMediaStudio({
       />
 
       {/* Integration Status Strip */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-background p-3">
-        <Badge variant={geminiConfigured ? "default" : "secondary"}>
-          {geminiConfigured ? "Gemini AI: Bağlı" : "Gemini AI: Şablon Modu"}
-        </Badge>
-        <Badge variant={elevenLabsConfigured ? "default" : "secondary"}>
-          {elevenLabsConfigured ? "ElevenLabs TTS: Bağlı" : "ElevenLabs: Anahtar Bekleniyor"}
-        </Badge>
-        <Badge variant="outline" className="border-primary/40 text-primary">
-          Canva Pro MCP: Antigravity Üzerinden Hazır
-        </Badge>
-        <Badge variant={migrationPending ? "destructive" : "outline"}>
-          {migrationPending ? "SQL Migration Bekleniyor (033)" : "Veritabanı: Hazır"}
-        </Badge>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-background p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={geminiConfigured ? "default" : "secondary"}>
+            {geminiConfigured ? "Gemini AI: Bağlı" : "Gemini AI: Şablon Modu"}
+          </Badge>
+          <Badge variant={elevenLabsConfigured ? "default" : "secondary"}>
+            {elevenLabsConfigured ? "ElevenLabs TTS: Bağlı" : "ElevenLabs: Anahtar Bekleniyor"}
+          </Badge>
+          <Badge variant={publisherConfigured ? "default" : "secondary"}>
+            Yayınlayıcı: {publisherLabel}
+          </Badge>
+          <Badge variant="outline" className="border-primary/40 text-primary">
+            Canva Pro MCP: Hazır
+          </Badge>
+          <Badge variant={migrationPending ? "destructive" : "outline"}>
+            {migrationPending ? "SQL Migration Bekleniyor (033)" : "Veritabanı: Hazır"}
+          </Badge>
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          onClick={handleRunAutopilot}
+          disabled={isRunningAutopilot || migrationPending}
+          className="gap-1.5"
+        >
+          {isRunningAutopilot ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Play className="h-3.5 w-3.5" />
+          )}
+          Otomasyonu Şimdi Çalıştır
+        </Button>
       </div>
 
       {migrationPending && (
@@ -1113,6 +1199,13 @@ export function SocialMediaStudio({
                     </div>
 
                     <h3 className="text-sm font-bold leading-snug">{item.headline}</h3>
+                    {item.media_urls?.[0] && /\.(png|jpe?g|webp)(\?|$)/i.test(item.media_urls[0]) && (
+                      <img
+                        src={item.media_urls[0]}
+                        alt={item.headline}
+                        className="max-h-44 w-full rounded-lg border border-border/60 bg-muted/30 object-contain"
+                      />
+                    )}
                     <p className="line-clamp-3 text-xs text-muted-foreground">{item.caption}</p>
 
                     {item.voiceover_audio_url && (
@@ -1162,6 +1255,23 @@ export function SocialMediaStudio({
                         value={`npm run social:render-video -- --post-id=${item.id}`}
                         label="Video"
                       />
+                      {publisherConfigured && item.status !== "published" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="default"
+                          disabled={publishingPostId === item.id}
+                          onClick={() => handlePublishNow(item.id)}
+                          className="gap-1"
+                        >
+                          {publishingPostId === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Send className="h-3.5 w-3.5" />
+                          )}
+                          Yayınla
+                        </Button>
+                      )}
                       {item.canva_design_url && (
                         <Button asChild size="sm" variant="ghost">
                           <a href={item.canva_design_url} target="_blank" rel="noopener noreferrer">

@@ -53,8 +53,14 @@ Bu skill, **Seni de Bekleriz** (`senidebekleriz.com`) sitesinde yayınlanan kül
 - **Edebi / Alıntı / Kültür Manşeti:** `Newsreader` (Normal / Italic)
 - **Tarih, Şehir, Kategori Rozeti, Saat:** `IBM Plex Mono`
 
-## 3. Görsel ve Medya Kuralları (`AGENTS.md` Uyumlu)
+## 3. Gerçek Marka Logoları ve Medya Kuralları (`AGENTS.md` Uyumlu)
 
+- **Düz yazı marka adı yerine gerçek logo kullanılır:** Her Canva tasarımında, `next/og` sosyal kartında, köşe paylaşım kartında ve FFmpeg video slaytında Supabase `site-settings/branding.json` içindeki gerçek **Seni de Bekleriz** logoları kullanılır (yalnızca logo yüklenemezse metin fallback çalışır).
+  - **Canva Pro Logo Asset ID'leri (`Seni de Bekleriz` klasörü `FAHe1CUJm6w`):**
+    - Açık/sepya zemin logo (`1177×348`): `MAHfCjHnXls`
+    - Koyu zemin / fotoğraf üstü logo (`1911×541`): `MAHfCkui9So`
+    - Amblem / mühür ikonu (`276×348`): `MAHfCjeRRNQ`
+  - **Site içi Same-Origin Logo Proxy:** `/api/brand-logo?variant=light|dark|icon`
 - **Tekrarlayan jenerik stok konser görseli kesinlikle yasaktır.** (`concert-rock.webp` vb.)
 - Kapak URL'leri mutlaka `parseCoverImage(rawUrl).src` ile `#pos=X,Y` hash'inden arındırılarak kullanılır.
 - Doğrulanmış otantik görsel yoksa `cover_image_url` `null` bırakılır ve **`dark_seal`** temasında mühürlü tipografik kart üretilir (`CulturalCoverPlaceholder` dili).

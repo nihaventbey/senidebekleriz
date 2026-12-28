@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import {
   BRAND_THEMES,
   FORMAT_DIMENSIONS,
@@ -6,6 +7,7 @@ import {
   buildSourcePublicPath,
 } from "@/lib/social/brand-kit";
 import { generateSocialPackFallback } from "@/lib/social/generate-social-pack";
+import { getPublishingCapabilities } from "@/lib/social/publishers";
 
 describe("social-studio brand kit", () => {
   it("picks sepia for archaeology/history/columns, dark_seal for concerts, light for general news", () => {
@@ -72,5 +74,22 @@ describe("generateSocialPackFallback", () => {
     expect(pack.youtube.voiceoverScript.length).toBeGreaterThan(40);
     expect(pack.youtube.shortsTitle.length).toBeLessThanOrEqual(100);
     expect(pack.instagram.hashtags).toContain("#SeniDeBekleriz");
+  });
+});
+
+describe("getPublishingCapabilities", () => {
+  it("reports false when no publisher env vars are configured", () => {
+    const prevPostiz = process.env.POSTIZ_API_KEY;
+    const prevMeta = process.env.META_PAGE_ACCESS_TOKEN;
+    delete process.env.POSTIZ_API_KEY;
+    delete process.env.META_PAGE_ACCESS_TOKEN;
+
+    const caps = getPublishingCapabilities();
+    expect(caps.postizConfigured).toBe(false);
+    expect(caps.metaInstagramConfigured).toBe(false);
+    expect(caps.anyConfigured).toBe(false);
+
+    if (prevPostiz !== undefined) process.env.POSTIZ_API_KEY = prevPostiz;
+    if (prevMeta !== undefined) process.env.META_PAGE_ACCESS_TOKEN = prevMeta;
   });
 });

@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import {
   BRAND_THEMES,
   type SocialPostRecord,
@@ -87,13 +87,60 @@ function probeDurationSeconds(filePath: string): number {
   }
 }
 
+async function loadBrandLogoBuffer(
+  variant: "light" | "dark"
+): Promise<{ buffer: Buffer; width: number; height: number } | null> {
+  let raw: Buffer | null = null;
+  try {
+    const supabaseAdmin = await getSupabaseAdminClient();
+    const { data } = await supabaseAdmin.storage
+      .from("site-settings")
+      .download("settings/branding.json");
+    if (data) {
+      const parsed = JSON.parse(await data.text()) as {
+        logoUrl?: string | null;
+        darkLogoUrl?: string | null;
+      };
+      const targetUrl =
+        variant === "dark"
+          ? parsed.darkLogoUrl || parsed.logoUrl
+          : parsed.logoUrl || parsed.darkLogoUrl;
+      if (targetUrl && /^https?:\/\//i.test(targetUrl)) {
+        raw = await downloadBuffer(targetUrl);
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
+  if (!raw) {
+    const fallbackPath = join(process.cwd(), "public", "icon.png");
+    if (existsSync(fallbackPath)) {
+      raw = readFileSync(fallbackPath);
+    }
+  }
+  if (!raw) return null;
+
+  try {
+    const { data, info } = await sharp(raw, { failOn: "none" })
+      .rotate()
+      .resize({ height: 58, fit: "inside", withoutEnlargement: true })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    return { buffer: data, width: info.width, height: info.height };
+  } catch {
+    return null;
+  }
+}
+
 async function renderSlidePng(
   outPath: string,
   slide: SocialSlide,
   index: number,
   total: number,
   themeVariant: SocialThemeVariant,
-  coverBuffer: Buffer | null
+  coverBuffer: Buffer | null,
+  logo: { buffer: Buffer; width: number; height: number } | null
 ) {
   const palette = BRAND_THEMES[coverBuffer && themeVariant === "light" ? "dark_seal" : themeVariant];
   const badge = escapeXml((slide.badge || "KÜLTÜR & SANAT").toUpperCase());
@@ -141,17 +188,30 @@ async function renderSlidePng(
     )
     .join("\n")}
   <line x1="84" y1="${HEIGHT - 165}" x2="${WIDTH - 84}" y2="${HEIGHT - 165}" stroke="${coverBuffer ? "#FFFFFF" : palette.border}" stroke-opacity="0.32" stroke-width="2" />
-  <text x="84" y="${HEIGHT - 110}" font-family="DejaVu Sans, sans-serif" font-size="28" font-weight="700" fill="${coverBuffer ? "#FBBF24" : palette.gold}" letter-spacing="2">SENİ DE BEKLERİZ</text>
+  ${
+    logo
+      ? ""
+      : `<text x="84" y="${HEIGHT - 110}" font-family="DejaVu Sans, sans-serif" font-size="28" font-weight="700" fill="${coverBuffer ? "#FBBF24" : palette.gold}" letter-spacing="2">SENİ DE BEKLERİZ</text>`
+  }
   <text x="${WIDTH - 84}" y="${HEIGHT - 110}" text-anchor="end" font-family="DejaVu Sans, sans-serif" font-size="24" fill="${coverBuffer ? "#CBD5E1" : palette.muted}">senidebekleriz.com</text>
 </svg>`.trim();
 
   const overlayBuf = Buffer.from(overlaySvg);
+  const composites: OverlayOptions[] = [{ input: overlayBuf, top: 0, left: 0 }];
+  if (logo) {
+    composites.push({ input: logo.buffer, top: HEIGHT - 144, left: 84 });
+  }
 
   if (coverBuffer) {
     await sharp(coverBuffer, { failOn: "none" })
       .rotate()
       .resize(WIDTH, HEIGHT, { fit: "cover", position: "center" })
-      .composite([{ input: overlayBuf, top: 0, left: 0 }])
+      .composite(composites)
+      .png()
+      .toFile(outPath);
+  } else if (logo) {
+    await sharp(overlayBuf)
+      .composite([{ input: logo.buffer, top: HEIGHT - 144, left: 84 }])
       .png()
       .toFile(outPath);
   } else {
@@ -209,11 +269,13 @@ async function main() {
 
     const coverBuf = post.cover_image_url ? await downloadBuffer(post.cover_image_url) : null;
     const themeVariant: SocialThemeVariant = post.theme_variant || "dark_seal";
+    const logoVariant = coverBuf || themeVariant === "dark_seal" ? "dark" : "light";
+    const logo = await loadBrandLogoBuffer(logoVariant);
 
     const slidePaths: string[] = [];
     for (let i = 0; i < slides.length; i++) {
       const p = join(workDir, `slide-${i}.png`);
-      await renderSlidePng(p, slides[i], i, slides.length, themeVariant, coverBuf);
+      await renderSlidePng(p, slides[i], i, slides.length, themeVariant, coverBuf, logo);
       slidePaths.push(p);
     }
 

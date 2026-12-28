@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/auth/cron";
 import { discoverContent } from "@/lib/discovery/sync";
 import { runAutopilotFallback } from "@/lib/autopilot/fallback-autopilot";
+import { runSocialAutopilot } from "@/lib/social/autopilot";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -14,9 +15,23 @@ export async function GET(request: Request) {
   try {
     const discoveryResult = await discoverContent();
     const autopilotResult = await runAutopilotFallback();
+    let socialResult: unknown = null;
+    try {
+      socialResult = await runSocialAutopilot({
+        limit: 1,
+        generateVoiceover: true,
+        publishScheduled: true,
+      });
+    } catch (socialErr) {
+      socialResult = {
+        error: socialErr instanceof Error ? socialErr.message : "Sosyal oto-pilot hatası",
+      };
+    }
+
     return NextResponse.json({
       discovery: discoveryResult,
       autopilot: autopilotResult,
+      social: socialResult,
     });
   } catch (error) {
     return NextResponse.json(

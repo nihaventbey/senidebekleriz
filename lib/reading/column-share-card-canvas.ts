@@ -124,6 +124,26 @@ function drawCoverImageWithFocal(
   ctx.drawImage(img, rect.left, rect.top, rect.width, rect.height, dx, dy, dw, dh);
 }
 
+function drawContainedImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  maxW: number,
+  maxH: number,
+  align: "left" | "center" = "left"
+): { width: number; height: number } {
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const scale = Math.min(maxW / iw, maxH / ih);
+  const drawW = Math.round(iw * scale);
+  const drawH = Math.round(ih * scale);
+  const drawX = align === "center" ? Math.round(x + (maxW - drawW) / 2) : x;
+  const drawY = Math.round(y + (maxH - drawH) / 2);
+  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  return { width: drawW, height: drawH };
+}
+
 async function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
   if (typeof window === "undefined" || !src) return null;
   try {
@@ -382,11 +402,12 @@ export async function renderColumnShareCardBlob(
   const parsedCover = parseCoverImage(input.coverImage);
   const parsedAvatar = parseCoverImage(input.authorAvatarUrl);
 
-  const [coverImg, avatarImg] = await Promise.all([
+  const [coverImg, avatarImg, brandLogoImg] = await Promise.all([
     input.slug
       ? loadImageSafe(`/api/og/kose/${encodeURIComponent(input.slug)}?mode=cover`)
       : Promise.resolve(null),
     parsedAvatar.src ? loadImageSafe(parsedAvatar.src) : Promise.resolve(null),
+    loadImageSafe(`/api/brand-logo?variant=${input.theme === "dark" ? "dark" : "light"}`),
   ]);
 
   const dateLabel = formatDateTr(input.publishedAt);
@@ -439,16 +460,23 @@ export async function renderColumnShareCardBlob(
   ctx.fillRect(0, 0, width, height);
 
   if (input.ratio === "9:16") {
-    // Top Story Safe Zone Brand Header
+    // Top Story Safe Zone Brand Header (real logo when loaded)
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillStyle = palette.accent;
-    ctx.font = "700 24px system-ui, -apple-system, sans-serif";
-    ctx.fillText("SENİ DE BEKLERİZ", width / 2, 168);
+    if (brandLogoImg) {
+      drawContainedImage(ctx, brandLogoImg, (width - 380) / 2, 134, 380, 82, "center");
+      ctx.fillStyle = palette.kickerText;
+      ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+      ctx.fillText("KÖŞE & DERGİ", width / 2, 228);
+    } else {
+      ctx.fillStyle = palette.accent;
+      ctx.font = "700 24px system-ui, -apple-system, sans-serif";
+      ctx.fillText("SENİ DE BEKLERİZ", width / 2, 168);
 
-    ctx.fillStyle = palette.kickerText;
-    ctx.font = "600 20px system-ui, -apple-system, sans-serif";
-    ctx.fillText("KÖŞE & DERGİ", width / 2, 206);
+      ctx.fillStyle = palette.kickerText;
+      ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+      ctx.fillText("KÖŞE & DERGİ", width / 2, 206);
+    }
     ctx.textAlign = "left";
 
     // Card Frame matching ColumnCard
@@ -622,10 +650,21 @@ export async function renderColumnShareCardBlob(
       ctx.fillRect(cardX, cardY, cardW, 12);
     }
 
-    // Small top brand label
-    ctx.fillStyle = palette.accent;
-    ctx.font = "700 21px system-ui, -apple-system, sans-serif";
-    ctx.fillText("SENİ DE BEKLERİZ · KÖŞE", contentX, cardY + 72);
+    // Small top brand logo (fallback to text)
+    if (brandLogoImg) {
+      const drawn = drawContainedImage(ctx, brandLogoImg, contentX, cardY + 52, 250, 48, "left");
+      ctx.fillStyle = palette.cardBorder;
+      ctx.fillRect(contentX + drawn.width + 18, cardY + 62, 2, 28);
+      ctx.fillStyle = palette.accent;
+      ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillText("KÖŞE", contentX + drawn.width + 34, cardY + 76);
+      ctx.textBaseline = "top";
+    } else {
+      ctx.fillStyle = palette.accent;
+      ctx.font = "700 21px system-ui, -apple-system, sans-serif";
+      ctx.fillText("SENİ DE BEKLERİZ · KÖŞE", contentX, cardY + 72);
+    }
 
     let cursorY = cardY + 124;
     const badgeH = drawBadgeAndMeta(
