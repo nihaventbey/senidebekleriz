@@ -36,6 +36,7 @@ export default async function EditArticlePage({
         cover_image: article.cover_image,
         city_slug: article.city_slug,
         reaction_keys: article.reaction_keys || [],
+        media_triage: article.media_triage ?? null,
         meta_title: article.meta_title,
         meta_description: article.meta_description,
         is_published: article.is_published,

@@ -264,14 +264,15 @@ export async function importDiscoveryAsEvent(
     slug,
   });
 
-  if (!finalCoverImage && safeEventType !== "konser") {
-    const fallbackCover = await resolveFallbackCulturalImage({
-      title: safeTitle,
-      cityName: getCityName(resolvedCity),
-      category: "kultur_sanat",
-    });
-    finalCoverImage = await ensureStoredCoverImage(fallbackCover, "events", slug);
-  }
+  // Never assign blind Wikipedia/Wikimedia stock covers; leave null for CulturalCoverPlaceholder (AGENTS.md §6).
+  const eventMediaTriage = imported.mediaTriage
+    ? {
+        ...imported.mediaTriage,
+        cover_source: finalCoverImage
+          ? imported.mediaTriage.cover_source || "og"
+          : "none",
+      }
+    : undefined;
 
   const resolvedDates = resolveExhibitionDates(
     safeEventType,
@@ -315,6 +316,7 @@ export async function importDiscoveryAsEvent(
       image_urls: imported.image_urls,
       google_news_url: item.raw_payload?.google_news_url,
       is_free: Boolean(imported.is_free),
+      ...(eventMediaTriage ? { media_triage: eventMediaTriage } : {}),
     },
     updated_at: new Date().toISOString(),
   };
@@ -413,25 +415,27 @@ export async function importDiscoveryAsArticle(
     slug = `${baseSlug.slice(0, 90)}-${counter++}`;
   }
 
-  let rawCover =
+  // Never assign blind Wikipedia/Wikimedia stock covers; leave null for CulturalCoverPlaceholder (AGENTS.md §6).
+  const rawCover =
     draft.cover_image ||
     item.cover_image ||
     (item.raw_payload as any)?.image_url ||
     null;
-
-  if (!rawCover) {
-    rawCover = await resolveFallbackCulturalImage({
-      title: draft.title || item.title,
-      cityName,
-      category: "genel",
-    });
-  }
 
   const storedCoverImage = await ensureStoredCoverImage(
     rawCover,
     "articles",
     slug
   );
+
+  const articleMediaTriage = draft.mediaTriage
+    ? {
+        ...draft.mediaTriage,
+        cover_source: storedCoverImage
+          ? draft.mediaTriage.cover_source || "og"
+          : "none",
+      }
+    : undefined;
 
   const articleInsertBase = {
     title: draft.title || item.title,
@@ -447,23 +451,43 @@ export async function importDiscoveryAsArticle(
     updated_at: new Date().toISOString(),
   };
 
+  let articleInsertPayload: Record<string, unknown> = {
+    ...articleInsertBase,
+    reaction_keys: normalizeReactionKeys(draft.reaction_keys),
+    ...(articleMediaTriage ? { media_triage: articleMediaTriage } : {}),
+  };
+
   let { data, error } = await supabaseAdmin
     .from("articles")
-    .insert({
-      ...articleInsertBase,
-      reaction_keys: normalizeReactionKeys(draft.reaction_keys),
-    })
+    .insert(articleInsertPayload)
     .select("id, slug, title")
     .single();
 
   if (
     error &&
     error.code === "42703" &&
-    (error.message || "").includes("reaction_keys")
+    (error.message || "").includes("media_triage")
   ) {
+    const { media_triage: _mt, ...withoutTriage } = articleInsertPayload;
+    articleInsertPayload = withoutTriage;
     const retry = await supabaseAdmin
       .from("articles")
-      .insert(articleInsertBase)
+      .insert(articleInsertPayload)
+      .select("id, slug, title")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("reaction_keys")
+  ) {
+    const { reaction_keys: _rk, ...withoutReactions } = articleInsertPayload;
+    const retry = await supabaseAdmin
+      .from("articles")
+      .insert(withoutReactions)
       .select("id, slug, title")
       .single();
     data = retry.data;
@@ -601,11 +625,35 @@ export async function importDiscoveryAsNews(
       tag_slugs: normalizedTags.tagSlugs,
       key_points: normalizedKeyPoints,
       reaction_keys: normalizedReactionKeys,
+      ...(draft.mediaTriage
+        ? {
+            media_triage: {
+              ...draft.mediaTriage,
+              cover_source: storedCoverImage
+                ? draft.mediaTriage.cover_source || "og"
+                : "none",
+            },
+          }
+        : {}),
     };
     let { error: updateErr } = await supabaseAdmin
       .from("cultural_news")
       .update(updatePayload)
       .eq("id", existingNews.id);
+
+    if (
+      updateErr &&
+      updateErr.code === "42703" &&
+      (updateErr.message || "").includes("media_triage")
+    ) {
+      const { media_triage: _mt, ...withoutTriage } = updatePayload;
+      updatePayload = withoutTriage;
+      const retry = await supabaseAdmin
+        .from("cultural_news")
+        .update(updatePayload)
+        .eq("id", existingNews.id);
+      updateErr = retry.error;
+    }
 
     if (
       updateErr &&
@@ -678,6 +726,16 @@ export async function importDiscoveryAsNews(
     tag_slugs: normalizedTags.tagSlugs,
     key_points: normalizedKeyPoints,
     reaction_keys: normalizedReactionKeys,
+    ...(draft.mediaTriage
+      ? {
+          media_triage: {
+            ...draft.mediaTriage,
+            cover_source: storedCoverImage
+              ? draft.mediaTriage.cover_source || "og"
+              : "none",
+          },
+        }
+      : {}),
   };
 
   let { data, error } = await supabaseAdmin
@@ -685,6 +743,22 @@ export async function importDiscoveryAsNews(
     .insert(insertPayload)
     .select("id, slug, title")
     .single();
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("media_triage")
+  ) {
+    const { media_triage: _mt, ...withoutTriage } = insertPayload;
+    insertPayload = withoutTriage;
+    const retry = await supabaseAdmin
+      .from("cultural_news")
+      .insert(insertPayload)
+      .select("id, slug, title")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (
     error &&

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import type { MediaTriageMeta } from "@/lib/media/media-triage";
 
 export type AdminNewsListItem = {
   id: string;
@@ -12,6 +13,7 @@ export type AdminNewsListItem = {
   tag_slugs?: string[] | null;
   key_points?: string[] | null;
   reaction_keys?: string[] | null;
+  media_triage?: MediaTriageMeta | null;
   cover_image: string | null;
   source_name: string | null;
   source_url: string | null;

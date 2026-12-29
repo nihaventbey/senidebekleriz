@@ -50,6 +50,7 @@ export default async function EditNewsPage({ params }: Props) {
         tags: news.tags || [],
         key_points: news.key_points || [],
         reaction_keys: news.reaction_keys || [],
+        media_triage: news.media_triage ?? null,
         cover_image: news.cover_image,
         city_slug: news.city_slug,
         source_name: news.source_name,
