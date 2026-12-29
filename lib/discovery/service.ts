@@ -22,6 +22,7 @@ import {
   normalizeDiscoveryCategory,
 } from "@/lib/discovery/categories";
 import {
+  buildTargetUrls,
   DiscoveryDuplicateError,
   findExistingSiteMatch,
 } from "@/lib/discovery/duplicate-guard";
@@ -146,10 +147,19 @@ export async function rejectDiscovery(id: string) {
   revalidateDiscoveryPaths();
 }
 
+export type DiscoveryImportResult = {
+  entityId: string;
+  entityType: "news" | "event" | "article";
+  slug: string;
+  title: string;
+  editUrl: string;
+  alreadyImported?: boolean;
+};
+
 export async function importDiscoveryAsEvent(
   id: string,
   options?: { publish?: boolean; force?: boolean }
-) {
+): Promise<DiscoveryImportResult> {
   const publish = options?.publish ?? false;
   const force = options?.force ?? false;
   const item = await getDiscoveredContentById(id);
@@ -158,10 +168,19 @@ export async function importDiscoveryAsEvent(
   if (!force && item.status === "imported" && item.target_id && item.target_table === "cultural_events") {
     const { data: linked } = await supabaseAdmin
       .from("cultural_events")
-      .select("slug")
+      .select("id, slug, title")
       .eq("id", item.target_id)
       .maybeSingle();
-    if (linked?.slug) return { slug: linked.slug };
+    if (linked?.slug) {
+      return {
+        entityId: linked.id,
+        entityType: "event",
+        slug: linked.slug,
+        title: linked.title || item.title,
+        editUrl: buildTargetUrls("cultural_events", linked.slug).editUrl,
+        alreadyImported: true,
+      };
+    }
   }
 
   const publisherUrl = await resolveDiscoveryUrl(item);
@@ -169,14 +188,21 @@ export async function importDiscoveryAsEvent(
   // Check if an event with this source_url already exists (idx_cultural_events_source_url is unique)
   const { data: existingEvent } = await supabaseAdmin
     .from("cultural_events")
-    .select("id, slug")
+    .select("id, slug, title")
     .eq("source_url", publisherUrl)
     .maybeSingle();
 
   if (existingEvent) {
     await markDiscoveryImported(id, "cultural_events", existingEvent.id);
     revalidateDiscoveryPaths();
-    return { slug: existingEvent.slug };
+    return {
+      entityId: existingEvent.id,
+      entityType: "event",
+      slug: existingEvent.slug,
+      title: existingEvent.title || item.title,
+      editUrl: buildTargetUrls("cultural_events", existingEvent.slug).editUrl,
+      alreadyImported: true,
+    };
   }
 
   // Zero-token pre-AI duplicate warning against existing site content
@@ -296,14 +322,14 @@ export async function importDiscoveryAsEvent(
   let { data, error } = await supabaseAdmin
     .from("cultural_events")
     .insert(insertRow)
-    .select("id, slug")
+    .select("id, slug, title")
     .single();
 
   if (error && isEventTypeCheckError(error)) {
     const retryRes = await supabaseAdmin
       .from("cultural_events")
       .insert(withEventTypeCheckFallback(insertRow))
-      .select("id, slug")
+      .select("id, slug, title")
       .single();
     data = retryRes.data;
     error = retryRes.error;
@@ -316,13 +342,19 @@ export async function importDiscoveryAsEvent(
 
   await markDiscoveryImported(id, "cultural_events", data.id);
   revalidateDiscoveryPaths();
-  return { slug: data.slug };
+  return {
+    entityId: data.id,
+    entityType: "event",
+    slug: data.slug,
+    title: data.title || safeTitle,
+    editUrl: buildTargetUrls("cultural_events", data.slug).editUrl,
+  };
 }
 
 export async function importDiscoveryAsArticle(
   id: string,
   options?: { publish?: boolean; force?: boolean }
-) {
+): Promise<DiscoveryImportResult> {
   const publish = options?.publish ?? false;
   const force = options?.force ?? false;
   const item = await getDiscoveredContentById(id);
@@ -331,10 +363,19 @@ export async function importDiscoveryAsArticle(
   if (!force && item.status === "imported" && item.target_id && item.target_table === "articles") {
     const { data: linked } = await supabaseAdmin
       .from("articles")
-      .select("slug")
+      .select("id, slug, title")
       .eq("id", item.target_id)
       .maybeSingle();
-    if (linked?.slug) return { slug: linked.slug };
+    if (linked?.slug) {
+      return {
+        entityId: linked.id,
+        entityType: "article",
+        slug: linked.slug,
+        title: linked.title || item.title,
+        editUrl: buildTargetUrls("articles", linked.slug).editUrl,
+        alreadyImported: true,
+      };
+    }
   }
 
   const publisherUrl = await resolveDiscoveryUrl(item);
@@ -412,7 +453,7 @@ export async function importDiscoveryAsArticle(
       ...articleInsertBase,
       reaction_keys: normalizeReactionKeys(draft.reaction_keys),
     })
-    .select("id, slug")
+    .select("id, slug, title")
     .single();
 
   if (
@@ -423,7 +464,7 @@ export async function importDiscoveryAsArticle(
     const retry = await supabaseAdmin
       .from("articles")
       .insert(articleInsertBase)
-      .select("id, slug")
+      .select("id, slug, title")
       .single();
     data = retry.data;
     error = retry.error;
@@ -433,13 +474,19 @@ export async function importDiscoveryAsArticle(
 
   await markDiscoveryImported(id, "articles", data.id);
   revalidateDiscoveryPaths();
-  return { slug: data.slug };
+  return {
+    entityId: data.id,
+    entityType: "article",
+    slug: data.slug,
+    title: data.title || draft.title || item.title,
+    editUrl: buildTargetUrls("articles", data.slug).editUrl,
+  };
 }
 
 export async function importDiscoveryAsNews(
   id: string,
   options?: { publish?: boolean; force?: boolean }
-) {
+): Promise<DiscoveryImportResult> {
   const publish = options?.publish ?? false;
   const force = options?.force ?? false;
   const item = await getDiscoveredContentById(id);
@@ -448,10 +495,19 @@ export async function importDiscoveryAsNews(
   if (!force && item.status === "imported" && item.target_id && item.target_table === "cultural_news") {
     const { data: linked } = await supabaseAdmin
       .from("cultural_news")
-      .select("slug")
+      .select("id, slug, title")
       .eq("id", item.target_id)
       .maybeSingle();
-    if (linked?.slug) return { slug: linked.slug };
+    if (linked?.slug) {
+      return {
+        entityId: linked.id,
+        entityType: "news",
+        slug: linked.slug,
+        title: linked.title || item.title,
+        editUrl: buildTargetUrls("cultural_news", linked.slug).editUrl,
+        alreadyImported: true,
+      };
+    }
   }
 
   const publisherUrl = await resolveDiscoveryUrl(item);
@@ -459,7 +515,7 @@ export async function importDiscoveryAsNews(
   // Check if news with this source_url already exists
   const { data: existingNews } = await supabaseAdmin
     .from("cultural_news")
-    .select("id, slug, content, cover_image")
+    .select("id, slug, title, content, cover_image")
     .eq("source_url", publisherUrl)
     .maybeSingle();
 
@@ -470,7 +526,14 @@ export async function importDiscoveryAsNews(
   if (existingNews && existingWordCount >= 150 && existingNews.cover_image) {
     await markDiscoveryImported(id, "cultural_news", existingNews.id);
     revalidateDiscoveryPaths();
-    return { slug: existingNews.slug };
+    return {
+      entityId: existingNews.id,
+      entityType: "news",
+      slug: existingNews.slug,
+      title: existingNews.title || item.title,
+      editUrl: buildTargetUrls("cultural_news", existingNews.slug).editUrl,
+      alreadyImported: true,
+    };
   }
 
   // Zero-token pre-AI duplicate warning against existing site content
@@ -574,7 +637,13 @@ export async function importDiscoveryAsNews(
 
     await markDiscoveryImported(id, "cultural_news", existingNews.id);
     revalidateDiscoveryPaths();
-    return { slug: existingNews.slug };
+    return {
+      entityId: existingNews.id,
+      entityType: "news",
+      slug: existingNews.slug,
+      title: cleanTitle,
+      editUrl: buildTargetUrls("cultural_news", existingNews.slug).editUrl,
+    };
   }
 
   const cleanTitle = cleanPublisherText(draft.title || item.title || "Kültür Haberi");
@@ -614,7 +683,7 @@ export async function importDiscoveryAsNews(
   let { data, error } = await supabaseAdmin
     .from("cultural_news")
     .insert(insertPayload)
-    .select("id, slug")
+    .select("id, slug, title")
     .single();
 
   if (
@@ -627,7 +696,7 @@ export async function importDiscoveryAsNews(
     const retry = await supabaseAdmin
       .from("cultural_news")
       .insert(insertPayload)
-      .select("id, slug")
+      .select("id, slug, title")
       .single();
     data = retry.data;
     error = retry.error;
@@ -641,7 +710,7 @@ export async function importDiscoveryAsNews(
     const retry = await supabaseAdmin
       .from("cultural_news")
       .insert(insertBase)
-      .select("id, slug")
+      .select("id, slug, title")
       .single();
     data = retry.data;
     error = retry.error;
@@ -661,7 +730,13 @@ export async function importDiscoveryAsNews(
 
   await markDiscoveryImported(id, "cultural_news", data.id);
   revalidateDiscoveryPaths();
-  return { slug: data.slug };
+  return {
+    entityId: data.id,
+    entityType: "news",
+    slug: data.slug,
+    title: data.title || cleanTitle,
+    editUrl: buildTargetUrls("cultural_news", data.slug).editUrl,
+  };
 }
 
 export async function bulkImportDiscovery(
