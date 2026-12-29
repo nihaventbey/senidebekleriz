@@ -109,7 +109,7 @@ export function ArtistInfoCardEditor({
           enabled: normalized.enabled && (value ? value.enabled : true),
         });
         setSearchHint(normalized.entityName);
-        toast.success("Sanatçı / topluluk bilgi kartı hazırlandı! ✨");
+        toast.success("Sanatçı / topluluk bilgi kartı hazırlandı");
       } catch (err) {
         toast.error(
           "Bilgi kartı araştırılamadı",

@@ -167,7 +167,7 @@ export function EventsList({ events, filter, statusLinks }: Props) {
         await toggleFeaturedEvent(id, !current);
         toast.success(
           !current
-            ? "Etkinlik Vitrin slider'ına eklendi 🔥"
+            ? "Etkinlik Vitrin slider'ına eklendi"
             : "Etkinlik Vitrinden çıkarıldı"
         );
         router.refresh();
@@ -190,7 +190,7 @@ export function EventsList({ events, filter, statusLinks }: Props) {
         await bulkFeaturedEvents(ids, featured);
         toast.success(
           featured
-            ? `${ids.length} etkinlik Vitrin slider'ına eklendi 🔥`
+            ? `${ids.length} etkinlik Vitrin slider'ına eklendi`
             : `${ids.length} etkinlik Vitrinden çıkarıldı`
         );
         setSelectedIds(new Set());
@@ -233,9 +233,9 @@ export function EventsList({ events, filter, statusLinks }: Props) {
         await bulkUpdateEventsStatus(ids, status);
         toast.success(
           status === "published"
-            ? `${ids.length} etkinlik yayına alındı ✅`
+            ? `${ids.length} etkinlik yayına alındı`
             : status === "pending_review"
-            ? `${ids.length} etkinlik taslağa alındı ⏸️`
+            ? `${ids.length} etkinlik taslağa alındı`
             : `${ids.length} etkinlik reddedildi`
         );
         setSelectedIds(new Set());
@@ -258,7 +258,7 @@ export function EventsList({ events, filter, statusLinks }: Props) {
     startTransition(async () => {
       try {
         await bulkDeleteEvents(ids);
-        toast.success(`${ids.length} etkinlik silindi 🗑️`);
+        toast.success(`${ids.length} etkinlik silindi`);
         setSelectedIds(new Set());
         router.refresh();
       } catch (error) {
@@ -292,7 +292,7 @@ export function EventsList({ events, filter, statusLinks }: Props) {
             <option value="all">Tüm Türler</option>
             {EVENT_TYPES.map((type) => (
               <option key={type.value} value={type.value}>
-                {type.emoji} {type.label}
+                {type.label}
               </option>
             ))}
           </select>
@@ -461,9 +461,10 @@ export function EventsList({ events, filter, statusLinks }: Props) {
                         {event.is_featured && (
                           <Badge
                             variant="outline"
-                            className="shrink-0 text-[10px] bg-amber-500/10 text-amber-600 border-amber-300"
+                            className="shrink-0 text-[10px] inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 border-amber-300"
                           >
-                            🔥 Vitrin
+                            <Star className="h-3 w-3" aria-hidden="true" />
+                            Vitrin
                           </Badge>
                         )}
                       </div>

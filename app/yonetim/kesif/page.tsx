@@ -98,19 +98,19 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
   const workspaceTabs = [
     {
       key: "news",
-      label: `📰 Haberler (${facets.typeCounts.news})`,
+      label: `Haberler (${facets.typeCounts.news})`,
       href: `/yonetim/kesif?durum=${statusFilter}&tip=news`,
       active: activeTab === "liste" && contentType === "news",
     },
     {
       key: "event",
-      label: `🎭 Etkinlikler (${facets.typeCounts.event})`,
+      label: `Etkinlikler (${facets.typeCounts.event})`,
       href: `/yonetim/kesif?durum=${statusFilter}&tip=event`,
       active: activeTab === "liste" && contentType === "event",
     },
     {
       key: "article",
-      label: `🗺️ Gezi & Rehber (${facets.typeCounts.article})`,
+      label: `Gezi & Rehber (${facets.typeCounts.article})`,
       href: `/yonetim/kesif?durum=${statusFilter}&tip=article`,
       active: activeTab === "liste" && contentType === "article",
     },
@@ -125,7 +125,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
   const headerBlock = (
     <AdminPageHeader
       title="İçerik Keşfi"
-      description={`Aktif Dönem: ${quarterInfo.label} · Tüm URL çekme, RSS ve biletleme taramaları bu merkezden yönetilir.`}
+      description={`Aktif Dönem: ${quarterInfo.label}`}
       badge={
         facets.typeCounts.all > 0 ? (
           <Badge variant="secondary" className="text-xs font-semibold">
@@ -240,7 +240,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
                     <span key={`${s.targetType}-${s.category}`}>
                       {idx > 0 && " · "}
                       <strong className="text-foreground">
-                        {s.emoji} {s.shortLabel}
+                        {s.shortLabel}
                       </strong>{" "}
                       ({s.publishedLast7Days} yayın / {s.pendingInDiscovery} hazır)
                     </span>
@@ -274,7 +274,6 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
                       : "border-border/70 bg-background hover:bg-muted"
                   }`}
                 >
-                  <span>{stat.emoji}</span>
                   <span className="font-medium">{stat.shortLabel}</span>
                   <span className="text-muted-foreground">
                     {stat.publishedLast7Days} yayın
@@ -325,7 +324,6 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
                     : "border-border/50 bg-background/50 text-muted-foreground/70 hover:text-foreground"
                 }`}
               >
-                <span>{cat.emoji}</span>
                 <span>{cat.shortLabel}</span>
                 <span
                   className={`text-[10px] ${

@@ -59,9 +59,9 @@ import type {
 import { toast } from "@/lib/toast";
 
 const TYPE_LABELS: Record<string, string> = {
-  news: "📰 Haber",
-  event: "🎭 Etkinlik",
-  article: "🗺️ Gezi",
+  news: "Haber",
+  event: "Etkinlik",
+  article: "Gezi",
   unknown: "Belirsiz",
 };
 
@@ -595,7 +595,7 @@ export function DiscoveryList({
                 variant="outline"
                 className={`text-[10px] font-semibold whitespace-nowrap ${catMeta.badgeClass}`}
               >
-                {catMeta.emoji} {catMeta.shortLabel}
+                {catMeta.shortLabel}
               </Badge>
             )}
           </div>
@@ -976,10 +976,10 @@ export function DiscoveryList({
             }
             className="h-8 w-full rounded-md border bg-background px-2 text-xs font-medium"
           >
-            <option value="pending_review">⏳ Onay Bekleyen</option>
-            <option value="imported">✅ İçe Aktarılan</option>
-            <option value="all">📋 Tümü (Kilitliler Dahil)</option>
-            <option value="rejected">❌ Reddedilen</option>
+            <option value="pending_review">Onay Bekleyen</option>
+            <option value="imported">İçe Aktarılan</option>
+            <option value="all">Tümü (Kilitliler Dahil)</option>
+            <option value="rejected">Reddedilen</option>
           </select>
         </div>
 

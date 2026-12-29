@@ -49,10 +49,10 @@ type ImageCropModalProps = {
 };
 
 const QUICK_FOCALS = [
-  { label: "⬆️ Üst", x: 50, y: 8 },
-  { label: "👤 Portre", x: 50, y: 22 },
-  { label: "🎯 Merkez", x: 50, y: 50 },
-  { label: "⬇️ Alt", x: 50, y: 88 },
+  { label: "Üst", x: 50, y: 8 },
+  { label: "Portre", x: 50, y: 22 },
+  { label: "Merkez", x: 50, y: 50 },
+  { label: "Alt", x: 50, y: 88 },
 ] as const;
 
 function exportCanvasBlob(

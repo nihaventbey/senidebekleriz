@@ -99,7 +99,6 @@ export function AdminAuthorsList({
     <div className="space-y-6">
       <AdminPageHeader
         title="Yazar Ekibi"
-        description="Köşe & Dergi alanında öykü, gezi yazısı, deneme ve inceleme yazan yazarları yönetin."
         badge={
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge variant="secondary" className="text-xs font-semibold">

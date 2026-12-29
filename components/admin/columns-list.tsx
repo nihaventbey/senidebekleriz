@@ -299,7 +299,6 @@ export function AdminColumnsList({
     <div className="space-y-6">
       <AdminPageHeader
         title="Köşe & Dergi Yazıları"
-        description="Öykü, kişisel gezi yazısı, deneme, edebiyat, sinema ve sahne yazılarını yönetin."
         actions={
           <>
             <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs">

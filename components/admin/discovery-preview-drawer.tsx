@@ -220,17 +220,17 @@ export function DiscoveryPreviewDrawer({
           <div className="flex items-center gap-2 min-w-0">
             <Badge variant="outline" className="text-xs shrink-0">
               {item.content_type === "event"
-                ? "🎭 Etkinlik"
+                ? "Etkinlik"
                 : item.content_type === "article"
-                ? "🗺️ Gezi / Rehber"
-                : "📰 Haber"}
+                ? "Gezi / Rehber"
+                : "Haber"}
             </Badge>
             {categoryMeta && (
               <Badge
                 variant="outline"
                 className={`text-xs shrink-0 ${categoryMeta.badgeClass}`}
               >
-                {categoryMeta.emoji} {categoryMeta.label}
+                {categoryMeta.label}
               </Badge>
             )}
           </div>
@@ -404,7 +404,7 @@ export function DiscoveryPreviewDrawer({
                 >
                   {categoryOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.emoji} {opt.label}
+                      {opt.label}
                     </option>
                   ))}
                 </select>

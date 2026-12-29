@@ -95,7 +95,7 @@ export function AdminPlacesList({
     setIsBulkPending(true);
     try {
       await bulkDeletePlaces(ids);
-      toast.success(`${ids.length} adet mekan kalıcı olarak silindi 🗑️`);
+      toast.success(`${ids.length} adet mekan kalıcı olarak silindi`);
       setItems((prev) => prev.filter((i) => !selectedIds.has(i.id)));
       setTotal((prev) => Math.max(0, prev - ids.length));
       setSelectedIds(new Set());

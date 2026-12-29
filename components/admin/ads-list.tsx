@@ -72,7 +72,7 @@ export function AdsList({ placements }: Props) {
       try {
         await toggleAdPlacementActive(id, !currentActive);
         toast.success(
-          !currentActive ? "Reklam alanı aktif edildi ✅" : "Reklam alanı pasife alındı ⏸️"
+          !currentActive ? "Reklam alanı aktif edildi" : "Reklam alanı pasife alındı"
         );
         router.refresh();
       } catch (err: any) {
@@ -89,8 +89,8 @@ export function AdsList({ placements }: Props) {
         await toggleAllAdPlacements(isActive);
         toast.success(
           isActive
-            ? "Tüm reklam alanları aktif edildi ✅"
-            : "Tüm reklam alanları pasife alındı ⏸️"
+            ? "Tüm reklam alanları aktif edildi"
+            : "Tüm reklam alanları pasife alındı"
         );
         setSelectedIds(new Set());
         router.refresh();
@@ -104,7 +104,7 @@ export function AdsList({ placements }: Props) {
     startTransition(async () => {
       try {
         await invertAllAdPlacements();
-        toast.success("Reklam durumları tersine çevrildi: Aktifler kapatıldı, pasifler açıldı 🔄");
+        toast.success("Reklam durumları tersine çevrildi: Aktifler kapatıldı, pasifler açıldı");
         setSelectedIds(new Set());
         router.refresh();
       } catch (err: any) {
@@ -122,8 +122,8 @@ export function AdsList({ placements }: Props) {
         await bulkToggleAdPlacements(ids, isActive);
         toast.success(
           isActive
-            ? `${ids.length} reklam alanı aktif edildi ✅`
-            : `${ids.length} reklam alanı pasife alındı ⏸️`
+            ? `${ids.length} reklam alanı aktif edildi`
+            : `${ids.length} reklam alanı pasife alındı`
         );
         setSelectedIds(new Set());
         router.refresh();
@@ -143,7 +143,7 @@ export function AdsList({ placements }: Props) {
     startTransition(async () => {
       try {
         await bulkDeleteAdPlacements(ids);
-        toast.success(`${ids.length} reklam alanı silindi 🗑️`);
+        toast.success(`${ids.length} reklam alanı silindi`);
         setSelectedIds(new Set());
         router.refresh();
       } catch (err: any) {
@@ -160,7 +160,7 @@ export function AdsList({ placements }: Props) {
     startTransition(async () => {
       try {
         await deleteAdPlacement(id);
-        toast.success("Reklam alanı silindi 🗑️");
+        toast.success("Reklam alanı silindi");
         router.refresh();
       } catch (err: any) {
         toast.error("Silinemedi", err.message);

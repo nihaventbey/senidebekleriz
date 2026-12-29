@@ -19,7 +19,6 @@ export default async function AdminSubmissionsPage() {
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <AdminPageHeader
         title="Başvurular, İçerik Kaldırma & KVKK"
-        description="Ziyaretçilerden gelen iletişim, basın bülteni, düzeltme, 5651/5846 uyar-kaldır ve 6698 sayılı KVKK taleplerini tek merkezden yönetin."
         actions={
           <Button asChild variant="outline" size="sm" className="gap-1.5 text-xs">
             <Link href="/sayfa/iletisim#basvuru-formu" target="_blank" rel="noopener noreferrer">

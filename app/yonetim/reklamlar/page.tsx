@@ -19,9 +19,6 @@ export default async function AdminAdsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Reklam Alanları</h1>
-          <p className="text-muted-foreground text-sm">
-            AdSense reklam yerleşimlerini tek tıkla veya toplu olarak aktif/pasif yapın ve yönetin.
-          </p>
         </div>
         <Button asChild>
           <Link href="/yonetim/reklamlar/yeni">

@@ -82,7 +82,6 @@ export default async function AdminEventsPage({ searchParams }: Props) {
     <div className="space-y-6">
       <AdminPageHeader
         title="Kültür Etkinlikleri"
-        description="RSS, biletleme ve URL kaynaklarından gelen etkinlikleri yönetin."
         badge={
           pendingCount > 0 ? (
             <Badge variant="secondary" className="text-xs font-semibold">

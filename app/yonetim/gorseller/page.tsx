@@ -19,9 +19,6 @@ export default async function AdminMediaCuratorPage() {
               Görsel Kürasyon Stüdyosu
             </h1>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            Mekan ve şehir görsellerini hızlıca inceleyin, Google üzerinden kaliteli fotoğraflar bulun, tek tıkla yapıştırın ve kilitleyin.
-          </p>
         </div>
       </div>
 

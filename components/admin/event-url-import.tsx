@@ -32,7 +32,7 @@ export function EventUrlImport() {
           throw new Error(data.error || "Import başarısız");
         }
 
-        toast.success("Etkinlik taslağı oluşturuldu! 🎭", "Düzenleme sayfasına yönlendiriliyor...");
+        toast.success("Etkinlik taslağı oluşturuldu", "Düzenleme sayfasına yönlendiriliyor...");
         setUrl("");
         if (data.slug) {
           router.push(`/yonetim/etkinlikler/${data.slug}/duzenle`);
@@ -90,7 +90,7 @@ export function EventUrlImport() {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-primary hover:underline font-medium"
         >
-          🎭 Kültür Yolu Festivali (kulturyolufestivali.com)
+          Kültür Yolu Festivali (kulturyolufestivali.com)
           <ExternalLink className="h-3 w-3" />
         </a>
         <a
@@ -99,7 +99,7 @@ export function EventUrlImport() {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-primary hover:underline font-medium"
         >
-          🏛️ Kültür Portalı Etkinlikleri
+          Kültür Portalı Etkinlikleri
           <ExternalLink className="h-3 w-3" />
         </a>
       </div>
