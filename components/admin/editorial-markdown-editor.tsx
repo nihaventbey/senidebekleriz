@@ -207,7 +207,7 @@ export function EditorialMarkdownEditor({
         }
         if (data.content) {
           onChange(polishMarkdown(data.content, title, sourceName || undefined));
-          toast.success("Metin alt başlık, vurgu, paragraf ritmi ve alıntılarla biçimlendirildi ✨");
+          toast.success("Metin alt başlık, vurgu, paragraf ritmi ve alıntılarla biçimlendirildi");
         }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Biçimlendirilemedi");

@@ -25,9 +25,6 @@ export default async function AppearancePage() {
     <div className="mx-auto max-w-2xl space-y-10">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Görünüm</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Varsayılan site teması, logo, favicon, bilgi kartları ve site görsellerini yönetin.
-        </p>
       </div>
 
       <section id="tema-ve-gorunum" className="space-y-4">

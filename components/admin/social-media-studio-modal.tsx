@@ -37,7 +37,7 @@ export function SocialMediaStudioModal({
   initialData,
 }: SocialMediaStudioModalProps) {
   const [title, setTitle] = useState(initialData?.title || "Kültür ve Sanat Dünyasından Yeni Bir Keşif");
-  const [badgeText, setBadgeText] = useState(initialData?.badgeText || "🏛️ KÜLTÜREL MİRAS KEŞFİ");
+  const [badgeText, setBadgeText] = useState(initialData?.badgeText || "KÜLTÜREL MİRAS KEŞFİ");
   const [summary, setSummary] = useState(
     initialData?.summary || "Türkiye'nin bin yıllık mirasını ve kültürel rotalarını yakından keşfedin."
   );
@@ -189,7 +189,7 @@ export function SocialMediaStudioModal({
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 24px sans-serif";
-      ctx.fillText("🔗 Detaylar ve Harita: senidebekleriz.com", 60, footerY);
+      ctx.fillText("Detaylar ve Harita: senidebekleriz.com", 60, footerY);
 
       // Convert to blob and download
       canvas.toBlob((blob) => {
@@ -200,7 +200,7 @@ export function SocialMediaStudioModal({
         a.download = `senidebekleriz-${format}-${Date.now()}.png`;
         a.click();
         URL.revokeObjectURL(url);
-        toast.success("Sosyal medya kartı yüksek kalitede indirildi! 📸");
+        toast.success("Sosyal medya kartı yüksek kalitede indirildi");
       }, "image/png");
     } catch (err: any) {
       toast.error("Görsel üretilemedi", err.message);
@@ -210,9 +210,9 @@ export function SocialMediaStudioModal({
   };
 
   const handleCopyCaption = () => {
-    const caption = `${badgeText}\n\n📍 ${title}\n\n${summary}\n\n✨ Türkiye'nin kültür ve sanat duraklarını keşfetmek için bizi takip edin!\n🔗 Detaylı rota ve bilgiler senidebekleriz.com'da.\n\n#senidebekleriz #kültürsanat #türkiye #gezi #tarih #etkinlik #müze #arkeoloji`;
+    const caption = `${badgeText}\n\n${title}\n\n${summary}\n\nTürkiye'nin kültür ve sanat duraklarını keşfetmek için bizi takip edin.\nDetaylı rota ve bilgiler senidebekleriz.com'da.\n\n#senidebekleriz #kültürsanat #türkiye #gezi #tarih #etkinlik #müze #arkeoloji`;
     navigator.clipboard.writeText(caption);
-    toast.success("Instagram açıklaması ve etiketler panoya kopyalandı! 📋");
+    toast.success("Instagram açıklaması ve etiketler panoya kopyalandı");
   };
 
   function wrapText(context: CanvasRenderingContext2D, text: string, maxWidth: number) {
@@ -279,7 +279,7 @@ export function SocialMediaStudioModal({
                       : "border-border bg-muted/20 text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <span className="text-xs block">📸 Instagram Post (4:5)</span>
+                  <span className="text-xs block">Instagram Post (4:5)</span>
                   <span className="text-[10px] text-muted-foreground">1080 x 1350 px</span>
                 </button>
                 <button
@@ -291,7 +291,7 @@ export function SocialMediaStudioModal({
                       : "border-border bg-muted/20 text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <span className="text-xs block">📱 Story / Reels (9:16)</span>
+                  <span className="text-xs block">Story / Reels (9:16)</span>
                   <span className="text-[10px] text-muted-foreground">1080 x 1920 px</span>
                 </button>
               </div>
@@ -303,7 +303,7 @@ export function SocialMediaStudioModal({
               <Input
                 value={badgeText}
                 onChange={(e) => setBadgeText(e.target.value)}
-                placeholder="Örn: 🏛️ ARKEOLOJİ KEŞFİ • ADIYAMAN"
+                placeholder="Örn: ARKEOLOJİ KEŞFİ • ADIYAMAN"
                 className="h-8.5 text-xs"
               />
             </div>
@@ -445,7 +445,7 @@ export function SocialMediaStudioModal({
                   </p>
 
                   <div className="pt-1 border-t border-white/20 flex items-center justify-between text-[8px] text-white/90">
-                    <span className="font-semibold">🔗 senidebekleriz.com</span>
+                    <span className="font-semibold">senidebekleriz.com</span>
                     <span className="opacity-75">Tüm Rotalar</span>
                   </div>
                 </div>

@@ -89,7 +89,6 @@ export function AdminMastheadList({ members, missingTable = false }: Props) {
     <div className="space-y-6">
       <AdminPageHeader
         title="Künye Yönetimi"
-        description="Hakkımızda sayfasındaki Künye bölümünde yer alacak kişileri, görevlerini ve isteğe bağlı grup başlıklarını yönetin."
         badge={
           <Badge variant="secondary" className="text-xs font-semibold">
             {activeCount} Aktif Üye

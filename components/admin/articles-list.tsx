@@ -139,8 +139,8 @@ export function ArticlesList({ articles }: Props) {
         await bulkPublishArticles(ids, isPublished);
         toast.success(
           isPublished
-            ? `${ids.length} yazı yayınlandı ✅`
-            : `${ids.length} yazı taslağa alındı ⏸️`
+            ? `${ids.length} yazı yayınlandı`
+            : `${ids.length} yazı taslağa alındı`
         );
         setSelectedIds(new Set());
         router.refresh();
@@ -162,7 +162,7 @@ export function ArticlesList({ articles }: Props) {
     startTransition(async () => {
       try {
         await bulkDeleteArticles(ids);
-        toast.success(`${ids.length} yazı silindi 🗑️`);
+        toast.success(`${ids.length} yazı silindi`);
         setSelectedIds(new Set());
         router.refresh();
       } catch (error) {

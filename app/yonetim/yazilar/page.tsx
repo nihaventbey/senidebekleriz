@@ -19,7 +19,6 @@ export default async function AdminArticlesPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Gezi Rehberi & Blog Yazıları"
-        description="Özgün Markdown içerikler — şehir rehberleri ve editoryal dosyalar."
         actions={
           <>
             <Button

@@ -35,10 +35,10 @@ type AiImageModalProps = {
 };
 
 const STYLES = [
-  { value: "photo", label: "📸 Gerçekçi Belgesel Fotoğrafı" },
-  { value: "cinematic", label: "🎬 Sinematik Altın Saat Işığı" },
-  { value: "historic", label: "🏛️ Tarihi & Arkeolojik Miras" },
-  { value: "digital_art", label: "🎨 Kültür-Sanat Afişi / İllüstrasyon" },
+  { value: "photo", label: "Gerçekçi Belgesel Fotoğrafı" },
+  { value: "cinematic", label: "Sinematik Altın Saat Işığı" },
+  { value: "historic", label: "Tarihi & Arkeolojik Miras" },
+  { value: "digital_art", label: "Kültür-Sanat Afişi / İllüstrasyon" },
 ];
 
 const ASPECT_RATIOS = [
@@ -93,7 +93,7 @@ export function AiImageModal({
 
         setGeneratedUrl(data.imageUrl);
         setRefinedPrompt(data.refinedPrompt || data.prompt);
-        toast.success("AI görseli başarıyla üretildi! ✨");
+        toast.success("AI görseli başarıyla üretildi");
       } catch (err: any) {
         toast.error("Hata", err.message || "Görsel üretilirken sorun oluştu");
       }
@@ -119,7 +119,7 @@ export function AiImageModal({
         const data = await res.json();
         if (res.ok && data.url) {
           onSelectImage(data.url);
-          toast.success("AI görseli sunucuya WebP formatında aktarıldı ve forma eklendi! ✨");
+          toast.success("AI görseli sunucuya WebP formatında aktarıldı ve forma eklendi");
           onClose();
           return;
         }
@@ -131,7 +131,7 @@ export function AiImageModal({
     }
 
     onSelectImage(generatedUrl);
-    toast.success("Görsel forma eklendi! 🖼️");
+    toast.success("Görsel forma eklendi");
     onClose();
   }
 

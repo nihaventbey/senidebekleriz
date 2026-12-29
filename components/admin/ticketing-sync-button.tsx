@@ -23,7 +23,7 @@ export function TicketingSyncButton() {
         }
 
         toast.success(
-          "Dünyaca ünlü etkinlikler tarandı! 🌍",
+          "Dünyaca ünlü etkinlikler tarandı",
           `${data.itemsInserted} yeni etkinlik (${data.artistCardsEnriched} bilgi kartı), ${data.itemsSkipped} atlandı.`
         );
         router.refresh();
@@ -51,7 +51,7 @@ export function TicketingSyncButton() {
       )}
       {isPending
         ? "Biletleme Siteleri Taranıyor..."
-        : "🌍 Dünyaca Ünlü Etkinlikleri Çek"}
+        : "Dünyaca Ünlü Etkinlikleri Çek"}
     </Button>
   );
 }

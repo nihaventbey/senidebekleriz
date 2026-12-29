@@ -96,7 +96,7 @@ export function AdminNewsList({ newsList }: Props) {
     startTransition(async () => {
       try {
         await togglePublishNews(id, !current);
-        toast.success(!current ? "Haber yayına alındı ✅" : "Haber taslağa alındı ⏸️");
+        toast.success(!current ? "Haber yayına alındı" : "Haber taslağa alındı");
         router.refresh();
       } catch (err: any) {
         toast.error("İşlem başarısız", err.message);
@@ -111,7 +111,7 @@ export function AdminNewsList({ newsList }: Props) {
     startTransition(async () => {
       try {
         await toggleFeaturedNews(id, !current);
-        toast.success(!current ? "Haber manşete taşındı 🔥" : "Manşetten çıkarıldı");
+        toast.success(!current ? "Haber manşete taşındı" : "Manşetten çıkarıldı");
         router.refresh();
       } catch (err: any) {
         toast.error("İşlem başarısız", err.message);
@@ -128,7 +128,7 @@ export function AdminNewsList({ newsList }: Props) {
     startTransition(async () => {
       try {
         await deleteNews(id);
-        toast.success("Haber silindi 🗑️");
+        toast.success("Haber silindi");
         router.refresh();
       } catch (err: any) {
         toast.error("Silinemedi", err.message);
@@ -166,8 +166,8 @@ export function AdminNewsList({ newsList }: Props) {
         await bulkPublishNews(ids, publish);
         toast.success(
           publish
-            ? `${ids.length} haber yayına alındı ✅`
-            : `${ids.length} haber taslağa çekildi ⏸️`
+            ? `${ids.length} haber yayına alındı`
+            : `${ids.length} haber taslağa çekildi`
         );
         setSelectedIds(new Set());
         router.refresh();
@@ -185,7 +185,7 @@ export function AdminNewsList({ newsList }: Props) {
         await bulkFeaturedNews(ids, featured);
         toast.success(
           featured
-            ? `${ids.length} haber manşete taşındı 🔥`
+            ? `${ids.length} haber manşete taşındı`
             : `${ids.length} haber manşetten çıkarıldı`
         );
         setSelectedIds(new Set());
@@ -205,7 +205,7 @@ export function AdminNewsList({ newsList }: Props) {
     startTransition(async () => {
       try {
         await bulkDeleteNews(ids);
-        toast.success(`${ids.length} haber silindi 🗑️`);
+        toast.success(`${ids.length} haber silindi`);
         setSelectedIds(new Set());
         router.refresh();
       } catch (err: any) {
@@ -218,7 +218,6 @@ export function AdminNewsList({ newsList }: Props) {
     <div className="space-y-6">
       <AdminPageHeader
         title="Kültür & Sanat Haberleri"
-        description="Arkeoloji, restorasyon, müze, tiyatro ve festival haberlerinin yönetimi ve yayını."
         actions={
           <>
             <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 text-xs font-semibold shadow-xs">
@@ -278,7 +277,7 @@ export function AdminNewsList({ newsList }: Props) {
             <option value="all">Tüm Kategoriler</option>
             {NEWS_CATEGORIES.map((cat) => (
               <option key={cat.value} value={cat.value}>
-                {cat.emoji} {cat.label}
+                {cat.label}
               </option>
             ))}
           </select>
@@ -467,8 +466,9 @@ export function AdminNewsList({ newsList }: Props) {
                           {item.is_published ? "Yayında" : "Taslak"}
                         </Badge>
                         {item.is_featured && (
-                          <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 border-amber-300">
-                            🔥 Vitrin
+                          <Badge variant="outline" className="text-[10px] inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 border-amber-300">
+                            <Star className="h-3 w-3" aria-hidden="true" />
+                            Vitrin
                           </Badge>
                         )}
                       </div>

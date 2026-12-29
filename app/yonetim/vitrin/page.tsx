@@ -229,7 +229,6 @@ export default async function AdminVitrinPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Ana Sayfa Vitrini"
-        description="Öne çıkarılmış haber ve etkinliklerin ana sayfa slayt sırasını tek ekrandan yönetin."
         actions={
           <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs">
             <Link href="/" target="_blank">

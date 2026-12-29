@@ -28,22 +28,22 @@ type UniversalUrlImportModalProps = {
 const TARGET_OPTIONS = [
   {
     id: "auto",
-    label: "🪄 Otomatik Algıla (AI)",
+    label: "Otomatik Algıla (AI)",
     description: "Yapay zeka içeriği okuyup haber, etkinlik veya rehber olarak ayırır.",
   },
   {
     id: "news",
-    label: "📰 Kültür Haberi",
+    label: "Kültür Haberi",
     description: "Kazı buluşu, restorasyon, bakanlık duyurusu veya kültür haberi.",
   },
   {
     id: "event",
-    label: "🎭 Etkinlik & Festival",
+    label: "Etkinlik & Festival",
     description: "Tarihli konser, tiyatro, sergi veya festival duyurusu.",
   },
   {
     id: "article",
-    label: "🗺️ Gezi Rehberi",
+    label: "Gezi Rehberi",
     description: "Şehir, antik kent, rota veya müze tanıtım makalesi.",
   },
 ];
@@ -102,7 +102,7 @@ export function UniversalUrlImportModal({
         };
 
         const typeName = typeLabels[data.type] || "İçerik";
-        toast.success(`${typeName} taslağı başarıyla oluşturuldu! ✨`);
+        toast.success(`${typeName} taslağı başarıyla oluşturuldu`);
         setDuplicateWarning(null);
         onClose();
         router.push(data.editUrl);
@@ -195,14 +195,14 @@ export function UniversalUrlImportModal({
               )}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              💡 Kültür Bakanlığı, AA, TRT, Biletix, Müze veya haber portallarından doğrudan link yapıştırabilirsiniz.
+              Desteklenen kaynaklar: Kültür Bakanlığı, AA, TRT, Biletix, Müze ve haber portalları.
             </p>
           </div>
 
           {duplicateWarning && (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs space-y-2">
               <p className="font-bold text-amber-800 dark:text-amber-200">
-                ⚠️ Sitede buna benzer bir içerik zaten var (AI token harcanmadı)
+                Sitede buna benzer bir içerik zaten var (AI token harcanmadı)
               </p>
               <p className="text-foreground font-medium">
                 {duplicateWarning.title}{" "}

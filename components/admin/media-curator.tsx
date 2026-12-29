@@ -170,7 +170,7 @@ export function MediaCurator({ initialCities }: Props) {
         }),
       });
       if (!res.ok) throw new Error("Kilitleme güncellenemedi");
-      toast.success(newLock ? "Görsel onaylandı ve kilitlendi 🔒" : "Kilit kaldırıldı 🔓");
+      toast.success(newLock ? "Görsel onaylandı ve kilitlendi" : "Kilit kaldırıldı");
     } catch (err: any) {
       setItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, cover_image_locked: !newLock } : i))
@@ -203,7 +203,7 @@ export function MediaCurator({ initialCities }: Props) {
         }),
       });
       if (!res.ok) throw new Error("Görsel silinemedi");
-      toast.success("Görsel başarıyla kaldırıldı 🗑️");
+      toast.success("Görsel başarıyla kaldırıldı");
     } catch (err: any) {
       toast.error(err.message || "İşlem başarısız");
       fetchItems(page, false);
@@ -238,7 +238,7 @@ export function MediaCurator({ initialCities }: Props) {
         )
       );
 
-      toast.success("Görsel başarıyla kaydedildi! ✅");
+      toast.success("Görsel başarıyla kaydedildi");
     } catch (err: any) {
       toast.error(err.message || "Görsel kaydedilemedi");
     }
@@ -309,7 +309,7 @@ export function MediaCurator({ initialCities }: Props) {
         )
       );
 
-      toast.success("Wikipedia görseli uygulandı! 🏛️");
+      toast.success("Wikipedia görseli uygulandı");
       setWikiDialogOpen(false);
     } catch (err: any) {
       toast.error(err.message || "Görsel uygulanamadı");
@@ -450,14 +450,14 @@ export function MediaCurator({ initialCities }: Props) {
                     {articleCategory === "all"
                       ? "Tüm Yazılar"
                       : articleCategory === "guides"
-                      ? "🗺️ Şehir Gezi Rehberleri"
-                      : "✍️ Tematik Blog Yazıları"}
+                      ? "Şehir Gezi Rehberleri"
+                      : "Tematik Blog Yazıları"}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Tüm Yazılar</SelectItem>
-                  <SelectItem value="guides">🗺️ Şehir Gezi Rehberleri</SelectItem>
-                  <SelectItem value="blog">✍️ Tematik Blog Yazıları</SelectItem>
+                  <SelectItem value="guides">Şehir Gezi Rehberleri</SelectItem>
+                  <SelectItem value="blog">Tematik Blog Yazıları</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -540,26 +540,26 @@ export function MediaCurator({ initialCities }: Props) {
                   {statusFilter === "all"
                     ? "Tüm Durumlar"
                     : statusFilter === "no-cover"
-                    ? "⚠️ Görselsiz (Eksik)"
+                    ? "Görselsiz (Eksik)"
                     : statusFilter === "auto"
-                    ? "🌐 Wikimedia / Otomatik Çekilmiş"
+                    ? "Wikimedia / Otomatik Çekilmiş"
                     : statusFilter === "locked"
-                    ? "🔒 Kilitli & Onaylı"
-                    : "📸 Görselli Yazılar"}
+                    ? "Kilitli & Onaylı"
+                    : "Görselli Yazılar"}
                 </SelectValue>
               </SelectTrigger>
 
               <SelectContent>
                 <SelectItem value="all">Tüm Durumlar</SelectItem>
-                <SelectItem value="no-cover">⚠️ Görselsiz (Eksik)</SelectItem>
+                <SelectItem value="no-cover">Görselsiz (Eksik)</SelectItem>
                 {entityType !== "articles" && (
                   <>
-                    <SelectItem value="auto">🌐 Wikimedia / Otomatik Çekilmiş</SelectItem>
-                    <SelectItem value="locked">🔒 Kilitli & Onaylı</SelectItem>
+                    <SelectItem value="auto">Wikimedia / Otomatik Çekilmiş</SelectItem>
+                    <SelectItem value="locked">Kilitli & Onaylı</SelectItem>
                   </>
                 )}
                 {entityType === "articles" && (
-                  <SelectItem value="has-cover">📸 Görselli Yazılar</SelectItem>
+                  <SelectItem value="has-cover">Görselli Yazılar</SelectItem>
                 )}
               </SelectContent>
             </Select>
@@ -601,7 +601,7 @@ export function MediaCurator({ initialCities }: Props) {
           </span>
           {viewMode === "focus" && items.length > 0 && (
             <span className="font-medium text-foreground">
-              {focusIndex + 1} / {items.length} (Klavye: ⬅️ ➡️ Ok Tuşları)
+              {focusIndex + 1} / {items.length} (Klavye: Sol / Sağ Ok Tuşları)
             </span>
           )}
         </div>
@@ -737,7 +737,7 @@ export function MediaCurator({ initialCities }: Props) {
                   className="w-full text-xs font-semibold gap-1.5 text-primary border-primary/30 hover:bg-primary/5"
                 >
                   <Wand2 className="h-3.5 w-3.5 text-primary" />
-                  ✨ AI ile Görsel Üret
+                  AI ile Görsel Üret
                 </Button>
 
                 {/* 3. Paste URL */}
@@ -1139,7 +1139,7 @@ export function MediaCurator({ initialCities }: Props) {
                       </div>
                       <div className="p-2 text-center">
                         <p className="text-[11px] font-semibold text-primary group-hover:underline">
-                          Bu Görseli Seç ✅
+                          Bu Görseli Seç
                         </p>
                       </div>
                     </div>

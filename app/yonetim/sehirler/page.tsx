@@ -15,9 +15,6 @@ export default async function AdminCitiesPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">81 İl Yönetimi</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Türkiye&apos;nin 81 iline ait kültür ve turizm bilgilerini, fotoğraflarını ve rehber durumlarını yönetin.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild className="gap-1.5 font-semibold text-xs">

@@ -649,7 +649,6 @@ export function SocialMediaStudio({
     <div className="space-y-6">
       <AdminPageHeader
         title="Sosyal Medya Stüdyosu"
-        description="Instagram, X (Twitter) ve YouTube için tek tıkla marka uyumlu görsel kartlar, metin paketleri, Canva Pro yönlendirmeleri ve ElevenLabs Türkçe seslendirme üretin."
       />
 
       {/* Integration Status Strip */}

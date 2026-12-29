@@ -66,10 +66,10 @@ function checkIsStoredWebp(url: string): boolean {
 }
 
 const FOCAL_PRESETS = [
-  { label: "⬆️ Üst (Kafa Payı)", x: 50, y: 10 },
-  { label: "👤 Portre İdeal", x: 50, y: 22 },
-  { label: "🎯 Tam Merkez", x: 50, y: 50 },
-  { label: "⬇️ Alt Odak", x: 50, y: 80 },
+  { label: "Üst (Kafa Payı)", x: 50, y: 10 },
+  { label: "Portre İdeal", x: 50, y: 22 },
+  { label: "Tam Merkez", x: 50, y: 50 },
+  { label: "Alt Odak", x: 50, y: 80 },
 ] as const;
 
 type PendingCropState = {

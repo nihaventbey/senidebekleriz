@@ -14,9 +14,6 @@ export default async function AdminPagesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Sayfalar</h1>
-          <p className="text-muted-foreground">
-            İçerik sayfalarını yönetin, düzenleyin ve yeni sayfalar ekleyin.
-          </p>
         </div>
         <Button asChild>
           <Link href="/yonetim/sayfalar/yeni">

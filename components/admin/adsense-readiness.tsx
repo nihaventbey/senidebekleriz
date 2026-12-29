@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { CheckCircle2, Circle, ExternalLink, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { CheckCircle2, Circle, ExternalLink } from "lucide-react";
 import type { ContentReadinessStats } from "@/lib/data/admin-stats";
 
 type Props = {
@@ -10,10 +8,19 @@ type Props = {
   eventsPublished?: number;
 };
 
-type CheckItem = {
+type MetricCheckItem = {
+  label: string;
+  current: number;
+  target: number;
+  passed: boolean;
+  href?: string;
+  tooltip?: string;
+};
+
+type StatusCheckItem = {
   label: string;
   passed: boolean;
-  detail: string;
+  statusText: string;
   href?: string;
 };
 
@@ -22,151 +29,238 @@ export function AdSenseReadiness({
   newsPublished = 0,
   eventsPublished = 0,
 }: Props) {
-  const checks: CheckItem[] = [
+  const metricChecks: MetricCheckItem[] = [
     {
-      label: "En az 30 yayında kültür & gezi rehberi",
+      label: "Kültür & Gezi Rehberi",
+      current: stats.publishedArticles,
+      target: 30,
       passed: stats.publishedArticles >= 30,
-      detail: `${stats.publishedArticles} / 30 yazı yayında`,
       href: "/yonetim/yazilar",
     },
     {
-      label: "Güncel kültür & sanat haber akışı",
+      label: "Kültür Haberleri",
+      current: newsPublished,
+      target: 10,
       passed: newsPublished >= 10,
-      detail: `${newsPublished} haber yayında`,
       href: "/yonetim/haberler",
     },
     {
-      label: "Canlı şehir etkinlik ajandası",
+      label: "Aktif Etkinlikler",
+      current: eventsPublished,
+      target: 20,
       passed: eventsPublished >= 20,
-      detail: `${eventsPublished} aktif etkinlik`,
       href: "/yonetim/etkinlikler",
     },
     {
-      label: "81 İl Şehir Rehberi kapsamı",
+      label: "Rehberli İl",
+      current: stats.citiesWithGuide,
+      target: 30,
       passed: stats.citiesWithGuide >= 30,
-      detail: `${stats.citiesWithGuide} / 81 il rehberi hazır`,
       href: "/yonetim/yazilar/yeni",
-    },
-    {
-      label: "Çerez aydınlatma ve onay bildirimi",
-      passed: stats.hasCookieConsent,
-      detail: stats.hasCookieConsent ? "Aktif" : "Eksik",
-    },
-    {
-      label: "Gizlilik politikası sayfası",
-      passed: stats.hasPrivacyPage,
-      detail: stats.hasPrivacyPage ? "Yayında" : "Eksik",
-      href: "/yonetim/sayfalar",
-    },
-    {
-      label: "Hakkımızda ve künye sayfası",
-      passed: stats.hasAboutPage,
-      detail: stats.hasAboutPage ? "Yayında" : "Eksik",
-      href: "/yonetim/sayfalar",
-    },
-    {
-      label: "Reklam doğrulama dosyası (ads.txt)",
-      passed: stats.hasAdsTxt,
-      detail: stats.hasAdsTxt ? "Tanımlı" : "Eksik",
-    },
-    {
-      label: "Temiz site haritası ve yapısal veri",
-      passed: stats.sitemapExcludesThinPlaces,
-      detail: "Haber, etkinlik ve rehber şemaları aktif",
-    },
-    {
-      label: "Google Arama Konsolu doğrulaması",
-      passed: stats.hasSiteVerification,
-      detail: stats.hasSiteVerification
-        ? "Search Console doğrulaması aktif"
-        : "Site doğrulama kodu bekleniyor",
+      tooltip: "81 ilden en az 30 ilde yayında rehber",
     },
   ];
 
-  const passedCount = checks.filter((c) => c.passed).length;
-  const percentage = Math.round((passedCount / checks.length) * 100);
+  const statusChecks: StatusCheckItem[] = [
+    {
+      label: "Çerez bildirimi",
+      passed: stats.hasCookieConsent,
+      statusText: stats.hasCookieConsent ? "Aktif" : "Eksik",
+    },
+    {
+      label: "Gizlilik politikası",
+      passed: stats.hasPrivacyPage,
+      statusText: stats.hasPrivacyPage ? "Yayında" : "Eksik",
+      href: "/yonetim/sayfalar",
+    },
+    {
+      label: "Hakkımızda / künye",
+      passed: stats.hasAboutPage,
+      statusText: stats.hasAboutPage ? "Yayında" : "Eksik",
+      href: "/yonetim/sayfalar",
+    },
+    {
+      label: "ads.txt",
+      passed: stats.hasAdsTxt,
+      statusText: stats.hasAdsTxt ? "Tanımlı" : "Eksik",
+    },
+    {
+      label: "Site haritası & şema",
+      passed: stats.sitemapExcludesThinPlaces,
+      statusText: stats.sitemapExcludesThinPlaces ? "Aktif" : "Eksik",
+    },
+    {
+      label: "Search Console",
+      passed: stats.hasSiteVerification,
+      statusText: stats.hasSiteVerification ? "Doğrulandı" : "Bekliyor",
+    },
+  ];
+
+  const totalCount = metricChecks.length + statusChecks.length;
+  const passedCount =
+    metricChecks.filter((c) => c.passed).length +
+    statusChecks.filter((c) => c.passed).length;
+  const percentage = Math.round((passedCount / totalCount) * 100);
   const ready = percentage >= 80;
 
   return (
-    <Card className="rounded-2xl border-border/80 shadow-xs">
-      <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between border-b">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              Yayın &amp; Reklam Uygunluk Durumu
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Arama motoru ve reklam onay kriterleri ({passedCount} / {checks.length} tamamlandı)
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 self-start sm:self-center">
-          <div className="text-right">
-            <span className="text-lg font-extrabold text-foreground">%{percentage}</span>
-          </div>
-          <Badge
-            variant={ready ? "default" : "secondary"}
-            className={ready ? "bg-emerald-600 text-white text-xs font-semibold" : "text-xs"}
-          >
-            {ready ? "🚀 Başvuruya Uygun" : "⏳ Geliştiriliyor"}
-          </Badge>
-        </div>
-      </CardHeader>
-
-      <CardContent className="pt-4 space-y-4">
-        {/* Progress Bar */}
-        <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-          <div
-            className={`h-full transition-all duration-500 rounded-full ${
-              ready
-                ? "bg-emerald-500"
-                : percentage > 50
-                ? "bg-blue-500"
-                : "bg-amber-500"
-            }`}
-            style={{ width: `${percentage}%` }}
-          />
-        </div>
-
-        {/* Checklist */}
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          {checks.map((check) => (
-            <div
-              key={check.label}
-              className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 text-xs transition-colors ${
-                check.passed
-                  ? "border-emerald-500/20 bg-emerald-500/5 text-foreground"
-                  : "border-border/60 bg-card text-muted-foreground hover:bg-muted/40"
+    <section className="rounded-xl border border-border bg-card overflow-hidden">
+      <div className="px-4 py-3 border-b border-border/70 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium text-foreground">
+            Yayın Hazırlığı
+          </h2>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {passedCount}/{totalCount}
+            </span>
+            <span
+              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                ready
+                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                  : "bg-amber-500/12 text-amber-800 dark:text-amber-300"
               }`}
             >
-              <div className="flex items-start gap-2 min-w-0">
-                {check.passed ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-                )}
-                <div className="min-w-0">
-                  <p className="font-semibold text-foreground truncate">{check.label}</p>
-                  <p className="text-[11px] text-muted-foreground">{check.detail}</p>
+              {ready ? "Başvuruya Uygun" : "Geliştiriliyor"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <div
+            className="h-[3px] flex-1 rounded-full bg-muted overflow-hidden"
+            role="progressbar"
+            aria-valuenow={percentage}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Yayın hazırlığı"
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                ready
+                  ? "bg-emerald-600 dark:bg-emerald-500"
+                  : percentage >= 50
+                  ? "bg-foreground/70"
+                  : "bg-amber-500"
+              }`}
+              style={{ width: `${percentage}%` }}
+            />
+          </div>
+          <span className="text-[11px] font-medium tabular-nums text-foreground shrink-0">
+            %{percentage}
+          </span>
+        </div>
+      </div>
+
+      <div className="divide-y divide-border/60">
+        {metricChecks.map((check) => {
+          const ratio = Math.min(
+            100,
+            Math.max(0, Math.round((check.current / check.target) * 100))
+          );
+
+          return (
+            <div
+              key={check.label}
+              title={check.tooltip}
+              className="px-4 py-2.5 hover:bg-muted/30 transition-colors"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  {check.passed ? (
+                    <CheckCircle2
+                      className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Circle
+                      className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="truncate font-medium text-foreground">
+                    {check.label}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                  <span className="text-foreground font-medium">
+                    {check.current.toLocaleString("tr-TR")}
+                    <span className="text-muted-foreground font-normal">
+                      {" "}
+                      / {check.target}
+                    </span>
+                  </span>
+                  {!check.passed && check.href && (
+                    <Link
+                      href={check.href}
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      title="Düzenle"
+                      aria-label={`${check.label} tamamla`}
+                    >
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </Link>
+                  )}
                 </div>
               </div>
 
-              {check.href && !check.passed && (
+              <div className="mt-1.5 h-[3px] w-full rounded-full bg-muted overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    check.passed
+                      ? "bg-emerald-600 dark:bg-emerald-500"
+                      : "bg-foreground/55"
+                  }`}
+                  style={{ width: `${ratio}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+
+        {statusChecks.map((check) => (
+          <div
+            key={check.label}
+            className="flex items-center justify-between gap-2 px-4 py-2 text-xs hover:bg-muted/30 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {check.passed ? (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Circle
+                  className="h-3.5 w-3.5 shrink-0 text-amber-500"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="truncate text-foreground/90">{check.label}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`text-[11px] font-medium ${
+                  check.passed
+                    ? "text-muted-foreground"
+                    : "text-amber-700 dark:text-amber-400"
+                }`}
+              >
+                {check.statusText}
+              </span>
+              {!check.passed && check.href && (
                 <Link
                   href={check.href}
-                  className="shrink-0 font-medium text-primary hover:underline inline-flex items-center gap-0.5 text-[11px]"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label={`${check.label} düzenle`}
                 >
-                  Tamamla <ExternalLink className="h-2.5 w-2.5" />
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
                 </Link>
               )}
             </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
