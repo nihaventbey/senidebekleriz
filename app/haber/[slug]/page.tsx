@@ -51,6 +51,7 @@ import { EditorialImageLightbox } from "@/components/reading/editorial-image-lig
 import { MostReadRail } from "@/components/news/most-read-rail";
 import { NewsViewTracker } from "@/components/news/news-view-tracker";
 import { getSiteUrl } from "@/lib/agents/site";
+import { estimateReadingMinutes } from "@/lib/reading/reading-time";
 import {
   buildPageMetadataTitle,
   formatSeoDescription,
@@ -124,11 +125,6 @@ function formatNewsDate(iso: string) {
   });
 }
 
-function estimateReadingTime(content: string): number {
-  const words = content.trim().split(/\s+/).length;
-  return Math.max(1, Math.ceil(words / 200));
-}
-
 function isNewsOlderThanDays(publishedAt: string | null | undefined, days = 60): boolean {
   if (!publishedAt) return false;
   const publishedMs = new Date(publishedAt).getTime();
@@ -179,7 +175,7 @@ export default async function NewsDetailPage({ params }: Props) {
   const categoryLabel = NEWS_CATEGORY_LABELS[news.category] || "Kültür";
   const categoryColor = NEWS_CATEGORY_COLORS[news.category] || "bg-primary text-white";
   const dateStr = formatNewsDate(news.publishedAt);
-  const readingTime = estimateReadingTime(news.content);
+  const readingTime = estimateReadingMinutes(news.content);
 
   // Build in-text topic auto-link candidates: article's own tags + active multi-article site topics
   const topicLinkCandidates: TopicLinkCandidate[] = [
@@ -372,11 +368,15 @@ export default async function NewsDetailPage({ params }: Props) {
               <Calendar className="h-3.5 w-3.5" />
               {dateStr}
             </span>
-            <span className="text-xs text-muted-foreground">•</span>
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" />
-              {readingTime} dk okuma
-            </span>
+            {readingTime >= 4 && (
+              <>
+                <span className="text-xs text-muted-foreground">•</span>
+                <span className="text-xs text-muted-foreground flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" />
+                  {readingTime} dk okuma
+                </span>
+              </>
+            )}
           </div>
 
           <h1

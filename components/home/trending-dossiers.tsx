@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles, ArrowRight, BookOpen, Clock, Flame, Compass } from "lucide-react";
+import { ArrowRight, Flame } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { ArticleData } from "@/lib/data/articles";
 import type { PublicNewsArticle } from "@/lib/data/news";
@@ -19,7 +19,6 @@ export function TrendingDossiers({ articles, news }: Props) {
       excerpt: a.excerpt,
       coverImage: a.coverImage,
       category: "Gezi & Rehber",
-      readTime: "5 dk okuma",
       badge: "Özel Dosya",
     })),
     ...news.map((n) => ({
@@ -29,7 +28,6 @@ export function TrendingDossiers({ articles, news }: Props) {
       excerpt: n.summary,
       coverImage: n.coverImage,
       category: n.cityName ? `${n.cityName} · Haber` : "Kültür Gündemi",
-      readTime: "3 dk okuma",
       badge: "Günün Trendi",
     })),
   ].slice(0, 5);
@@ -101,11 +99,6 @@ export function TrendingDossiers({ articles, news }: Props) {
             <div className="relative z-10 space-y-2.5 pt-12">
               <div className="flex items-center gap-2 text-xs font-medium text-white/80">
                 <span>{items[0].category}</span>
-                <span>·</span>
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {items[0].readTime}
-                </span>
               </div>
 
               <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white leading-snug group-hover:text-rose-200 transition-colors">
@@ -139,8 +132,6 @@ export function TrendingDossiers({ articles, news }: Props) {
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
                     <span className="text-primary">{item.category}</span>
-                    <span>·</span>
-                    <span>{item.readTime}</span>
                   </div>
 
                   <h3 className="line-clamp-2 text-sm sm:text-base font-bold tracking-tight text-foreground group-hover:text-primary transition-colors leading-snug">

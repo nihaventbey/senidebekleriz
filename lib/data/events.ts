@@ -35,6 +35,7 @@ export type PublicEvent = {
   metaTitle: string | null;
   metaDescription: string | null;
   isFeatured: boolean;
+  vitrinOrder?: number | null;
   isFree: boolean;
   authorId?: string | null;
   author?: PublicAuthorSummary | null;
@@ -42,8 +43,13 @@ export type PublicEvent = {
   artistInfoCard?: ArtistInfoCard | null;
 };
 
+type CulturalEventRowWithVitrin = CulturalEventRow & {
+  vitrin_order?: number | null;
+};
+
 const EVENT_PUBLIC_FIELDS =
   "id, title, slug, summary, description, event_type, status, source_name, source_url, ticket_url, city_slug, venue_name, starts_at, ends_at, cover_image, meta_title, meta_description, is_featured, is_free, sort_order, published_at, expires_at, created_at, updated_at" as const;
+const EVENT_PUBLIC_FIELDS_WITH_VITRIN = `${EVENT_PUBLIC_FIELDS}, vitrin_order` as const;
 const EVENT_DETAIL_FIELDS =
   "id, title, slug, summary, description, event_type, status, source_name, source_url, ticket_url, city_slug, venue_name, starts_at, ends_at, cover_image, meta_title, meta_description, is_featured, is_free, sort_order, published_at, expires_at, created_at, updated_at, raw_payload" as const;
 
@@ -58,7 +64,7 @@ function getTurkeyDayStartMs(refDate = new Date()): number {
   );
 }
 
-function mapEvent(row: CulturalEventRow): PublicEvent {
+function mapEvent(row: CulturalEventRowWithVitrin): PublicEvent {
   const isFree =
     row.is_free === true ||
     row.raw_payload?.is_free === true ||
@@ -94,11 +100,20 @@ function mapEvent(row: CulturalEventRow): PublicEvent {
     metaTitle: row.meta_title,
     metaDescription: row.meta_description,
     isFeatured: row.is_featured,
+    vitrinOrder:
+      typeof row.vitrin_order === "number" ? row.vitrin_order : null,
     isFree,
     authorId: row.author_id ?? null,
     publishedAt: row.published_at,
     artistInfoCard: normalizeArtistInfoCard(row.raw_payload?.artist_info_card),
   };
+}
+
+function isMissingVitrinOrderColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("vitrin_order");
 }
 
 function isMissingEventAuthorIdColumnError(
@@ -140,29 +155,110 @@ export function sortEventsByClosestUpcoming(events: PublicEvent[]): PublicEvent[
 
 export { isEventExpired } from "@/lib/events/date-utils";
 
-function publishedFilter(includeRawPayload = false) {
+function publishedFilter(includeRawPayload = false, customFields?: string) {
   const now = new Date().toISOString();
   return supabaseAdmin
     .from("cultural_events")
-    .select(includeRawPayload ? EVENT_DETAIL_FIELDS : EVENT_PUBLIC_FIELDS)
+    .select(
+      customFields || (includeRawPayload ? EVENT_DETAIL_FIELDS : EVENT_PUBLIC_FIELDS)
+    )
     .eq("status", "published")
     .or(`expires_at.is.null,expires_at.gt.${now}`);
 }
 
-export async function getFeaturedEvents(limit = 8): Promise<PublicEvent[]> {
-  const { data, error } = await publishedFilter()
+export async function getFeaturedEvents(
+  limit = 8,
+  options?: { strictFeaturedOnly?: boolean }
+): Promise<PublicEvent[]> {
+  const strict = options?.strictFeaturedOnly === true;
+
+  if (strict) {
+    let featuredRows: CulturalEventRowWithVitrin[] | null = null;
+    let featuredErr: { code?: string; message?: string } | null = null;
+
+    const withVitrinRes = await publishedFilter(
+      false,
+      EVENT_PUBLIC_FIELDS_WITH_VITRIN
+    )
+      .eq("is_featured", true)
+      .order("vitrin_order", { ascending: true, nullsFirst: false })
+      .order("sort_order", { ascending: true })
+      .order("published_at", { ascending: false })
+      .limit(Math.max(limit * 3, 24));
+
+    if (withVitrinRes.error && isMissingVitrinOrderColumnError(withVitrinRes.error)) {
+      const fallbackRes = await publishedFilter(false, EVENT_PUBLIC_FIELDS)
+        .eq("is_featured", true)
+        .order("sort_order", { ascending: true })
+        .order("published_at", { ascending: false })
+        .limit(Math.max(limit * 3, 24));
+      featuredRows = (fallbackRes.data || []) as unknown as CulturalEventRowWithVitrin[];
+      featuredErr = fallbackRes.error;
+    } else {
+      featuredRows = (withVitrinRes.data || []) as unknown as CulturalEventRowWithVitrin[];
+      featuredErr = withVitrinRes.error;
+    }
+
+    if (featuredErr) {
+      console.error("getFeaturedEvents strict error:", featuredErr.message);
+      return [];
+    }
+
+    const activeFeatured = (featuredRows || [])
+      .map(mapEvent)
+      .filter((e) => !isEventExpired(e));
+
+    if (activeFeatured.length > 0) {
+      return sortEventsByClosestUpcoming(activeFeatured).slice(0, limit);
+    }
+
+    // Fallback: max 2 upcoming non-expired events with a cover image when zero featured events exist
+    const { data: fallbackData, error: fallbackErr } = await publishedFilter()
+      .not("cover_image", "is", null)
+      .order("published_at", { ascending: false })
+      .limit(20);
+
+    if (fallbackErr) {
+      console.error("getFeaturedEvents strict fallback error:", fallbackErr.message);
+      return [];
+    }
+
+    const activeFallback = ((fallbackData || []) as unknown as CulturalEventRowWithVitrin[])
+      .map(mapEvent)
+      .filter((e) => !isEventExpired(e) && Boolean(e.coverImage));
+
+    return sortEventsByClosestUpcoming(activeFallback).slice(0, 2);
+  }
+
+  let rows: CulturalEventRowWithVitrin[] | null = null;
+  let error: { code?: string; message?: string } | null = null;
+
+  const withVitrinRes = await publishedFilter(false, EVENT_PUBLIC_FIELDS_WITH_VITRIN)
     .order("is_featured", { ascending: false })
+    .order("vitrin_order", { ascending: true, nullsFirst: false })
     .order("sort_order", { ascending: true })
     .order("published_at", { ascending: false })
     .limit(limit * 3);
+
+  if (withVitrinRes.error && isMissingVitrinOrderColumnError(withVitrinRes.error)) {
+    const fallbackRes = await publishedFilter(false, EVENT_PUBLIC_FIELDS)
+      .order("is_featured", { ascending: false })
+      .order("sort_order", { ascending: true })
+      .order("published_at", { ascending: false })
+      .limit(limit * 3);
+    rows = (fallbackRes.data || []) as unknown as CulturalEventRowWithVitrin[];
+    error = fallbackRes.error;
+  } else {
+    rows = (withVitrinRes.data || []) as unknown as CulturalEventRowWithVitrin[];
+    error = withVitrinRes.error;
+  }
 
   if (error) {
     console.error("getFeaturedEvents error:", error.message);
     return [];
   }
 
-  const rows = (data || []) as unknown as CulturalEventRow[];
-  const mapped = rows.map(mapEvent);
+  const mapped = (rows || []).map(mapEvent);
 
   // Exclude expired events from featured home page
   const activeOnly = mapped.filter((e) => !isEventExpired(e));

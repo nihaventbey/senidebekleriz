@@ -11,16 +11,11 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Ticket,
   Newspaper,
-  Feather,
-  Clock,
 } from "lucide-react";
 import type { PublicNewsArticle } from "@/lib/data/news";
 import type { PublicEvent } from "@/lib/data/events";
 import type { PublicColumn } from "@/lib/data/columns";
-import { AuthorAvatar } from "@/components/columns/author-avatar";
-import { COLUMN_CATEGORY_LABELS } from "@/lib/columns/categories";
 import { parseCoverImage } from "@/lib/media/cover-position";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { NEWS_CATEGORY_LABELS } from "@/lib/taxonomy/news-categories";
@@ -45,6 +40,8 @@ export type VitrinSlideItem = {
   cityName: string | null;
   dateLabel: string;
   venueName?: string | null;
+  vitrinOrder?: number | null;
+  isOngoing?: boolean;
   sortTime: number;
 };
 
@@ -58,10 +55,42 @@ function formatDate(iso: string | null) {
   });
 }
 
+function formatEventDateForVitrin(
+  event: PublicEvent,
+  now: Date
+): { dateLabel: string; isOngoing: boolean } {
+  const startMs = event.startsAt ? new Date(event.startsAt).getTime() : NaN;
+  const endMs = event.endsAt ? new Date(event.endsAt).getTime() : NaN;
+  const nowMs = now.getTime();
+
+  const isOngoing =
+    !Number.isNaN(startMs) &&
+    !Number.isNaN(endMs) &&
+    startMs < nowMs &&
+    endMs >= nowMs;
+
+  if (isOngoing) {
+    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+    if (endMs - nowMs > ninetyDaysMs) {
+      return { dateLabel: "Devam Ediyor", isOngoing: true };
+    }
+    return {
+      dateLabel: `Devam Ediyor · ${formatDate(event.endsAt)}`,
+      isOngoing: true,
+    };
+  }
+
+  return {
+    dateLabel: formatDate(event.startsAt),
+    isOngoing: false,
+  };
+}
+
 export function buildVitrinSlides(
   featuredNews: PublicNewsArticle[],
   featuredEvents: PublicEvent[] = [],
-  latestEvents: PublicEvent[] = []
+  latestEvents: PublicEvent[] = [],
+  now: Date = new Date()
 ): VitrinSlideItem[] {
   const newsSlides: VitrinSlideItem[] = featuredNews.map((n) => ({
     id: `news-${n.id}`,
@@ -73,36 +102,56 @@ export function buildVitrinSlides(
     categoryLabel: NEWS_CATEGORY_LABELS[n.category] || "Kültür Haberi",
     cityName: n.cityName,
     dateLabel: formatDate(n.publishedAt),
+    vitrinOrder: n.vitrinOrder ?? null,
+    isOngoing: false,
     sortTime: new Date(n.publishedAt).getTime() || 0,
   }));
 
-  // Featured events explicitly marked as vitrin (`is_featured`), or fallback to top 2 upcoming events with cover image
+  // Prefer strictly featured events when present; fall back to max 2 upcoming events with cover image only when none are featured
+  const explicitFeaturedEvents = featuredEvents.filter((e) => e.isFeatured);
   const sourceEvents =
-    featuredEvents.length > 0
-      ? featuredEvents
-      : latestEvents.filter((e) => Boolean(e.coverImage)).slice(0, 2);
+    explicitFeaturedEvents.length > 0
+      ? explicitFeaturedEvents
+      : featuredEvents.length > 0
+        ? featuredEvents
+        : latestEvents.filter((e) => Boolean(e.coverImage)).slice(0, 2);
 
-  const eventSlides: VitrinSlideItem[] = sourceEvents.map((e) => ({
-    id: `event-${e.id}`,
-    kind: "event",
-    title: e.title,
-    summary: e.summary || e.description || e.title,
-    href: `/etkinlik/${e.slug}`,
-    coverImage: e.coverImage,
-    categoryLabel: EVENT_TYPE_LABELS[e.eventType] || "Etkinlik",
-    cityName: e.cityName,
-    dateLabel: formatDate(e.startsAt),
-    venueName: e.venueName,
-    sortTime: e.startsAt ? new Date(e.startsAt).getTime() || 0 : 0,
-  }));
+  const eventSlides: VitrinSlideItem[] = sourceEvents.map((e) => {
+    const { dateLabel, isOngoing } = formatEventDateForVitrin(e, now);
+    const sortIso = e.publishedAt || e.startsAt;
+    return {
+      id: `event-${e.id}`,
+      kind: "event",
+      title: e.title,
+      summary: e.summary || e.description || e.title,
+      href: `/etkinlik/${e.slug}`,
+      coverImage: e.coverImage,
+      categoryLabel: EVENT_TYPE_LABELS[e.eventType] || "Etkinlik",
+      cityName: e.cityName,
+      dateLabel,
+      venueName: e.venueName,
+      vitrinOrder: e.vitrinOrder ?? null,
+      isOngoing,
+      sortTime: sortIso ? new Date(sortIso).getTime() || 0 : 0,
+    };
+  });
 
-  // Interleave news and events so both showcase news and showcase events appear prominently in the Vitrin slider
-  const combined: VitrinSlideItem[] = [];
-  const maxLen = Math.max(newsSlides.length, eventSlides.length);
-  for (let i = 0; i < maxLen; i++) {
-    if (i < newsSlides.length) combined.push(newsSlides[i]);
-    if (i < eventSlides.length) combined.push(eventSlides[i]);
-  }
+  // Deterministic unified ordering:
+  // 1) Pinned items (vitrinOrder != null) sorted by vitrinOrder ASC, tie-break sortTime DESC
+  // 2) Unpinned items (vitrinOrder == null) sorted chronologically by sortTime DESC
+  const combined = [...newsSlides, ...eventSlides].sort((a, b) => {
+    const aPinned = a.vitrinOrder != null;
+    const bPinned = b.vitrinOrder != null;
+    if (aPinned && bPinned) {
+      if (a.vitrinOrder !== b.vitrinOrder) {
+        return (a.vitrinOrder as number) - (b.vitrinOrder as number);
+      }
+      return b.sortTime - a.sortTime;
+    }
+    if (aPinned && !bPinned) return -1;
+    if (!aPinned && bPinned) return 1;
+    return b.sortTime - a.sortTime;
+  });
 
   return combined.slice(0, 10);
 }
@@ -112,7 +161,6 @@ export function EditorialHero({
   featuredEvents = [],
   latestEvents,
   headlineNews = [],
-  featuredColumns = [],
 }: Props) {
   const vitrinSlides = useMemo(
     () => buildVitrinSlides(featuredNews, featuredEvents, latestEvents),
@@ -330,69 +378,35 @@ export function EditorialHero({
                         {/* Mobilde hafif köşe vurgusu, masaüstünde alt odaklı yumuşak scrim */}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent sm:from-black/90 sm:via-black/35 sm:to-transparent" />
 
-                        {/* Mobilde görsel üstünde sadece tek kompakt rozet */}
+                        {/* Görsel üstünde tek kompakt rozet (mobil + masaüstü) */}
                         <Badge
-                          className={`absolute left-3 top-3 border-0 text-[10px] font-extrabold shadow-xs sm:hidden ${
+                          className={`absolute left-3 top-3 border-0 text-[10px] font-bold tracking-wider uppercase shadow-xs sm:left-6 sm:top-5 sm:text-[11px] ${
                             isEvent
                               ? "bg-amber-500 text-slate-950"
                               : "bg-primary text-primary-foreground"
                           }`}
                         >
-                          {isEvent ? "🎭 ETKİNLİK" : "🔥 VİTRİN"}
+                          {isEvent ? "Etkinlik" : "Vitrin"}
                         </Badge>
                       </Link>
-
-                      {/* Masaüstü üst-sol rozetleri */}
-                      <div className="pointer-events-none hidden sm:flex sm:absolute sm:top-5 sm:left-7 sm:right-7 sm:z-20 sm:flex-wrap sm:items-center sm:gap-2">
-                        <Badge
-                          className={
-                            isEvent
-                              ? "bg-amber-500 text-slate-950 font-extrabold text-[11px] border-0 shadow-xs"
-                              : "bg-primary text-primary-foreground font-extrabold text-[11px] border-0 shadow-xs"
-                          }
-                        >
-                          {isEvent ? "🎭 VİTRİN · ETKİNLİK" : "🔥 VİTRİN · HABER"}
-                        </Badge>
-
-                        <Badge
-                          variant="outline"
-                          className="bg-black/55 text-white border-white/25 text-[11px] font-semibold backdrop-blur-xs"
-                        >
-                          {slide.categoryLabel}
-                        </Badge>
-
-                        {slide.cityName && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-black/50 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                            <MapPin className="h-3 w-3" />
-                            {slide.cityName}
-                          </span>
-                        )}
-
-                        {slide.dateLabel && (
-                          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-black/45 px-2.5 py-0.5 text-xs font-medium text-white/95 backdrop-blur-xs">
-                            <Calendar className="h-3 w-3" />
-                            {slide.dateLabel}
-                          </span>
-                        )}
-                      </div>
 
                       {/* Metin alanı: Mobilde görselin ALTINDA ferah kart, Masaüstünde alt scrim üzerinde */}
                       <div className="relative z-20 flex flex-1 flex-col justify-between space-y-2 p-4 sm:flex-none sm:space-y-2.5 sm:p-7 md:p-8 sm:pointer-events-none">
                         <div className="space-y-1.5 sm:space-y-2">
-                          {/* Mobil kompakt meta satırı */}
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-muted-foreground sm:hidden">
-                            <span className="font-bold text-primary">
+                          {/* Meta satırı: Kategori, Şehir, Tarih */}
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-muted-foreground sm:text-xs sm:text-white/90">
+                            <span className="font-bold text-primary sm:text-amber-300">
                               {slide.categoryLabel}
                             </span>
                             {slide.cityName && (
-                              <span className="inline-flex items-center gap-0.5">
-                                <MapPin className="h-3 w-3 text-primary" />
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 {slide.cityName}
                               </span>
                             )}
                             {slide.dateLabel && (
                               <span className="ml-auto inline-flex items-center gap-1">
-                                <Calendar className="h-3 w-3" />
+                                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 {slide.dateLabel}
                               </span>
                             )}
@@ -423,14 +437,15 @@ export function EditorialHero({
                             className="inline-flex items-center gap-1.5 text-xs font-bold text-primary transition-colors hover:opacity-85 sm:pointer-events-auto sm:text-amber-300 sm:hover:text-amber-200"
                           >
                             <span>
-                              {isEvent ? "Etkinlik Detayını Gör" : "Haberi Oku"}
+                              {isEvent ? "Etkinlik Detayı" : "Haberi Oku"}
                             </span>
                             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
                           </Link>
 
                           {slide.venueName && (
-                            <span className="max-w-[180px] truncate text-[11px] text-muted-foreground sm:max-w-[220px] sm:text-white/80">
-                              📍 {slide.venueName}
+                            <span className="inline-flex max-w-[180px] items-center gap-1 truncate text-[11px] text-muted-foreground sm:max-w-[240px] sm:text-white/80">
+                              <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{slide.venueName}</span>
                             </span>
                           )}
                         </div>
@@ -540,14 +555,14 @@ export function EditorialHero({
                 </Link>
               </div>
 
-              <div className="flex flex-col gap-3 flex-1 justify-between">
+              <div className="flex-1 divide-y divide-border/60 rounded-2xl border border-border/60 bg-card overflow-hidden">
                 {sideMansets.map((news, i) => {
                   const secCover = parseCoverImage(news.coverImage);
                   const newsHref = `/haber/${news.slug}`;
                   return (
                     <article
                       key={news.id}
-                      className="group relative flex items-center gap-3.5 p-3 rounded-2xl border border-border/60 bg-card shadow-xs transition-all duration-200 hover:shadow-md hover:border-primary/40"
+                      className="group relative flex items-center gap-3.5 p-3.5 transition-colors hover:bg-muted/35"
                     >
                       {/* Küçük Görsel (Tam Tıklanabilir Link) */}
                       <Link
@@ -564,16 +579,19 @@ export function EditorialHero({
                             loading="lazy"
                           />
                         ) : (
-                          <div className="h-full w-full bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center">
-                            <Sparkles className="h-5 w-5 text-primary/40" />
-                          </div>
+                          <CulturalCoverPlaceholder
+                            category={NEWS_CATEGORY_LABELS[news.category] || "Kültür"}
+                            cityName={news.cityName || undefined}
+                            className="h-full w-full"
+                            iconSize="sm"
+                          />
                         )}
                         <span className="absolute top-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded-md bg-black/75 backdrop-blur-md text-[10px] font-black text-white">
                           0{i + 1}
                         </span>
                       </Link>
 
-                      {/* Yazı Alanı (Kategori + Başlık + Özet Tam Tıklanabilir Link) */}
+                      {/* Yazı Alanı */}
                       <div className="min-w-0 flex-1 space-y-1">
                         <Link
                           href={newsHref}
@@ -611,16 +629,22 @@ export function EditorialHero({
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <Link
                   href="/haberler"
-                  className="flex items-center justify-between p-3 rounded-2xl bg-muted/40 border border-border/50 text-xs font-semibold text-foreground hover:bg-muted/80 transition-colors"
+                  className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-muted/40 border border-border/50 text-xs font-semibold text-foreground hover:bg-muted/80 transition-colors"
                 >
-                  <span className="truncate">📰 Kültür Haberleri</span>
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <Newspaper className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="truncate">Kültür Haberleri</span>
+                  </span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 </Link>
                 <Link
                   href="/etkinlikler"
-                  className="flex items-center justify-between p-3 rounded-2xl bg-muted/40 border border-border/50 text-xs font-semibold text-foreground hover:bg-muted/80 transition-colors"
+                  className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-muted/40 border border-border/50 text-xs font-semibold text-foreground hover:bg-muted/80 transition-colors"
                 >
-                  <span className="truncate">🎭 Etkinlik Takvimi</span>
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="truncate">Etkinlik Takvimi</span>
+                  </span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 </Link>
               </div>
@@ -638,80 +662,13 @@ export function EditorialHero({
         )}
 
         {/* ============================================================ */}
-        {/* KÖŞE & İNCELEME SEÇKİSİ (Hero İçi Edebi Yazı Şeridi)          */}
-        {/* ============================================================ */}
-        {featuredColumns.length > 0 && (
-          <div className="mt-7 rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/[0.05] via-card to-card p-4 sm:p-5">
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                  <Feather className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                <h2 className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Köşe &amp; Dergi · Yazarlardan Seçmeler
-                </h2>
-              </div>
-              <Link
-                href="/kose"
-                className="group inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-              >
-                <span>Tüm Köşe &amp; Dergi</span>
-                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </Link>
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-3">
-              {featuredColumns.slice(0, 3).map((col) => {
-                const catLabel = COLUMN_CATEGORY_LABELS[col.category] || "Köşe";
-                return (
-                  <Link
-                    key={col.id}
-                    href={`/kose/${col.slug}`}
-                    className="group flex flex-col justify-between gap-2.5 rounded-xl border border-border/60 bg-background/80 p-3.5 transition-all hover:border-amber-600/40 hover:bg-card hover:shadow-sm"
-                  >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-bold text-amber-800 dark:text-amber-300">
-                          {catLabel}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-muted-foreground">
-                          <Clock className="h-3 w-3" aria-hidden="true" />
-                          {col.readingMinutes} dk
-                        </span>
-                      </div>
-                      <h3 className="line-clamp-2 font-serif text-base font-bold leading-snug text-foreground group-hover:text-primary transition-colors">
-                        {col.title}
-                      </h3>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-                      <AuthorAvatar
-                        name={col.author?.name || "Seni de Bekleriz"}
-                        avatarUrl={col.author?.avatarUrl || null}
-                        size="sm"
-                      />
-                      <span className="truncate font-semibold text-foreground">
-                        {col.author?.name || "Seni de Bekleriz Editörü"}
-                      </span>
-                      <span className="ml-auto shrink-0 text-[11px] font-medium text-muted-foreground">
-                        {formatDate(col.publishedAt)}
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
         {/* ALT MANŞETLER (Küçük Görselli 4'lü Manşet Kartları)           */}
         {/* ============================================================ */}
         {bottomMansets.length > 0 && (
           <div className="mt-8 pt-6 border-t border-border/50">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <Newspaper className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <h3 className="text-xs font-bold tracking-wider uppercase text-muted-foreground">
                   Kültür Gündemi · Manşetlerden Seçmeler
                 </h3>
@@ -735,12 +692,12 @@ export function EditorialHero({
                     className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/60 bg-card p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-primary/40"
                   >
                     <div className="space-y-2.5">
-                      {itemCover.src && (
-                        <Link
-                          href={itemHref}
-                          className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted block"
-                          aria-label={item.title}
-                        >
+                      <Link
+                        href={itemHref}
+                        className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-muted block"
+                        aria-label={item.title}
+                      >
+                        {itemCover.src ? (
                           <img
                             src={itemCover.src}
                             alt={item.title}
@@ -748,8 +705,15 @@ export function EditorialHero({
                             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             loading="lazy"
                           />
-                        </Link>
-                      )}
+                        ) : (
+                          <CulturalCoverPlaceholder
+                            category={NEWS_CATEGORY_LABELS[item.category] || "Kültür"}
+                            cityName={item.cityName || undefined}
+                            className="h-full w-full"
+                            iconSize="sm"
+                          />
+                        )}
+                      </Link>
 
                       <div className="flex items-center justify-between text-[11px] font-semibold">
                         <Link href={itemHref} className="text-primary font-bold hover:underline">
@@ -773,24 +737,12 @@ export function EditorialHero({
                       </p>
                     </div>
 
-                    <Link
-                      href={itemHref}
-                      className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between text-xs"
-                    >
-                      {item.cityName ? (
-                        <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                          <MapPin className="h-3 w-3" />
-                          {item.cityName}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground font-medium">
-                          Genel Kültür
-                        </span>
-                      )}
-                      <span className="text-xs font-semibold text-primary inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                        Detay <ArrowRight className="h-3 w-3" />
-                      </span>
-                    </Link>
+                    {item.cityName && (
+                      <div className="mt-3 pt-2 border-t border-border/40 flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                        <MapPin className="h-3 w-3" aria-hidden="true" />
+                        <span>{item.cityName}</span>
+                      </div>
+                    )}
                   </article>
                 );
               })}

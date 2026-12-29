@@ -76,10 +76,12 @@ export function ColumnCard({ column, variant = "default" }: ColumnCardProps) {
             >
               {categoryLabel}
             </Badge>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3 w-3" aria-hidden="true" />
-              {column.readingMinutes} dk okuma
-            </span>
+            {column.category !== "siir" && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {column.readingMinutes} dk okuma
+              </span>
+            )}
           </header>
 
           <h3
