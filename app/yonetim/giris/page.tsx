@@ -6,13 +6,16 @@ import {
   AccessibilityMenu,
   QuickThemeToggle,
 } from "@/components/layout/accessibility-menu";
+import { Logo } from "@/components/layout/logo";
+import { getBrandSettings } from "@/lib/data/site-settings";
 
 export const metadata: Metadata = {
   title: "Yönetim Girişi",
   description: "Seni de Bekleriz yönetim paneline giriş yapın.",
 };
 
-export default function AdminLoginPage() {
+export default async function AdminLoginPage() {
+  const brand = await getBrandSettings();
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12 bg-muted/20">
       <div className="w-full max-w-md space-y-4">
@@ -31,13 +34,15 @@ export default function AdminLoginPage() {
         </div>
 
         <div className="rounded-2xl border border-border/80 bg-background p-6 sm:p-8 shadow-sm">
-          <div className="text-center mb-6">
+          <div className="flex flex-col items-center text-center mb-6 gap-4">
+            <Logo
+              href="/"
+              brand={{ logoUrl: brand.logoUrl, darkLogoUrl: brand.darkLogoUrl }}
+              className="justify-center"
+            />
             <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Yönetim Paneli
             </h1>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              Devam etmek için yönetici hesabınızla giriş yapın.
-            </p>
           </div>
 
           <AuthForm />

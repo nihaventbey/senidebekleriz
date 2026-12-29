@@ -4,21 +4,24 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X, ExternalLink, ShieldCheck } from "lucide-react";
+import { X, ExternalLink } from "lucide-react";
 import { adminNavSections } from "@/components/admin/sidebar";
 import { LogoutButton } from "@/components/admin/logout-button";
 import {
   AccessibilityMenu,
   QuickThemeToggle,
 } from "@/components/layout/accessibility-menu";
+import { Logo } from "@/components/layout/logo";
+import type { BrandSettings } from "@/lib/settings/branding";
 import { cn } from "@/lib/utils";
 
 type AdminMobileNavProps = {
   open: boolean;
   onClose: () => void;
+  brand?: Pick<BrandSettings, "logoUrl" | "darkLogoUrl">;
 };
 
-export function AdminMobileNav({ open, onClose }: AdminMobileNavProps) {
+export function AdminMobileNav({ open, onClose, brand }: AdminMobileNavProps) {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
 
@@ -72,17 +75,9 @@ export function AdminMobileNav({ open, onClose }: AdminMobileNavProps) {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-border/70 px-4 bg-muted/30">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Seni de Bekleriz
-              </p>
-              <p className="text-sm font-bold text-foreground">Yönetim Paneli</p>
-            </div>
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 bg-muted/30">
+          <div className="flex min-w-0 items-center gap-2">
+            <Logo compact href="/yonetim" brand={brand} />
           </div>
 
           <button

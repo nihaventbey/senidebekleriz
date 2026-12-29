@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 type LogoProps = {
   className?: string;
   compact?: boolean;
+  href?: string;
   brand?: Pick<BrandSettings, "logoUrl" | "darkLogoUrl">;
 };
 
@@ -65,7 +66,7 @@ function DefaultWordmark({ compact }: { compact: boolean }) {
   );
 }
 
-export function Logo({ className = "", compact = false, brand }: LogoProps) {
+export function Logo({ className = "", compact = false, href = "/", brand }: LogoProps) {
   const lightLogoUrl = brand?.logoUrl ?? null;
   const darkLogoUrl = brand?.darkLogoUrl ?? null;
 
@@ -77,7 +78,7 @@ export function Logo({ className = "", compact = false, brand }: LogoProps) {
   );
 
   return (
-    <Link href="/" className={cn("group flex min-w-0 shrink items-center gap-2.5", className)}>
+    <Link href={href} className={cn("group flex min-w-0 shrink items-center gap-2.5", className)}>
       {lightLogoUrl && darkLogoUrl ? (
         <>
           <img

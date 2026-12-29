@@ -5,9 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Building2,
-  MapPinned,
-  Images,
-  Tags,
   FileText,
   Megaphone,
   ExternalLink,
@@ -25,6 +22,8 @@ import {
   Star,
   type LucideIcon,
 } from "lucide-react";
+import { Logo } from "@/components/layout/logo";
+import type { BrandSettings } from "@/lib/settings/branding";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -89,18 +88,20 @@ function isNavActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AdminSidebar() {
+type AdminSidebarProps = {
+  brand?: Pick<BrandSettings, "logoUrl" | "darkLogoUrl">;
+};
+
+export function AdminSidebar({ brand }: AdminSidebarProps) {
   const pathname = usePathname();
 
   return (
     <aside className="hidden w-[min(100%,15rem)] shrink-0 flex-col border-r border-border/60 bg-muted/25 lg:w-60 xl:w-64 md:flex h-screen sticky top-0">
-      <div className="border-b border-border/60 px-5 py-5">
-        <Link href="/yonetim" className="block">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Seni de Bekleriz
-          </p>
-          <p className="mt-1 text-lg font-bold tracking-tight">Yönetim</p>
-        </Link>
+      <div className="border-b border-border/60 px-4 py-4">
+        <Logo compact href="/yonetim" brand={brand} />
+        <p className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          Yönetim
+        </p>
       </div>
 
       <nav className="flex-1 space-y-5 overflow-y-auto p-3">
