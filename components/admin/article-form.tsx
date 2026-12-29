@@ -20,7 +20,12 @@ import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-e
 import { EditorialChecklist } from "@/components/admin/editorial-checklist";
 import { ArticleImageGallery } from "@/components/admin/article-image-gallery";
 import { CoverImageInput } from "@/components/admin/cover-image-input";
+import { MediaTriagePanel } from "@/components/admin/media-triage-panel";
 import { ReactionKeysPicker } from "@/components/admin/reaction-keys-picker";
+import {
+  normalizeMediaTriage,
+  type MediaTriageMeta,
+} from "@/lib/media/media-triage";
 import { evaluateArticleContent } from "@/lib/content/editorial-checklist";
 import { collectArticleImageUrls } from "@/lib/markdown/extract-images";
 import {
@@ -53,6 +58,7 @@ type ArticleFormProps = {
     excerpt?: string;
     content?: string;
     cover_image?: string | null;
+    media_triage?: MediaTriageMeta | null;
     city_slug?: string | null;
     reaction_keys?: string[];
     meta_title?: string;
@@ -70,6 +76,7 @@ export function ArticleForm({
 }: ArticleFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const coverSectionRef = useRef<HTMLElement>(null);
 
   const [title, setTitle] = useState(defaultValues.title || "");
   const [slug, setSlug] = useState(defaultValues.slug || "");
@@ -80,6 +87,10 @@ export function ArticleForm({
     defaultValues.meta_description || ""
   );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
+  const [mediaTriage, setMediaTriage] = useState<MediaTriageMeta | null>(() =>
+    normalizeMediaTriage(defaultValues.media_triage)
+  );
+  const [aiCompletedNonce, setAiCompletedNonce] = useState(0);
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
   const [reactionKeys, setReactionKeys] = useState<ReactionKey[]>(() =>
     normalizeReactionKeys(defaultValues.reaction_keys)
@@ -153,6 +164,16 @@ export function ArticleForm({
         if (data.content) setContent(data.content);
         if (data.meta_description) setMetaDescription(data.meta_description);
         if (data.cover_image) setCoverImage(data.cover_image);
+        const parsedTriage = normalizeMediaTriage(data.mediaTriage);
+        if (parsedTriage) {
+          setMediaTriage(parsedTriage);
+        } else {
+          setMediaTriage({
+            reviewed_at: null,
+            cover_source: data.cover_image ? "og" : "none",
+          });
+        }
+        setAiCompletedNonce((n) => n + 1);
         if (Array.isArray(data.reaction_keys) && data.reaction_keys.length > 0) {
           setReactionKeys(normalizeReactionKeys(data.reaction_keys));
         }
@@ -218,6 +239,7 @@ export function ArticleForm({
     formData.set("excerpt", excerpt.trim());
     formData.set("content", cleanContent);
     formData.set("cover_image", coverImage.trim());
+    formData.set("media_triage", mediaTriage ? JSON.stringify(mediaTriage) : "");
     formData.set("city_slug", citySlug || "none");
     formData.set("reaction_keys", JSON.stringify(reactionKeys));
     formData.set("meta_title", metaTitle.trim());
@@ -309,6 +331,25 @@ export function ArticleForm({
         }
         main={
           <>
+            <MediaTriagePanel
+              coverImage={coverImage}
+              onCoverImageChange={setCoverImage}
+              content={content}
+              onContentChange={setContent}
+              mediaTriage={mediaTriage}
+              onMediaTriageChange={setMediaTriage}
+              isPublished={isPublished}
+              folder="articles"
+              slugHint={slug || title || "yazi"}
+              aiCompletedNonce={aiCompletedNonce}
+              onRequestCrop={() => {
+                coverSectionRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                });
+              }}
+            />
+
             <DisclosureSection
               title="AI ile Rehber Taslağı Üret"
               description="Konu veya kaynak URL verin; Gemini özgün gezi rehberi ve SEO özeti hazırlasın."
@@ -576,7 +617,10 @@ export function ArticleForm({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+            <section
+              ref={coverSectionRef}
+              className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5"
+            >
               <CoverImageInput
                 compact
                 value={coverImage}

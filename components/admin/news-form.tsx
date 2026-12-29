@@ -22,9 +22,14 @@ import { slugify } from "@/lib/slugify";
 import { cleanPublisherText } from "@/lib/ai/clean-publisher";
 import { AiImageModal } from "@/components/admin/ai-image-modal";
 import { CoverImageInput } from "@/components/admin/cover-image-input";
+import { MediaTriagePanel } from "@/components/admin/media-triage-panel";
 import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
 import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
 import { ReactionKeysPicker } from "@/components/admin/reaction-keys-picker";
+import {
+  normalizeMediaTriage,
+  type MediaTriageMeta,
+} from "@/lib/media/media-triage";
 import type { AdminAuthorItem } from "@/lib/data/admin-columns";
 import type { NewsActionResult } from "@/lib/actions/news";
 import { NEWS_CATEGORIES } from "@/lib/taxonomy/news-categories";
@@ -65,6 +70,7 @@ type NewsFormProps = {
     key_points?: string[];
     reaction_keys?: string[];
     cover_image?: string | null;
+    media_triage?: MediaTriageMeta | null;
     city_slug?: string | null;
     source_name?: string | null;
     source_url?: string | null;
@@ -86,6 +92,7 @@ export function NewsForm({
 }: NewsFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const coverSectionRef = useRef<HTMLElement>(null);
 
   const [title, setTitle] = useState(defaultValues.title || "");
   const [slug, setSlug] = useState(defaultValues.slug || "");
@@ -103,6 +110,10 @@ export function NewsForm({
     normalizeReactionKeys(defaultValues.reaction_keys)
   );
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
+  const [mediaTriage, setMediaTriage] = useState<MediaTriageMeta | null>(() =>
+    normalizeMediaTriage(defaultValues.media_triage)
+  );
+  const [aiCompletedNonce, setAiCompletedNonce] = useState(0);
   const [citySlug, setCitySlug] = useState(defaultValues.city_slug || "none");
   const [authorId, setAuthorId] = useState(defaultValues.author_id || "none");
   const [sourceName, setSourceName] = useState(defaultValues.source_name || "");
@@ -194,6 +205,16 @@ export function NewsForm({
           setReactionKeys(normalizeReactionKeys(data.reaction_keys));
         }
         if (data.cover_image) setCoverImage(data.cover_image);
+        const parsedTriage = normalizeMediaTriage(data.mediaTriage);
+        if (parsedTriage) {
+          setMediaTriage(parsedTriage);
+        } else {
+          setMediaTriage({
+            reviewed_at: null,
+            cover_source: data.cover_image ? "og" : "none",
+          });
+        }
+        setAiCompletedNonce((n) => n + 1);
         if (data.city_slug && citySlug === "none") setCitySlug(data.city_slug);
         if (data.source_name) setSourceName(data.source_name);
         if (targetUrl) {
@@ -264,6 +285,7 @@ export function NewsForm({
     formData.set("city_slug", citySlug || "none");
     formData.set("author_id", authorId || "none");
     formData.set("cover_image", coverImage.trim());
+    formData.set("media_triage", mediaTriage ? JSON.stringify(mediaTriage) : "");
     formData.set("source_name", sourceName.trim());
     formData.set("source_url", sourceUrl.trim());
     formData.set("tags", JSON.stringify(tags));
@@ -365,6 +387,25 @@ export function NewsForm({
         }
         main={
           <>
+            <MediaTriagePanel
+              coverImage={coverImage}
+              onCoverImageChange={setCoverImage}
+              content={content}
+              onContentChange={setContent}
+              mediaTriage={mediaTriage}
+              onMediaTriageChange={setMediaTriage}
+              isPublished={isPublished}
+              folder="news"
+              slugHint={slug || title || "haber"}
+              aiCompletedNonce={aiCompletedNonce}
+              onRequestCrop={() => {
+                coverSectionRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                });
+              }}
+            />
+
             <DisclosureSection
               title="AI ile Haber Üret"
               description="URL veya konu girerek metin, 5N1K özeti ve WebP kapak görseli oluşturun."
@@ -675,7 +716,10 @@ export function NewsForm({
               />
             </section>
 
-            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+            <section
+              ref={coverSectionRef}
+              className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5"
+            >
               <CoverImageInput
                 compact
                 value={coverImage}

@@ -33,6 +33,7 @@ import {
   isEventTypeCheckError,
   withEventTypeCheckFallback,
 } from "@/lib/events/event-payload";
+import { parseMediaTriageFormValue } from "@/lib/media/media-triage";
 import { getAdminEventBySlug } from "@/lib/data/admin-events";
 import { allocateUniqueEventSlug } from "@/lib/slug/unique-slug";
 import { slugify } from "@/lib/slugify";
@@ -135,6 +136,7 @@ function eventFromForm(formData: FormData) {
   const artistInfoCard = parseArtistInfoCardFormValue(
     formData.get("artist_info_card")
   );
+  const mediaTriage = parseMediaTriageFormValue(formData.get("media_triage"));
 
   const rawAuthorId = String(formData.get("author_id") || "").trim();
   const authorId = rawAuthorId && rawAuthorId !== "none" ? rawAuthorId : null;
@@ -176,6 +178,7 @@ function eventFromForm(formData: FormData) {
     },
     isFree,
     artistInfoCard,
+    mediaTriage,
   };
 }
 
@@ -186,7 +189,7 @@ export async function createEvent(formData: FormData): Promise<EventActionResult
     return { success: false, error: "Etkinlik başlığı zorunludur." };
   }
 
-  const { columns, isFree, artistInfoCard } = eventFromForm(formData);
+  const { columns, isFree, artistInfoCard, mediaTriage } = eventFromForm(formData);
   const publishNow =
     formData.get("publish_now") === "on" ||
     formData.get("publish_now") === "true" ||
@@ -216,12 +219,21 @@ export async function createEvent(formData: FormData): Promise<EventActionResult
     slug: uniqueSlug,
   });
 
+  const baseRawPayload = buildEventRawPayload(null, { isFree, artistInfoCard });
+  if (mediaTriage !== undefined) {
+    if (mediaTriage === null) {
+      delete baseRawPayload.media_triage;
+    } else {
+      baseRawPayload.media_triage = mediaTriage;
+    }
+  }
+
   const insertPayload = {
     ...columns,
     slug: uniqueSlug,
     source_url: uniqueSourceUrl,
     cover_image: finalCoverImage,
-    raw_payload: buildEventRawPayload(null, { isFree, artistInfoCard }),
+    raw_payload: baseRawPayload,
     status: publishNow ? "published" : "pending_review",
     published_at: publishNow ? new Date().toISOString() : null,
   };
@@ -272,7 +284,7 @@ export async function updateEvent(
     return { success: false, error: "Etkinlik başlığı zorunludur." };
   }
 
-  const { columns, isFree, artistInfoCard } = eventFromForm(formData);
+  const { columns, isFree, artistInfoCard, mediaTriage } = eventFromForm(formData);
   const existing = await getAdminEventBySlug(slug);
   const wantsPublished =
     formData.get("is_published") === "on" ||
@@ -311,15 +323,24 @@ export async function updateEvent(
     }
   }
 
+  const updateRawPayload = buildEventRawPayload(existing?.raw_payload, {
+    isFree,
+    artistInfoCard,
+  });
+  if (mediaTriage !== undefined) {
+    if (mediaTriage === null) {
+      delete updateRawPayload.media_triage;
+    } else {
+      updateRawPayload.media_triage = mediaTriage;
+    }
+  }
+
   const updatePayload = {
     ...columns,
     slug: uniqueSlug,
     source_url: uniqueSourceUrl,
     cover_image: storedCoverImage,
-    raw_payload: buildEventRawPayload(existing?.raw_payload, {
-      isFree,
-      artistInfoCard,
-    }),
+    raw_payload: updateRawPayload,
     ...statusUpdate,
   };
 
@@ -569,6 +590,7 @@ export async function importEventFromUrlAction(rawUrl: string) {
         imported,
         is_free: Boolean(imported.is_free),
         price_type: imported.is_free ? "free" : "paid",
+        ...(imported.mediaTriage ? { media_triage: imported.mediaTriage } : {}),
       },
       updated_at: new Date().toISOString(),
     };

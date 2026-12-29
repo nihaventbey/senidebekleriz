@@ -1,6 +1,8 @@
 import { fetchPublicResource } from "@/lib/security/public-fetch";
 import {
   extractImagesFromContainerHtml,
+  extractJsonLdImageUrls,
+  extractMetaImageUrls,
   extractPageImageUrls,
   type ExtractedBodyImage,
   BROWSER_USER_AGENT,
@@ -39,6 +41,8 @@ export type FetchedUrlContent = {
   pageText: string;
   imageUrls: string[];
   bodyImages?: ExtractedBodyImage[];
+  ogImageUrls?: string[];
+  jsonLdImageUrls?: string[];
   siteName?: string;
   publishedAt?: string;
   jsonLdEvent?: ExtractedJsonLdEvent;
@@ -99,9 +103,9 @@ export function decodeHtmlEntities(text: string): string {
 }
 
 const NOISY_CONTAINER_REGEX =
-  /<(div|section|aside|ul|ol)\b[^>]*\b(?:class|id)=["'][^"']*(?:reklam|advertisement|banner|ad-zone|ad-box|taboola|outbrain|criteo|teads|social-share|share-buttons|paylas|sosyal-medya|bizi-takip-edin|related-news|ilgili-haber|benzer-haber|diger-haberler|onerilen-haberler|populer-haberler|manset-haberler|cok-okunan|most-read|popular-news|trending-news|author-card|author-bio|author-info|author-box|post-author|yazar-kutu|editor-card|comments|yorumlar|yorum-alani|disqus|sidebar|widget)[^"']*["'][^>]*>/i;
+  /<(div|section|aside|ul|ol)\b[^>]*\b(?:class|id)=["'][^"']*(?:reklam|advertisement|banner|ad-zone|ad-box|taboola|outbrain|criteo|teads|social-share|share-buttons|paylas|sosyal-medya|bizi-takip-edin|related|related-news|recommended|ilgili-haber|ilginizi-cekebilir|oku-karti|read-more|benzer-haber|diger-haberler|onerilen-haberler|populer-haberler|manset-haberler|cok-okunan|most-read|popular-news|trending-news|son-dakika|slider|carousel|gallery-thumb|video-card|newsletter|promo|sponsor|breadcrumb|author-card|author-bio|author-info|author-box|post-author|yazar-kutu|editor-card|comments|yorumlar|yorum-alani|disqus|sidebar|widget)[^"']*["'][^>]*>/i;
 
-function stripBalancedNoisyContainers(html: string): string {
+export function stripBalancedNoisyContainers(html: string): string {
   let current = html;
   let safety = 0;
   while (safety++ < 60) {
@@ -141,7 +145,7 @@ function stripBalancedNoisyContainers(html: string): string {
   return current;
 }
 
-function stripNonContentElements(html: string): string {
+export function stripNonContentElements(html: string): string {
   const cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -1066,8 +1070,16 @@ export async function fetchUrlContent(
   const resolvedUrl = response.url || targetUrl;
   const pageTitle = extractTitle(html);
   const siteName = extractSiteName(html, resolvedUrl);
-  const imageUrls = extractPageImageUrls(html, resolvedUrl);
-  const bodyImages = extractBodyImagesFromHtml(html, resolvedUrl);
+  const { cleanedHtml, containerHtml } = extractPrimaryArticleContainerHtml(html);
+  const jsonLdImageUrls = extractJsonLdImageUrls(html, resolvedUrl);
+  const ogImageUrls = extractMetaImageUrls(cleanedHtml, resolvedUrl);
+  const imageUrls = extractPageImageUrls(cleanedHtml, resolvedUrl, {
+    containerHtml,
+    jsonLdImageUrls,
+  });
+  const bodyImages = containerHtml
+    ? extractImagesFromContainerHtml(containerHtml, resolvedUrl)
+    : [];
   const jsonLd = extractJsonLdText(html);
   const publishedAt = extractPublishedAt(html, jsonLd.publishedAt);
   const maxLength = options?.maxTextLength ?? 12000;
@@ -1092,6 +1104,8 @@ export async function fetchUrlContent(
     pageText,
     imageUrls,
     bodyImages,
+    ogImageUrls,
+    jsonLdImageUrls,
     siteName,
     publishedAt,
     jsonLdEvent: jsonLd.event,

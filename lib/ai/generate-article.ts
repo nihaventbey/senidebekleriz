@@ -10,11 +10,15 @@ import {
   polishMarkdown,
 } from "@/lib/ai/editorial";
 import { fetchUrlContent } from "@/lib/ai/fetch-url-content";
-import { filterImageCandidatesBySize } from "@/lib/ai/extract-page-images";
 import {
-  injectInlineImages,
-  replaceSourceImageUrls,
-} from "@/lib/ai/inline-media";
+  filterImageCandidatesBySize,
+  type ExtractedBodyImage,
+} from "@/lib/ai/extract-page-images";
+import {
+  buildMediaTriageCandidates,
+  type MediaTriageCoverSource,
+  type MediaTriageMeta,
+} from "@/lib/media/media-triage";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import { slugify } from "@/lib/slugify";
@@ -57,6 +61,7 @@ export type GeneratedArticle = {
   city_slug?: string | null;
   cover_image?: string | null;
   uploaded_images?: string[];
+  mediaTriage?: MediaTriageMeta;
   word_count?: number;
 };
 
@@ -276,6 +281,9 @@ export async function generateArticleDraft(
   let sourceBlock: string | null = null;
   let rawPageText = "";
   let fetchedImages: string[] = [];
+  let fetchedBodyImages: ExtractedBodyImage[] = [];
+  let fetchedOgImages: string[] = [];
+  let fetchedJsonLdImages: string[] = [];
   let slugHint = slugify(topic || "draft");
 
   if (input.sourceUrl?.trim()) {
@@ -292,6 +300,9 @@ export async function generateArticleDraft(
 
       slugHint = slugify(topic);
       rawPageText = fetched.pageText || "";
+      fetchedOgImages = fetched.ogImageUrls || [];
+      fetchedJsonLdImages = fetched.jsonLdImageUrls || [];
+      fetchedBodyImages = fetched.bodyImages || [];
       fetchedImages = await filterImageCandidatesBySize(fetched.imageUrls);
 
       sourceBlock = [
@@ -344,9 +355,10 @@ export async function generateArticleDraft(
     .filter(Boolean)
     .join("\n\n");
 
+  const coverCandidate = fetchedImages.slice(0, 1);
   const mediaPromise =
-    fetchedImages.length > 0
-      ? uploadArticleImagesFromUrls(fetchedImages, slugHint, { maxImages: 8 })
+    coverCandidate.length > 0
+      ? uploadArticleImagesFromUrls(coverCandidate, slugHint, { maxImages: 1 })
       : Promise.resolve({ coverImage: null, uploadedImages: [] as string[] });
 
   const systemPrompt = buildArticleSystemPrompt(
@@ -505,21 +517,36 @@ export async function generateArticleDraft(
   }
 
   const media = await mediaPromise;
+  const rawCoverUrl = coverCandidate[0] || null;
 
-  const contentWithMappedUrls = replaceSourceImageUrls(
-    sanitized.polishedContent,
-    fetchedImages,
-    media.uploadedImages
-  );
+  let coverSource: MediaTriageCoverSource = "none";
+  if (media.coverImage && rawCoverUrl) {
+    if (fetchedOgImages.includes(rawCoverUrl)) {
+      coverSource = "og";
+    } else if (fetchedJsonLdImages.includes(rawCoverUrl)) {
+      coverSource = "jsonld";
+    } else {
+      coverSource = "body";
+    }
+  }
 
-  const contentWithImages = injectInlineImages(
-    contentWithMappedUrls,
-    media.uploadedImages.slice(1),
-    sanitized.cleanTitle,
-    { maxImages: 4 }
-  );
+  // Strictly use bodyImages (never whole-page fetchedImages) for inline candidates,
+  // and keep drafts clean by default (0 auto-inject) so the editor reviews in MediaTriagePanel.
+  const candidates = buildMediaTriageCandidates({
+    ogUrls: fetchedOgImages,
+    jsonLdUrls: fetchedJsonLdImages,
+    bodyImages: fetchedBodyImages,
+    coverUrl: rawCoverUrl,
+  });
 
-  const wordCount = countWords(contentWithImages);
+  const mediaTriage: MediaTriageMeta = {
+    reviewed_at: null,
+    cover_source: coverSource,
+    ...(candidates.length > 0 ? { candidates } : {}),
+  };
+
+  const finalContent = sanitized.polishedContent;
+  const wordCount = countWords(finalContent);
 
   return {
     title: sanitized.cleanTitle,
@@ -540,11 +567,12 @@ export async function generateArticleDraft(
       ),
       SEO_LIMITS.metaDescription.max
     ),
-    content: contentWithImages,
+    content: finalContent,
     reaction_keys: sanitized.reaction_keys,
     city_slug: sanitized.citySlug,
     cover_image: media.coverImage,
     uploaded_images: media.uploadedImages,
+    mediaTriage,
     word_count: wordCount,
   };
 }

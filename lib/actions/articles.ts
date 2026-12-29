@@ -11,6 +11,7 @@ import { getAdminArticleBySlug } from "@/lib/data/admin-articles";
 import { isValidCitySlug } from "@/lib/cities/lookup";
 import { evaluateArticleContent } from "@/lib/content/editorial-checklist";
 import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
+import { parseMediaTriageFormValue } from "@/lib/media/media-triage";
 
 export type ArticleActionResult = {
   success: true;
@@ -50,6 +51,8 @@ function articleFromForm(formData: FormData) {
     throw new Error("Geçersiz şehir seçimi");
   }
 
+  const mediaTriage = parseMediaTriageFormValue(formData.get("media_triage"));
+
   return {
     title: formData.get("title") as string,
     slug: rawSlug,
@@ -60,6 +63,7 @@ function articleFromForm(formData: FormData) {
     reaction_keys: normalizeReactionKeys(
       formData.get("reaction_keys") as string | null
     ),
+    ...(mediaTriage !== undefined ? { media_triage: mediaTriage } : {}),
     meta_title: (formData.get("meta_title") as string) || null,
     meta_description: (formData.get("meta_description") as string) || null,
     is_published: isPublished,
@@ -87,13 +91,26 @@ export async function createArticle(
     data.slug || data.title
   );
 
-  let { error } = await supabaseAdmin.from("articles").insert(data);
+  let payload: Record<string, unknown> = { ...data };
+  let { error } = await supabaseAdmin.from("articles").insert(payload);
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("media_triage")
+  ) {
+    const { media_triage: _mt, ...withoutTriage } = payload;
+    void _mt;
+    payload = withoutTriage;
+    const retry = await supabaseAdmin.from("articles").insert(payload);
+    error = retry.error;
+  }
   if (
     error &&
     error.code === "42703" &&
     (error.message || "").includes("reaction_keys")
   ) {
-    const { reaction_keys: _rk, ...withoutReactions } = data;
+    const { reaction_keys: _rk, ...withoutReactions } = payload;
+    void _rk;
     const retry = await supabaseAdmin.from("articles").insert(withoutReactions);
     error = retry.error;
   }
@@ -123,17 +140,34 @@ export async function updateArticle(
     data.published_at = null;
   }
 
+  let payload: Record<string, unknown> = { ...data };
   let { error } = await supabaseAdmin
     .from("articles")
-    .update(data)
+    .update(payload)
     .eq("slug", slug);
+
+  if (
+    error &&
+    error.code === "42703" &&
+    (error.message || "").includes("media_triage")
+  ) {
+    const { media_triage: _mt, ...withoutTriage } = payload;
+    void _mt;
+    payload = withoutTriage;
+    const retry = await supabaseAdmin
+      .from("articles")
+      .update(payload)
+      .eq("slug", slug);
+    error = retry.error;
+  }
 
   if (
     error &&
     error.code === "42703" &&
     (error.message || "").includes("reaction_keys")
   ) {
-    const { reaction_keys: _rk, ...withoutReactions } = data;
+    const { reaction_keys: _rk, ...withoutReactions } = payload;
+    void _rk;
     const retry = await supabaseAdmin
       .from("articles")
       .update(withoutReactions)
