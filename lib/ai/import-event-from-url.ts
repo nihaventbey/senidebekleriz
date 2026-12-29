@@ -4,8 +4,12 @@ import {
   type ExtractedJsonLdEvent,
 } from "@/lib/ai/fetch-url-content";
 import type { ExtractedBodyImage } from "@/lib/ai/extract-page-images";
-import { uploadAndInjectInlineImages } from "@/lib/ai/inline-media";
 import { normalizeUrlContent } from "@/lib/ai/normalize-event";
+import {
+  buildMediaTriageCandidates,
+  type MediaTriageCoverSource,
+  type MediaTriageMeta,
+} from "@/lib/media/media-triage";
 import { slugify } from "@/lib/slugify";
 import { uploadEventImagesFromUrls } from "@/lib/storage/upload-image-from-url";
 import { cleanTicketUrl } from "@/lib/events/ticket-url";
@@ -24,6 +28,8 @@ export async function importEventFromUrl(
   let pageText = "";
   let imageUrls: string[] = [];
   let bodyImages: ExtractedBodyImage[] = [];
+  let ogImageUrls: string[] = [];
+  let jsonLdImageUrls: string[] = [];
   let publishedAt: string | undefined;
   let jsonLdEvent: ExtractedJsonLdEvent | undefined;
 
@@ -45,6 +51,8 @@ export async function importEventFromUrl(
     pageText = fetched.pageText;
     imageUrls = fetched.imageUrls;
     bodyImages = fetched.bodyImages || [];
+    ogImageUrls = fetched.ogImageUrls || [];
+    jsonLdImageUrls = fetched.jsonLdImageUrls || [];
     publishedAt = fetched.publishedAt;
     jsonLdEvent = fetched.jsonLdEvent;
   } catch {
@@ -65,35 +73,42 @@ export async function importEventFromUrl(
   });
 
   const eventSlug = slugify(normalized.title || pageTitle || "event");
-  const media = await uploadEventImagesFromUrls(imageUrls, eventSlug);
+  const coverCandidate = imageUrls[0] || null;
+  const media = coverCandidate
+    ? await uploadEventImagesFromUrls([coverCandidate], eventSlug)
+    : { coverImage: null, uploadedImages: [] as string[] };
 
-  // Inject genuine in-body WebP images (only bodyImages for concerts per AGENTS.md)
+  let coverSource: MediaTriageCoverSource = "none";
+  if (media.coverImage && coverCandidate) {
+    if (ogImageUrls.includes(coverCandidate)) {
+      coverSource = "og";
+    } else if (jsonLdImageUrls.includes(coverCandidate)) {
+      coverSource = "jsonld";
+    } else {
+      coverSource = "body";
+    }
+  }
+
   const isConcert =
     normalized.event_type === "konser" ||
     (normalized.title || pageTitle || "").toLowerCase().includes("konser");
 
-  let finalDescription = normalized.description || "";
-  let uploadedInlineImages: string[] = [];
-  let injectedCount = 0;
+  const candidates = buildMediaTriageCandidates({
+    ogUrls: ogImageUrls,
+    jsonLdUrls: jsonLdImageUrls,
+    bodyImages,
+    extraUrls: isConcert ? [] : imageUrls,
+    coverUrl: coverCandidate,
+  });
 
-  if (
-    finalDescription.trim() &&
-    (bodyImages.length > 0 || (!isConcert && imageUrls.length > 1))
-  ) {
-    const inlineMedia = await uploadAndInjectInlineImages({
-      content: finalDescription,
-      title: normalized.title || pageTitle || "Kültür Etkinliği",
-      folder: "events",
-      slug: eventSlug,
-      bodyImages,
-      fallbackImageUrls: isConcert ? [] : imageUrls,
-      excludeUrls: [imageUrls[0], media.coverImage],
-      maxImages: 2,
-    });
-    finalDescription = inlineMedia.content;
-    uploadedInlineImages = inlineMedia.uploadedInlineImages;
-    injectedCount = inlineMedia.injectedCount;
-  }
+  const mediaTriage: MediaTriageMeta = {
+    reviewed_at: null,
+    cover_source: coverSource,
+    ...(candidates.length > 0 ? { candidates } : {}),
+  };
+
+  // Never auto-inject unverified inline images into event drafts; expose verified candidates via mediaTriage.
+  const finalDescription = normalized.description || "";
 
   return {
     ...normalized,
@@ -102,7 +117,8 @@ export async function importEventFromUrl(
     ticket_url: cleanTicketUrl(normalized.ticket_url, sourceUrl),
     cover_image: media.coverImage,
     image_urls: media.uploadedImages,
-    inline_images: uploadedInlineImages,
-    inline_image_count: injectedCount,
+    inline_images: [] as string[],
+    inline_image_count: 0,
+    mediaTriage,
   };
 }

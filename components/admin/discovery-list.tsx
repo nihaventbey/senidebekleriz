@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import {
   Loader2,
   Lock,
   Newspaper,
+  RotateCcw,
   Search,
   Sparkles,
   Square,
@@ -37,15 +38,15 @@ import {
 } from "lucide-react";
 import {
   bulkDeleteDiscovery,
-  bulkImportDiscovery,
   bulkRejectDiscovery,
   deleteAllDiscoveredContentByFilter,
-  disaggregateDiscoveryBulletin,
-  importDiscoveryAsArticle,
-  importDiscoveryAsEvent,
-  importDiscoveryAsNews,
   rejectDiscovery,
 } from "@/lib/actions/discovery";
+import {
+  buildImportEditorUrl,
+  useImportQueue,
+  type ImportTargetType,
+} from "@/components/admin/import-queue-provider";
 import { getCityName } from "@/lib/cities/lookup";
 import { getCategoryMeta } from "@/lib/discovery/categories";
 import { clusterDiscoveryItems } from "@/lib/discovery/clustering";
@@ -98,6 +99,9 @@ export function DiscoveryList({
   pageSize,
 }: Props) {
   const router = useRouter();
+  const { completedRevision, enqueueImport, getJobForDiscovery, retryJob } =
+    useImportQueue();
+  const lastRefreshRevisionRef = useRef(completedRevision);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -108,6 +112,7 @@ export function DiscoveryList({
   } | null>(null);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{
     id: string;
+    title: string;
     action: "news" | "event" | "article";
     duplicate: SiteDuplicateMatch;
   } | null>(null);
@@ -119,6 +124,15 @@ export function DiscoveryList({
   );
   const [searchInput, setSearchInput] = useState(searchQuery);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (completedRevision === lastRefreshRevisionRef.current) return;
+    lastRefreshRevisionRef.current = completedRevision;
+    const timer = setTimeout(() => {
+      router.refresh();
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [completedRevision, router]);
 
   const clusters = useMemo(() => {
     if (!clusterSimilar) {
@@ -206,28 +220,80 @@ export function DiscoveryList({
     );
   }
 
+  function resolveDefaultTargetType(item: AdminDiscoveryListItem): ImportTargetType {
+    if (item.content_type === "event") return "event";
+    if (item.content_type === "article") return "article";
+    if ((item.content_type as string) === "bulletin") return "multi";
+    return "news";
+  }
+
+  function requestImport(
+    item: AdminDiscoveryListItem,
+    action: ImportTargetType,
+    options?: { force?: boolean; publish?: boolean }
+  ) {
+    // Fast 0-token pre-AI duplicate check using precomputed server match
+    if (action !== "multi" && !options?.force && item.existingMatch) {
+      setDuplicatePrompt({
+        id: item.id,
+        title: item.title,
+        action,
+        duplicate: item.existingMatch,
+      });
+      return;
+    }
+
+    const result = enqueueImport({
+      discoveryId: item.id,
+      title: item.title,
+      targetType: action,
+      force: options?.force,
+      publish: options?.publish,
+    });
+
+    if (result === "duplicate_job") {
+      toast.info("Bu içerik zaten kuyrukta veya hazırlandı.");
+    }
+  }
+
   function handleBulkImport(publish: boolean = false) {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     const confirmMsg = publish
-      ? `${ids.length} adet içeriği yapay zeka ile üretip DOĞRUDAN YAYINA ALMAK istediğinize emin misiniz?`
-      : `${ids.length} adet içeriği taslak olarak içe aktarmak istediğinize emin misiniz?`;
+      ? `${ids.length} adet içeriği arka planda yapay zeka ile üretip DOĞRUDAN YAYINA ALMAK istediğinize emin misiniz?`
+      : `${ids.length} adet içeriği arka planda taslak olarak kuyruğa eklemek istediğinize emin misiniz?`;
     if (!confirm(confirmMsg)) return;
 
-    startTransition(async () => {
-      try {
-        const res = await bulkImportDiscovery(ids, { publish });
-        toast.success(
-          publish
-            ? `${res.count} adet içerik üretildi ve doğrudan yayına alındı!`
-            : `${res.count} adet içerik taslak olarak aktarıldı!`
-        );
-        setSelectedIds(new Set());
-        router.refresh();
-      } catch (err: any) {
-        toast.error("Toplu içe aktarma hatası", err.message);
-      }
-    });
+    const itemById = new Map(items.map((i) => [i.id, i]));
+    let enqueuedCount = 0;
+    let skippedDuplicateJob = 0;
+
+    for (const id of ids) {
+      const item = itemById.get(id);
+      if (!item || item.status === "imported" || item.target_id) continue;
+      const targetType = resolveDefaultTargetType(item);
+      const res = enqueueImport({
+        discoveryId: item.id,
+        title: item.title,
+        targetType,
+        publish,
+      });
+      if (res === "enqueued") enqueuedCount += 1;
+      else skippedDuplicateJob += 1;
+    }
+
+    setSelectedIds(new Set());
+    if (enqueuedCount > 0) {
+      const skippedNote =
+        skippedDuplicateJob > 0
+          ? ` (${skippedDuplicateJob} kayıt zaten kuyruktaydı)`
+          : "";
+      toast.success(
+        `${enqueuedCount} adet içerik arka plan kuyruğuna eklendi${skippedNote}`
+      );
+    } else if (skippedDuplicateJob > 0) {
+      toast.info("Seçili içeriklerin tamamı zaten kuyrukta.");
+    }
   }
 
   function handleBulkReject() {
@@ -332,64 +398,14 @@ export function DiscoveryList({
     });
   }
 
-  function runAction(
-    id: string,
-    action: "news" | "event" | "article" | "reject" | "multi",
-    fn: () => Promise<any>
-  ) {
+  function handleReject(id: string) {
     setPendingId(id);
-    setPendingAction(action);
+    setPendingAction("reject");
     startTransition(async () => {
       try {
-        const result = await fn();
-        if (result && typeof result === "object" && "ok" in result && !result.ok) {
-          if (
-            "code" in result &&
-            result.code === "DUPLICATE_WARNING" &&
-            "duplicate" in result &&
-            (action === "news" || action === "event" || action === "article")
-          ) {
-            setDuplicatePrompt({
-              id,
-              action,
-              duplicate: result.duplicate as SiteDuplicateMatch,
-            });
-            return;
-          }
-          toast.error("İşlem başarısız", result.error);
-          return;
-        }
-        if (action === "reject") {
-          toast.success("Keşif kaydı reddedildi");
-          router.refresh();
-          return;
-        }
-        if (action === "multi") {
-          const count = result?.extractedCount || 0;
-          if (count === 0) {
-            toast.error(
-              "Etkinlik ayrıştırılamadı",
-              "Metin içinden geçerli bir alt etkinlik çıkarılamadı."
-            );
-            return;
-          }
-          toast.success(`Bültenden ${count} adet bağımsız etkinlik ayrıştırıldı!`);
-          router.push("/yonetim/etkinlikler?durum=pending_review");
-          return;
-        }
-        if (result && typeof result === "object" && "slug" in result) {
-          const slug = (result as { slug: string }).slug;
-          if (action === "news") {
-            toast.success("Kültür haberi taslağı oluşturuldu!");
-            router.push(`/yonetim/haberler/${slug}/duzenle`);
-          } else if (action === "article") {
-            toast.success("Gezi rehberi taslağı oluşturuldu!");
-            router.push(`/yonetim/yazilar/${slug}/duzenle`);
-          } else {
-            toast.success("Etkinlik taslağı oluşturuldu!");
-            router.push(`/yonetim/etkinlikler/${slug}/duzenle`);
-          }
-        }
+        await rejectDiscovery(id);
+        toast.success("Keşif kaydı reddedildi");
+        router.refresh();
       } catch (error) {
         toast.error(
           "İşlem başarısız",
@@ -407,9 +423,20 @@ export function DiscoveryList({
     duplicates: AdminDiscoveryListItem[] = [],
     isDuplicateSubRow = false
   ) {
-    const busy = isPending && pendingId === item.id;
+    const job = getJobForDiscovery(item.id);
+    const isQueueQueued = job?.status === "queued";
+    const isQueueRunning = job?.status === "running";
+    const isQueueActive = isQueueQueued || isQueueRunning;
+    const isQueueDone = job?.status === "done";
+    const isQueueError = job?.status === "error";
+    const isQueueDuplicate = job?.status === "duplicate_blocked";
+    const queueEditorUrl =
+      isQueueDone && job?.editUrl
+        ? buildImportEditorUrl(job.editUrl, job.targetType)
+        : "";
+    const busy = (isPending && pendingId === item.id) || isQueueActive;
     const isLocked = item.status === "imported" || Boolean(item.target_id);
-    const isSelected = !isLocked && selectedIds.has(item.id);
+    const isSelected = !isLocked && !isQueueActive && selectedIds.has(item.id);
     const formattedTitle =
       item.title.length > 90 ? `${item.title.slice(0, 90).trim()}...` : item.title;
     const formattedSnippet =
@@ -423,15 +450,17 @@ export function DiscoveryList({
       <TableRow
         key={item.id}
         className={`transition-colors ${
-          isLocked
+          isLocked || isQueueDone
             ? "bg-emerald-500/[0.08] hover:bg-emerald-500/[0.13] border-l-4 border-l-emerald-500"
+            : isQueueRunning
+            ? "bg-primary/[0.04] hover:bg-primary/[0.07] border-l-4 border-l-primary"
             : "hover:bg-muted/40"
         } ${isSelected ? "bg-primary/5" : ""} ${
           isDuplicateSubRow ? "bg-muted/25 text-xs" : ""
         }`}
       >
         <TableCell className="text-center py-3">
-          {isLocked ? (
+          {isLocked || isQueueDone ? (
             <span
               className="inline-flex items-center justify-center gap-0.5 text-emerald-600 dark:text-emerald-400"
               title="İçeriğe dönüştürüldü — silinmeye karşı kilitli"
@@ -439,6 +468,10 @@ export function DiscoveryList({
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <Lock className="h-3 w-3 shrink-0 opacity-80" />
             </span>
+          ) : isQueueRunning ? (
+            <Loader2 className="h-4 w-4 mx-auto animate-spin text-primary" />
+          ) : isQueueQueued ? (
+            <Clock className="h-4 w-4 mx-auto text-muted-foreground" />
           ) : (
             <button
               type="button"
@@ -592,6 +625,124 @@ export function DiscoveryList({
         <TableCell className="text-right whitespace-nowrap pl-2">
           {item.status === "pending_review" ? (
             (() => {
+              if (isQueueQueued) {
+                return (
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className="h-7 gap-1.5 border-border bg-muted/60 px-2.5 text-[11px] font-semibold text-muted-foreground"
+                    >
+                      <Clock className="h-3 w-3" />
+                      <span>Sırada</span>
+                    </Badge>
+                  </div>
+                );
+              }
+
+              if (isQueueRunning) {
+                return (
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <Badge
+                      variant="outline"
+                      className="h-7 gap-1.5 border-primary/40 bg-primary/10 px-2.5 text-[11px] font-semibold text-primary"
+                    >
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      <span>AI Hazırlıyor...</span>
+                    </Badge>
+                  </div>
+                );
+              }
+
+              if (isQueueDone) {
+                return (
+                  <div className="inline-flex items-center justify-end gap-1">
+                    <Badge
+                      variant="outline"
+                      className="h-7 gap-1 border-emerald-500/40 bg-emerald-500/10 px-2 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                    >
+                      <CheckCircle2 className="h-3 w-3" />
+                      <span>Taslak Hazır</span>
+                    </Badge>
+                    {queueEditorUrl && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          asChild
+                          className="h-7 px-2 text-[11px] font-semibold border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                        >
+                          <Link href={queueEditorUrl}>Düzenle →</Link>
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          asChild
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                          title="Yeni sekmede aç"
+                        >
+                          <a
+                            href={queueEditorUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Yeni sekmede aç"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                );
+              }
+
+              if (isQueueError && job) {
+                return (
+                  <div className="inline-flex items-center justify-end gap-1">
+                    <Badge
+                      variant="outline"
+                      className="h-7 gap-1 border-rose-500/40 bg-rose-500/10 px-2 text-[10px] font-semibold text-rose-700 dark:text-rose-300"
+                      title={job.error}
+                    >
+                      <span>Hata</span>
+                    </Badge>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => retryJob(job.id)}
+                      className="h-7 px-2 text-[11px] font-semibold gap-1 border-rose-500/40 text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Tekrar Dene</span>
+                    </Button>
+                  </div>
+                );
+              }
+
+              if (isQueueDuplicate && job) {
+                return (
+                  <div className="inline-flex items-center justify-end gap-1">
+                    <Badge
+                      variant="outline"
+                      className="h-7 gap-1 border-amber-500/40 bg-amber-500/10 px-2 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
+                      title={job.duplicate?.title || job.error}
+                    >
+                      <AlertTriangle className="h-3 w-3" />
+                      <span>Benzer İçerik</span>
+                    </Badge>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => retryJob(job.id, { force: true })}
+                      className="h-7 px-2 text-[11px] font-semibold border-amber-500/40 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
+                    >
+                      Yine de Üret
+                    </Button>
+                  </div>
+                );
+              }
+
               const isEvent = item.content_type === "event";
               const isArticle = item.content_type === "article";
               const isBulletin = (item.content_type as string) === "bulletin";
@@ -602,10 +753,7 @@ export function DiscoveryList({
                     label: "Etkinlik",
                     icon: CalendarDays,
                     className: "bg-blue-600 hover:bg-blue-700 text-white",
-                    fn: () =>
-                      runAction(item.id, "event", () =>
-                        importDiscoveryAsEvent(item.id)
-                      ),
+                    fn: () => requestImport(item, "event"),
                   }
                 : isArticle
                 ? {
@@ -613,10 +761,7 @@ export function DiscoveryList({
                     label: "Rehber",
                     icon: BookOpen,
                     className: "bg-emerald-600 hover:bg-emerald-700 text-white",
-                    fn: () =>
-                      runAction(item.id, "article", () =>
-                        importDiscoveryAsArticle(item.id)
-                      ),
+                    fn: () => requestImport(item, "article"),
                   }
                 : isBulletin
                 ? {
@@ -624,20 +769,14 @@ export function DiscoveryList({
                     label: "Ayrıştır",
                     icon: Layers,
                     className: "bg-purple-600 hover:bg-purple-700 text-white",
-                    fn: () =>
-                      runAction(item.id, "multi", () =>
-                        disaggregateDiscoveryBulletin(item.id)
-                      ),
+                    fn: () => requestImport(item, "multi"),
                   }
                 : {
                     key: "news" as const,
                     label: "Haber",
                     icon: Newspaper,
                     className: "bg-amber-600 hover:bg-amber-700 text-white",
-                    fn: () =>
-                      runAction(item.id, "news", () =>
-                        importDiscoveryAsNews(item.id)
-                      ),
+                    fn: () => requestImport(item, "news"),
                   };
 
               const PrimaryIcon = primaryConfig.icon;
@@ -665,11 +804,7 @@ export function DiscoveryList({
                     className={`h-7 px-2.5 text-[11px] font-semibold gap-1.5 shadow-xs ${primaryConfig.className}`}
                     title={`Önerilen: ${primaryConfig.label} olarak aktar`}
                   >
-                    {busy && pendingAction === primaryConfig.key ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <PrimaryIcon className="h-3 w-3" />
-                    )}
+                    <PrimaryIcon className="h-3 w-3" />
                     <span>{primaryConfig.label}</span>
                   </Button>
 
@@ -702,9 +837,7 @@ export function DiscoveryList({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null);
-                                runAction(item.id, "news", () =>
-                                  importDiscoveryAsNews(item.id)
-                                );
+                                requestImport(item, "news");
                               }}
                               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
                             >
@@ -717,9 +850,7 @@ export function DiscoveryList({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null);
-                                runAction(item.id, "event", () =>
-                                  importDiscoveryAsEvent(item.id)
-                                );
+                                requestImport(item, "event");
                               }}
                               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
                             >
@@ -732,9 +863,7 @@ export function DiscoveryList({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null);
-                                runAction(item.id, "article", () =>
-                                  importDiscoveryAsArticle(item.id)
-                                );
+                                requestImport(item, "article");
                               }}
                               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
                             >
@@ -747,9 +876,7 @@ export function DiscoveryList({
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null);
-                                runAction(item.id, "multi", () =>
-                                  disaggregateDiscoveryBulletin(item.id)
-                                );
+                                requestImport(item, "multi");
                               }}
                               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
                             >
@@ -766,11 +893,7 @@ export function DiscoveryList({
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() =>
-                      runAction(item.id, "reject", () =>
-                        rejectDiscovery(item.id)
-                      )
-                    }
+                    onClick={() => handleReject(item.id)}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                     title="Listeden Kaldır / Reddet"
                   >
@@ -1154,7 +1277,7 @@ export function DiscoveryList({
                   <TableHead className="w-[14%]">Tür &amp; Kategori</TableHead>
                   <TableHead className="w-[10%]">Şehir</TableHead>
                   <TableHead className="w-[13%]">Kaynak</TableHead>
-                  <TableHead className="w-[210px] text-right">
+                  <TableHead className="w-[235px] text-right">
                     İşlem &amp; Aktar
                   </TableHead>
                 </TableRow>
@@ -1324,17 +1447,17 @@ export function DiscoveryList({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  const { id, action } = duplicatePrompt;
+                  const { id, title, action } = duplicatePrompt;
                   setDuplicatePrompt(null);
-                  runAction(id, action, () => {
-                    if (action === "event") {
-                      return importDiscoveryAsEvent(id, { force: true });
-                    }
-                    if (action === "article") {
-                      return importDiscoveryAsArticle(id, { force: true });
-                    }
-                    return importDiscoveryAsNews(id, { force: true });
+                  const res = enqueueImport({
+                    discoveryId: id,
+                    title,
+                    targetType: action,
+                    force: true,
                   });
+                  if (res === "duplicate_job") {
+                    toast.info("Bu içerik zaten hazırlanıyor.");
+                  }
                 }}
                 className="h-8 text-xs border-amber-500/40 hover:bg-amber-500/10"
               >

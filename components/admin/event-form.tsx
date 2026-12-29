@@ -18,10 +18,15 @@ import { DisclosureSection } from "@/components/admin/editorial/disclosure-secti
 import { EditorialShell } from "@/components/admin/editorial/editorial-shell";
 import { MetaFields } from "@/components/admin/meta-fields";
 import { CoverImageInput } from "@/components/admin/cover-image-input";
+import { MediaTriagePanel } from "@/components/admin/media-triage-panel";
 import { AiImageModal } from "@/components/admin/ai-image-modal";
 import { EditorialActionBar } from "@/components/admin/editorial-action-bar";
 import { EditorialMarkdownEditor } from "@/components/admin/editorial-markdown-editor";
 import { ArtistInfoCardEditor } from "@/components/admin/artist-info-card-editor";
+import {
+  normalizeMediaTriage,
+  type MediaTriageMeta,
+} from "@/lib/media/media-triage";
 import {
   normalizeArtistInfoCard,
   type ArtistInfoCard,
@@ -125,6 +130,7 @@ export function EventForm({
 }: EventFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const coverSectionRef = useRef<HTMLElement>(null);
 
   const [title, setTitle] = useState(defaultValues.title || "");
   const [slug, setSlug] = useState(defaultValues.slug || "");
@@ -140,6 +146,10 @@ export function EventForm({
   );
   const [ticketUrl, setTicketUrl] = useState(defaultValues.ticket_url || "");
   const [coverImage, setCoverImage] = useState(defaultValues.cover_image || "");
+  const [mediaTriage, setMediaTriage] = useState<MediaTriageMeta | null>(() =>
+    normalizeMediaTriage(defaultValues.raw_payload?.media_triage)
+  );
+  const [aiCompletedNonce, setAiCompletedNonce] = useState(0);
   const [startsAt, setStartsAt] = useState(toIstanbulDatetimeLocal(defaultValues.starts_at));
   const [endsAt, setEndsAt] = useState(toIstanbulDatetimeLocal(defaultValues.ends_at));
   const [expiresAt, setExpiresAt] = useState(toIstanbulDatetimeLocal(defaultValues.expires_at));
@@ -221,6 +231,16 @@ export function EventForm({
         }
         if (data.ticket_url) setTicketUrl(data.ticket_url);
         if (data.cover_image) setCoverImage(data.cover_image);
+        const parsedTriage = normalizeMediaTriage(data.mediaTriage);
+        if (parsedTriage) {
+          setMediaTriage(parsedTriage);
+        } else {
+          setMediaTriage({
+            reviewed_at: null,
+            cover_source: data.cover_image ? "og" : "none",
+          });
+        }
+        setAiCompletedNonce((n) => n + 1);
         if (data.starts_at) setStartsAt(toIstanbulDatetimeLocal(data.starts_at));
         if (data.ends_at) setEndsAt(toIstanbulDatetimeLocal(data.ends_at));
         if (typeof data.is_free === "boolean") setIsFreeState(data.is_free);
@@ -300,6 +320,7 @@ export function EventForm({
     formData.set("source_url", sourceUrl.trim());
     formData.set("ticket_url", ticketUrl.trim());
     formData.set("cover_image", coverImage.trim());
+    formData.set("media_triage", mediaTriage ? JSON.stringify(mediaTriage) : "");
     formData.set("starts_at", toIstanbulIsoPayload(startsAt));
     formData.set("ends_at", toIstanbulIsoPayload(endsAt));
     formData.set("expires_at", toIstanbulIsoPayload(expiresAt));
@@ -417,6 +438,25 @@ export function EventForm({
         }
         main={
           <>
+            <MediaTriagePanel
+              coverImage={coverImage}
+              onCoverImageChange={setCoverImage}
+              content={description}
+              onContentChange={setDescription}
+              mediaTriage={mediaTriage}
+              onMediaTriageChange={setMediaTriage}
+              isPublished={isPublishedState}
+              folder="events"
+              slugHint={slug || title || "etkinlik"}
+              aiCompletedNonce={aiCompletedNonce}
+              onRequestCrop={() => {
+                coverSectionRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                });
+              }}
+            />
+
             <DisclosureSection
               title="AI ile Etkinlik Üret"
               description="Bilet, festival veya kültür linki yapıştırın; tarih, mekân, şehir ve açıklama otomatik dolsun."
@@ -778,7 +818,10 @@ export function EventForm({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5">
+            <section
+              ref={coverSectionRef}
+              className="rounded-2xl border border-border/70 bg-card p-4 shadow-xs sm:p-5"
+            >
               <CoverImageInput
                 compact
                 value={coverImage}

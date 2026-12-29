@@ -22,8 +22,65 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const MIN_REMOTE_IMAGE_BYTES = 3000;
+const MIN_IMAGE_WIDTH = 420;
+const MIN_IMAGE_HEIGHT = 240;
+const MAX_WIDE_ASPECT_RATIO = 3.2;
+const MAX_TALL_ASPECT_RATIO = 2.0;
 const MAX_IMAGE_DIMENSION = 1600;
 const WEBP_QUALITY = 82;
+
+export type ImageMetadataValidationResult =
+  | { ok: true; width: number; height: number }
+  | { ok: false; reason: string };
+
+/**
+ * Validates decoded image dimensions & aspect ratio before uploading to storage.
+ */
+export async function validateImageBufferMetadata(
+  bytes: Buffer
+): Promise<ImageMetadataValidationResult> {
+  if (!bytes || bytes.length < MIN_REMOTE_IMAGE_BYTES) {
+    return {
+      ok: false,
+      reason: `Görsel boyutu çok küçük (${bytes?.length ?? 0} B < ${MIN_REMOTE_IMAGE_BYTES} B)`,
+    };
+  }
+  try {
+    const sharpMod = await import("sharp");
+    const sharpFn = sharpMod.default || sharpMod;
+    const meta = await sharpFn(bytes, { failOn: "none" }).metadata();
+    const width = meta.width ?? 0;
+    const height = meta.height ?? 0;
+    if (width <= 0 || height <= 0) {
+      return { ok: false, reason: "Görsel boyutları okunamadı" };
+    }
+    if (width < MIN_IMAGE_WIDTH || height < MIN_IMAGE_HEIGHT) {
+      return {
+        ok: false,
+        reason: `Görsel çözünürlüğü yetersiz (${width}x${height})`,
+      };
+    }
+    if (width / height > MAX_WIDE_ASPECT_RATIO) {
+      return {
+        ok: false,
+        reason: `Aşırı yatay banner oranı (${width}x${height})`,
+      };
+    }
+    if (height / width > MAX_TALL_ASPECT_RATIO) {
+      return {
+        ok: false,
+        reason: `Aşırı dikey şerit oranı (${width}x${height})`,
+      };
+    }
+    return { ok: true, width, height };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "Görsel decode edilemedi",
+    };
+  }
+}
 
 export async function getSupabaseAdminClient() {
   const mod = await import("@/lib/supabase/admin");
@@ -272,7 +329,9 @@ export async function uploadImageFromUrl(
         forceReprocess?: boolean;
         crop?: CropRect | null;
         blurBackdrop?: BlurBackdropSpec | null;
-      }
+        skipDimensionCheck?: boolean;
+      },
+  extraOptions?: { skipDimensionCheck?: boolean }
 ): Promise<string | null> {
   try {
     if (!imageUrl || typeof imageUrl !== "string") return null;
@@ -280,6 +339,13 @@ export async function uploadImageFromUrl(
     if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
       return null;
     }
+
+    const skipDimensionCheck =
+      extraOptions?.skipDimensionCheck ??
+      (typeof storagePathOrOptions === "object"
+        ? storagePathOrOptions.skipDimensionCheck
+        : false) ??
+      false;
 
     const origin = new URL(trimmed).origin;
     const response = await fetchPublicResource(trimmed, {
@@ -308,7 +374,16 @@ export async function uploadImageFromUrl(
     }
 
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length < 600 || bytes.length > MAX_IMAGE_BYTES) return null;
+    const minBytes = skipDimensionCheck ? 600 : MIN_REMOTE_IMAGE_BYTES;
+    if (bytes.length < minBytes || bytes.length > MAX_IMAGE_BYTES) return null;
+
+    if (!skipDimensionCheck) {
+      const check = await validateImageBufferMetadata(bytes);
+      if (!check.ok) {
+        console.warn("[uploadImageFromUrl] rejected image:", check.reason, trimmed);
+        return null;
+      }
+    }
 
     return await uploadImageBuffer(bytes, contentType, storagePathOrOptions);
   } catch (error) {

@@ -8,7 +8,6 @@ import {
   Calendar,
   MapPin,
   Search,
-  Sparkles,
   Ticket,
   ExternalLink,
   ArrowRight,
@@ -19,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import {
   Select,
   SelectContent,
@@ -37,11 +37,10 @@ import { parseCoverImage } from "@/lib/media/cover-position";
 type City = { id: string; name: string; slug: string };
 
 const TYPE_FILTERS = [
-  { slug: "all", label: "Tümü", emoji: "✨" },
+  { slug: "all", label: "Tümü" },
   ...TAXONOMY_EVENT_TYPES.filter((t) => t.value !== "diger").map((t) => ({
     slug: t.value,
     label: t.shortLabel,
-    emoji: t.emoji,
   })),
 ] as const;
 
@@ -228,13 +227,15 @@ export function EventsExplorer({
     searchQuery.trim() !== "" ||
     selectedType !== "all" ||
     selectedCity !== "all" ||
-    selectedDateFilter !== "all";
+    selectedDateFilter !== "all" ||
+    onlyFree;
 
   const clearFilters = () => {
     setSearchQuery("");
     setSelectedType("all");
     setSelectedCity("all");
     setSelectedDateFilter("all");
+    setOnlyFree(false);
   };
 
   const selectedDateLabel =
@@ -351,7 +352,6 @@ export function EventsExplorer({
                     : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
-                <span>{tf.emoji}</span>
                 <span>{tf.label}</span>
               </button>
             );
@@ -366,7 +366,6 @@ export function EventsExplorer({
                 : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20"
             }`}
           >
-            <span>🎁</span>
             <span>Sadece Ücretsizler</span>
           </button>
         </div>
@@ -463,59 +462,57 @@ export function EventsExplorer({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-primary/15 via-muted to-purple-500/10 text-muted-foreground">
-                      <Calendar className="h-10 w-10 text-primary/40" />
-                      <span className="text-xs font-medium">Kültür Etkinliği</span>
-                    </div>
+                    <CulturalCoverPlaceholder
+                      category={typeLabel}
+                      cityName={event.cityName || undefined}
+                      className="h-full w-full"
+                      iconSize="sm"
+                    />
                   )}
 
                   {/* Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-60 group-hover:opacity-40 transition-opacity" />
 
-                  {/* Date Badge (Calendar Leaf on top left) */}
-                  {dateInfo && (
-                    <div className="absolute left-3 top-3 flex flex-col items-center justify-center rounded-xl bg-background/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs border border-border/40">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary">
-                        {dateInfo.month}
-                      </span>
-                      <span className="text-base font-black leading-none text-foreground">
-                        {dateInfo.day}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Category & City Badges on top right */}
-                  <div className="absolute right-3 top-3 flex flex-wrap gap-1.5 justify-end">
-                    <Badge className={`text-[10px] font-semibold px-2 py-0.5 shadow-xs border-0 ${typeColor}`}>
-                      {typeLabel}
-                    </Badge>
-                    {event.cityName && (
-                      <Badge variant="outline" className="bg-black/60 text-white border-white/20 text-[10px] backdrop-blur-xs">
-                        {event.cityName}
-                      </Badge>
-                    )}
-                  </div>
-
-                  {/* Time badge on bottom right */}
-                  {dateInfo?.time && dateInfo.time !== "00:00" && (
-                    <div className="absolute bottom-2.5 right-3 flex items-center gap-1 rounded-md bg-black/70 px-2 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-xs">
-                      <Clock className="h-3 w-3" />
-                      <span>{dateInfo.time}</span>
-                    </div>
-                  )}
+                  {/* Single Overlay Badge (max 1 pill on image) */}
+                  <Badge
+                    className={`absolute left-3 top-3 text-[10px] font-semibold px-2.5 py-0.5 shadow-xs border-0 ${typeColor}`}
+                  >
+                    {typeLabel}
+                  </Badge>
                 </Link>
 
                 {/* Event Details */}
                 <CardContent className="flex flex-1 flex-col justify-between p-5">
-                  <div className="space-y-2.5">
-                    {/* Venue & Location */}
-                    {event.venueName && (
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        <span className="truncate font-medium" title={event.venueName}>
-                          {event.venueName}
+                  <div className="space-y-2">
+                    {/* Meta row: Date, Time & City */}
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-medium text-muted-foreground">
+                      {dateInfo && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                          <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>
+                            {dateInfo.day} {dateInfo.month}
+                          </span>
                         </span>
-                      </div>
+                      )}
+                      {dateInfo?.time && dateInfo.time !== "00:00" && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{dateInfo.time}</span>
+                        </span>
+                      )}
+                      {event.cityName && (
+                        <span className="ml-auto inline-flex items-center gap-1 font-medium text-foreground/80">
+                          <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                          <span className="truncate max-w-[120px]">{event.cityName}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Venue */}
+                    {event.venueName && (
+                      <p className="truncate text-xs text-muted-foreground" title={event.venueName}>
+                        {event.venueName}
+                      </p>
                     )}
 
                     {/* Title */}

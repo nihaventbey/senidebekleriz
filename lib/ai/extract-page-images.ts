@@ -3,7 +3,7 @@ export const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const SKIP_IMAGE_PATTERN =
-  /(logo|icon|favicon|sprite|pixel|1x1|blank|avatar|badge|emoji|spacer|tracking|analytics|fb-yorum|yorum|share|whatsapp|twitter-icon|rss|abone|reklam|ad-banner|placeholder|default-image|fonts?|woff2?|glyph)/i;
+  /(logo|icon|favicon|sprite|pixel|1x1|blank|avatar|badge|emoji|spacer|tracking|analytics|fb-yorum|yorum|share|share-img|og-default|default-share|site-logo|apple-touch|app-store|google-play|whatsapp|twitter-icon|rss|abone|reklam|ad-banner|placeholder|default-image|fonts?|woff2?|glyph)/i;
 
 const DENY_URL_PATTERN =
   /(vali|governor|bakan|profil|personel|mudur|banner|ataturk-portre|baskan|person|portrait|staff|yazar|author|columnist)/i;
@@ -19,6 +19,8 @@ const IMG_SRC_ATTRS =
 export type ExtractedBodyImage = {
   url: string;
   alt?: string;
+  fromFigure?: boolean;
+  hasCaption?: boolean;
 };
 
 const MIN_IMAGE_WIDTH = 380;
@@ -278,13 +280,55 @@ function extractPictureAndSourceTags(
   }
 }
 
-export function extractPageImageUrls(html: string, pageUrl: string): string[] {
+export function extractJsonLdImageUrls(html: string, pageUrl: string): string[] {
+  let base: URL;
+  try {
+    base = new URL(pageUrl);
+  } catch {
+    return [];
+  }
+  const ordered = new Set<string>();
+  extractJsonLdImages(html, base, ordered);
+  return [...ordered];
+}
+
+export function extractMetaImageUrls(html: string, pageUrl: string): string[] {
+  let base: URL;
+  try {
+    base = new URL(pageUrl);
+  } catch {
+    return [];
+  }
+  const ordered = new Set<string>();
+  extractMetaImages(html, base, ordered);
+  const linkRegex =
+    /<link[^>]+rel=["'](?:image_src|preload)["'][^>]+href=["']([^"']+)["'][^>]*>/gi;
+  for (const match of html.matchAll(linkRegex)) {
+    addImageUrl(ordered, match[1], base, "meta");
+  }
+  return [...ordered];
+}
+
+export function extractPageImageUrls(
+  html: string,
+  pageUrl: string,
+  options?: {
+    containerHtml?: string | null;
+    jsonLdImageUrls?: string[];
+  }
+): string[] {
   const base = new URL(pageUrl);
   const ordered = new Set<string>();
 
   // 1. High-priority OpenGraph, Twitter Card & Schema.org JSON-LD images
   extractMetaImages(html, base, ordered);
-  extractJsonLdImages(html, base, ordered);
+  if (options?.jsonLdImageUrls && options.jsonLdImageUrls.length > 0) {
+    for (const url of options.jsonLdImageUrls) {
+      addImageUrl(ordered, url, base, "meta");
+    }
+  } else {
+    extractJsonLdImages(html, base, ordered);
+  }
 
   const linkRegex =
     /<link[^>]+rel=["'](?:image_src|preload)["'][^>]+href=["']([^"']+)["'][^>]*>/gi;
@@ -292,21 +336,25 @@ export function extractPageImageUrls(html: string, pageUrl: string): string[] {
     addImageUrl(ordered, match[1], base, "meta");
   }
 
-  // 2. Prioritize images inside <article> or <main> before header/sidebar
-  const articleMatch =
-    html.match(/<article[^>]*>([\s\S]*?)<\/article>/i) ||
-    html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
-  if (articleMatch?.[1]) {
-    extractPictureAndSourceTags(articleMatch[1], base, ordered);
-    extractImgTags(articleMatch[1], base, ordered);
+  // 2. Prioritize images inside extracted primary article container, then <article> or <main>
+  const prioritizedContainer =
+    options?.containerHtml ||
+    html.match(/<article[^>]*>([\s\S]*?)<\/article>/i)?.[1] ||
+    html.match(/<main[^>]*>([\s\S]*?)<\/main>/i)?.[1];
+  if (prioritizedContainer) {
+    const cleanContainer = stripImagesInsideNavigatingLinks(prioritizedContainer);
+    extractPictureAndSourceTags(cleanContainer, base, ordered);
+    extractImgTags(cleanContainer, base, ordered);
   }
 
   // 3. Fallback to body images (excluding <header>, <footer>, <nav>, <aside>)
-  const bodyWithoutChrome = html
-    .replace(/<header[\s\S]*?<\/header>/gi, " ")
-    .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
-    .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
-    .replace(/<aside[\s\S]*?<\/aside>/gi, " ");
+  const bodyWithoutChrome = stripImagesInsideNavigatingLinks(
+    html
+      .replace(/<header[\s\S]*?<\/header>/gi, " ")
+      .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+      .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+      .replace(/<aside[\s\S]*?<\/aside>/gi, " ")
+  );
 
   extractPictureAndSourceTags(bodyWithoutChrome, base, ordered);
   extractImgTags(bodyWithoutChrome, base, ordered);
@@ -356,6 +404,49 @@ function isTinyImgTag(tag: string): boolean {
   return false;
 }
 
+function isLightboxAnchorTag(openAnchorAttrs: string): boolean {
+  return (
+    /\bdata-(?:fancybox|lightbox|gallery|zoom|pswp|modal|photo)\b/i.test(openAnchorAttrs) ||
+    /\brel=["'][^"']*(?:lightbox|fancybox|gallery|prettyphoto)[^"']*["']/i.test(openAnchorAttrs) ||
+    /\bclass=["'][^"']*(?:lightbox|fancybox|zoom|glightbox|swipebox)[^"']*["']/i.test(openAnchorAttrs)
+  );
+}
+
+function isNavigatingAnchorTag(openAnchorAttrs: string): boolean {
+  const hrefMatch = openAnchorAttrs.match(/\bhref=["']([^"']*)["']/i);
+  if (!hrefMatch?.[1]) return false;
+  const href = decodeHtmlEntities(hrefMatch[1].trim());
+  if (!href) return false;
+  if (href === "#" || href.startsWith("#")) return false;
+  if (/^javascript:/i.test(href)) return false;
+  if (isLightboxAnchorTag(openAnchorAttrs)) return false;
+  if (IMAGE_EXT_PATTERN.test(href)) return false;
+  return true;
+}
+
+/**
+ * Removes <img> / <picture> / <source> nested inside <a href="..."> when href
+ * points to another HTML page (promo cards, related links, teaser thumbnails).
+ */
+function stripImagesInsideNavigatingLinks(html: string): string {
+  return html.replace(
+    /<a\b([^>]*)>([\s\S]*?)<\/a>/gi,
+    (fullMatch, attrs: string, inner: string) => {
+      if (!/<(?:img|picture|source)\b/i.test(inner)) {
+        return fullMatch;
+      }
+      if (!isNavigatingAnchorTag(attrs)) {
+        return fullMatch;
+      }
+      const cleanedInner = inner
+        .replace(/<picture\b[^>]*>[\s\S]*?<\/picture>/gi, " ")
+        .replace(/<source\b[^>]*>/gi, " ")
+        .replace(/<img\b[^>]*>/gi, " ");
+      return `<a${attrs}>${cleanedInner}</a>`;
+    }
+  );
+}
+
 /**
  * Extracts content images (with optional caption/alt text) strictly from an
  * already-cleaned article/event body HTML container, in document order.
@@ -373,25 +464,36 @@ export function extractImagesFromContainerHtml(
     return [];
   }
 
+  const sanitizedContainer = stripImagesInsideNavigatingLinks(containerHtml);
   const seenKeys = new Set<string>();
   const collected: ExtractedBodyImage[] = [];
 
-  const pushImage = (url: string | null, alt?: string) => {
+  const pushImage = (
+    url: string | null,
+    alt?: string,
+    meta?: { fromFigure?: boolean; hasCaption?: boolean }
+  ) => {
     if (!url || collected.length >= 10) return;
     const key = normalizeImageIdentityKey(url);
     if (!key || seenKeys.has(key)) return;
     seenKeys.add(key);
-    collected.push({ url, ...(alt ? { alt } : {}) });
+    collected.push({
+      url,
+      ...(alt ? { alt } : {}),
+      ...(meta?.fromFigure ? { fromFigure: true } : {}),
+      ...(meta?.hasCaption ? { hasCaption: true } : {}),
+    });
   };
 
   // 1. Parse <figure>...</figure> first to pair <figcaption> with its image
   const figureRegex = /<figure\b[^>]*>([\s\S]*?)<\/figure>/gi;
-  const htmlWithoutFigures = containerHtml.replace(figureRegex, (fullFigure, inner) => {
+  const htmlWithoutFigures = sanitizedContainer.replace(figureRegex, (_fullFigure, inner) => {
     const captionMatch = inner.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i);
     const imgTagMatch = inner.match(/<img\b[^>]*>/i);
     if (imgTagMatch && !isTinyImgTag(imgTagMatch[0])) {
       const altMatch = imgTagMatch[0].match(/\balt=["']([^"']*)["']/i);
-      const caption = cleanExtractedAltText(captionMatch?.[1]) || cleanExtractedAltText(altMatch?.[1]);
+      const figCaptionText = cleanExtractedAltText(captionMatch?.[1]);
+      const caption = figCaptionText || cleanExtractedAltText(altMatch?.[1]);
 
       // Check <source srcset> inside <picture> first, then <img>
       let picked: string | null = null;
@@ -402,7 +504,10 @@ export function extractImagesFromContainerHtml(
       if (!picked) {
         picked = pickBestUrlFromTag(imgTagMatch[0], base);
       }
-      pushImage(picked, caption);
+      pushImage(picked, caption, {
+        fromFigure: true,
+        hasCaption: Boolean(figCaptionText),
+      });
     }
     return " ";
   });
@@ -504,7 +609,7 @@ export async function filterImageCandidatesBySize(
     }
   }
 
-  return kept.length > 0 ? kept : urls;
+  return kept;
 }
 
 const CATEGORY_FALLBACK_COVERS: Record<string, string[]> = {

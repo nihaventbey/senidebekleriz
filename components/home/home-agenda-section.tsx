@@ -4,17 +4,19 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, MapPin, Ticket, ArrowRight, Sparkles, Filter } from "lucide-react";
+import { Calendar, MapPin, ArrowRight } from "lucide-react";
 import type { PublicEvent } from "@/lib/data/events";
+import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import { EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
 
 const TYPE_FILTERS = [
-  { key: "all", label: "Tümü", emoji: "✨" },
-  { key: "tiyatro", label: "Tiyatro", emoji: "🎭" },
-  { key: "sergi", label: "Sergi", emoji: "🎨" },
-  { key: "konser", label: "Konser", emoji: "🎵" },
-  { key: "festival", label: "Festival", emoji: "🎪" },
-  { key: "edebiyat", label: "İmza & Söyleşi", emoji: "📚" },
+  { key: "all", label: "Tümü" },
+  { key: "tiyatro", label: "Tiyatro" },
+  { key: "sergi", label: "Sergi" },
+  { key: "konser", label: "Konser" },
+  { key: "festival", label: "Festival" },
+  { key: "edebiyat", label: "İmza & Söyleşi" },
 ] as const;
 
 const POPULAR_CITIES = [
@@ -85,7 +87,6 @@ export function HomeAgendaSection({ events }: { events: PublicEvent[] }) {
               onClick={() => setSelectedType(f.key)}
               className="h-8 rounded-full text-xs font-semibold px-3"
             >
-              <span className="mr-1">{f.emoji}</span>
               {f.label}
             </Button>
           ))}
@@ -112,7 +113,7 @@ export function HomeAgendaSection({ events }: { events: PublicEvent[] }) {
       {/* Events Card Grid */}
       {filteredEvents.length === 0 ? (
         <div className="rounded-2xl border border-dashed py-14 text-center text-muted-foreground">
-          <Sparkles className="h-8 w-8 mx-auto text-primary opacity-40 mb-2" />
+          <Calendar className="h-8 w-8 mx-auto text-primary opacity-40 mb-2" />
           <p className="text-sm font-medium">Bu filtreye uygun güncel etkinlik bulunamadı.</p>
           <Button
             variant="link"
@@ -151,25 +152,28 @@ export function HomeAgendaSection({ events }: { events: PublicEvent[] }) {
                     loading="lazy"
                   />
                 ) : (
-                  <div className="h-full w-full bg-gradient-to-br from-primary/30 via-primary/15 to-muted flex items-center justify-center">
-                    <Sparkles className="h-8 w-8 text-primary/40" />
-                  </div>
+                  <CulturalCoverPlaceholder
+                    category={EVENT_TYPE_LABELS[event.eventType] || "Etkinlik"}
+                    cityName={event.cityName || undefined}
+                    className="h-full w-full"
+                    iconSize="sm"
+                  />
                 )}
 
-                {/* Genre Badge overlay */}
-                <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
+                {/* Genre Badge overlay (max 1 pill) */}
+                <div className="absolute top-3 left-3 z-10">
                   <Badge
                     className={`${
-                      TYPE_COLORS[event.eventType] || "bg-primary text-white"
+                      TYPE_COLORS[event.eventType] || "bg-primary text-primary-foreground"
                     } border-0 text-[11px] font-bold shadow-xs`}
                   >
-                    {event.eventType.toUpperCase()}
+                    {EVENT_TYPE_LABELS[event.eventType] || event.eventType}
                   </Badge>
                 </div>
               </Link>
 
               {/* Card Body */}
-              <div className="flex flex-1 flex-col p-4 space-y-2.5">
+              <div className="flex flex-1 flex-col p-4 space-y-2">
                 {/* Meta details: Date & City */}
                 <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                   <span className="flex items-center gap-1 text-primary">
@@ -194,8 +198,9 @@ export function HomeAgendaSection({ events }: { events: PublicEvent[] }) {
 
                 {/* Venue name if available */}
                 {event.venueName && (
-                  <p className="line-clamp-1 text-xs text-muted-foreground/90 font-medium">
-                    📍 {event.venueName}
+                  <p className="inline-flex items-center gap-1 truncate text-xs text-muted-foreground/90 font-medium">
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{event.venueName}</span>
                   </p>
                 )}
 
@@ -205,15 +210,6 @@ export function HomeAgendaSection({ events }: { events: PublicEvent[] }) {
                     {event.summary || event.title}
                   </Link>
                 </p>
-
-                {/* Footer action */}
-                <Link
-                  href={eventHref}
-                  className="pt-2 border-t border-border/40 flex items-center justify-between text-xs font-bold text-primary hover:underline"
-                >
-                  <span>Detayları İncele</span>
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-                </Link>
               </div>
             </article>
             );

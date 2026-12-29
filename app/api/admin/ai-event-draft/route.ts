@@ -14,6 +14,7 @@ import { resolveArtistOrEventCover } from "@/lib/events/artist-image-resolver";
 import { isOfficialTicketingSourceUrl } from "@/lib/events/sources/passo-media";
 import { researchArtistInfoCard } from "@/lib/ai/research-artist-info";
 import { getArtistCardSettings } from "@/lib/data/site-settings";
+import type { MediaTriageMeta } from "@/lib/media/media-triage";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -115,6 +116,22 @@ export async function POST(req: NextRequest) {
         eventType: imported.event_type,
       });
 
+      const baseTriage: MediaTriageMeta = imported.mediaTriage || {
+        reviewed_at: null,
+        cover_source: coverImage ? "og" : "none",
+      };
+      const resolvedCoverSource: MediaTriageMeta["cover_source"] = !finalCover
+        ? "none"
+        : resolvedCover && resolvedCover !== coverImage
+        ? "artist"
+        : baseTriage.cover_source || "body";
+
+      const mediaTriage: MediaTriageMeta = {
+        ...baseTriage,
+        reviewed_at: null,
+        cover_source: resolvedCoverSource,
+      };
+
       return NextResponse.json({
         ...imported,
         city_slug: resolvedCity,
@@ -122,6 +139,7 @@ export async function POST(req: NextRequest) {
         source_url: sourceUrl,
         source_name: sourceName,
         artist_info_card: artistInfoCard,
+        mediaTriage,
       });
     }
 
@@ -163,6 +181,11 @@ export async function POST(req: NextRequest) {
       eventType: normalized.event_type,
     });
 
+    const mediaTriage: MediaTriageMeta = {
+      reviewed_at: null,
+      cover_source: resolvedCover ? "artist" : finalCover ? "manual" : "none",
+    };
+
     return NextResponse.json({
       ...normalized,
       city_slug: resolvedCity,
@@ -171,6 +194,7 @@ export async function POST(req: NextRequest) {
       source_name: null,
       ticket_url: null,
       artist_info_card: artistInfoCard,
+      mediaTriage,
     });
   } catch (err: any) {
     console.error("ai-event-draft error:", err);

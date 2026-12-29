@@ -6,7 +6,6 @@ import {
   BookOpen,
   Calendar,
   ChevronLeft,
-  Clock,
   Hash,
   MapPin,
   Newspaper,
@@ -90,12 +89,6 @@ function formatDate(iso: string | null) {
     month: "long",
     year: "numeric",
   });
-}
-
-function estimateReadingTime(content?: string): number {
-  if (!content) return 2;
-  const words = content.trim().split(/\s+/).length;
-  return Math.max(1, Math.ceil(words / 200));
 }
 
 export default async function TopicHubPage({ params }: Props) {
@@ -332,14 +325,7 @@ export default async function TopicHubPage({ params }: Props) {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3.5 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-2">
-                    <span>{formatDate(leadArticle.publishedAt)}</span>
-                    <span>•</span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3" aria-hidden="true" />
-                      {estimateReadingTime(leadArticle.content)} dk
-                    </span>
-                  </span>
+                  <span>{formatDate(leadArticle.publishedAt)}</span>
                   <Link
                     href={`/haber/${leadArticle.slug}`}
                     className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"

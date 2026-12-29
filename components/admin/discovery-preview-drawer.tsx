@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   BookOpen,
   Calendar,
   CalendarDays,
+  CheckCircle2,
+  Clock,
   ExternalLink,
   Layers,
   Loader2,
@@ -23,14 +27,15 @@ import {
 } from "@/lib/discovery/categories";
 import {
   bulkRejectDiscovery,
-  disaggregateDiscoveryBulletin,
-  importDiscoveryAsArticle,
-  importDiscoveryAsEvent,
-  importDiscoveryAsNews,
   rejectDiscovery,
   updateDiscoveryCategory,
 } from "@/lib/actions/discovery";
+import {
+  buildImportEditorUrl,
+  useImportQueue,
+} from "@/components/admin/import-queue-provider";
 import { getCityName } from "@/lib/cities/lookup";
+import type { SiteDuplicateMatch } from "@/lib/discovery/duplicate-guard";
 import type { AdminDiscoveryListItem } from "@/lib/data/admin-discovery";
 import { toast } from "@/lib/toast";
 
@@ -59,17 +64,23 @@ export function DiscoveryPreviewDrawer({
   onClose,
 }: DiscoveryPreviewDrawerProps) {
   const router = useRouter();
+  const { enqueueImport, getJobForDiscovery } = useImportQueue();
   const [selectedCategory, setSelectedCategory] = useState<string>(
     item?.category || "genel"
   );
   const [imgHidden, setImgHidden] = useState(false);
   const [activeAction, setActiveAction] = useState<string | null>(null);
+  const [duplicatePrompt, setDuplicatePrompt] = useState<{
+    action: "news" | "event" | "article";
+    duplicate: SiteDuplicateMatch;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     if (item) {
       setSelectedCategory(item.category || "genel");
       setImgHidden(false);
+      setDuplicatePrompt(null);
     }
   }, [item]);
 
@@ -83,6 +94,16 @@ export function DiscoveryPreviewDrawer({
   }, [item, onClose]);
 
   if (!item) return null;
+
+  const job = getJobForDiscovery(item.id);
+  const isQueueQueued = job?.status === "queued";
+  const isQueueRunning = job?.status === "running";
+  const isQueueActive = isQueueQueued || isQueueRunning;
+  const isQueueDone = job?.status === "done";
+  const queueEditorUrl =
+    isQueueDone && job?.editUrl
+      ? buildImportEditorUrl(job.editUrl, job.targetType)
+      : "";
 
   const categoryMeta = getCategoryMeta(selectedCategory, item.content_type);
   const categoryOptions = getCategoryOptionsForType(
@@ -112,65 +133,54 @@ export function DiscoveryPreviewDrawer({
   }
 
   function handleAction(
-    action: "news" | "event" | "article" | "multi" | "reject"
+    action: "news" | "event" | "article" | "multi" | "reject",
+    options?: { force?: boolean }
   ) {
     if (!item) return;
-    setActiveAction(action);
-    startTransition(async () => {
-      try {
-        if (action === "reject") {
+
+    if (action === "reject") {
+      setActiveAction(action);
+      startTransition(async () => {
+        try {
           await rejectDiscovery(item.id);
           toast.success("Keşif kaydı reddedildi");
           onClose();
           router.refresh();
-          return;
+        } catch (err) {
+          toast.error(
+            "İşlem başarısız",
+            err instanceof Error ? err.message : undefined
+          );
+        } finally {
+          setActiveAction(null);
         }
-        if (action === "multi") {
-          const res = await disaggregateDiscoveryBulletin(item.id);
-          if (!res.ok) {
-            toast.error("Bülten ayrıştırılamadı", res.error);
-            return;
-          }
-          toast.success(`${res.extractedCount} alt etkinlik ayrıştırıldı`);
-          onClose();
-          router.push("/yonetim/etkinlikler?durum=pending_review");
-          return;
-        }
+      });
+      return;
+    }
 
-        const res =
-          action === "news"
-            ? await importDiscoveryAsNews(item.id)
-            : action === "article"
-            ? await importDiscoveryAsArticle(item.id)
-            : await importDiscoveryAsEvent(item.id);
+    // Fast 0-token pre-AI duplicate warning before enqueueing
+    if (action !== "multi" && !options?.force && item.existingMatch) {
+      setDuplicatePrompt({
+        action,
+        duplicate: item.existingMatch,
+      });
+      return;
+    }
 
-        if (!res.ok) {
-          toast.error("İşlem başarısız", res.error);
-          return;
-        }
-
-        if (res.slug) {
-          onClose();
-          if (action === "news") {
-            toast.success("Haber taslağı oluşturuldu");
-            router.push(`/yonetim/haberler/${res.slug}/duzenle`);
-          } else if (action === "article") {
-            toast.success("Gezi rehberi taslağı oluşturuldu");
-            router.push(`/yonetim/yazilar/${res.slug}/duzenle`);
-          } else {
-            toast.success("Etkinlik taslağı oluşturuldu");
-            router.push(`/yonetim/etkinlikler/${res.slug}/duzenle`);
-          }
-        }
-      } catch (err) {
-        toast.error(
-          "İşlem başarısız",
-          err instanceof Error ? err.message : undefined
-        );
-      } finally {
-        setActiveAction(null);
-      }
+    const res = enqueueImport({
+      discoveryId: item.id,
+      title: item.title,
+      targetType: action,
+      force: options?.force,
     });
+
+    if (res === "duplicate_job") {
+      toast.info("Bu içerik zaten kuyrukta veya hazırlandı.");
+      return;
+    }
+
+    setDuplicatePrompt(null);
+    onClose();
   }
 
   function handleRejectDuplicates() {
@@ -298,6 +308,67 @@ export function DiscoveryPreviewDrawer({
             </div>
           </div>
 
+          {/* Existing Site Duplicate Warning */}
+          {item.status === "pending_review" && item.existingMatch && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-1.5 text-xs">
+              <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Sitede benzeri var (
+                  {item.existingMatch.matchReason === "exact_url"
+                    ? "Birebir URL"
+                    : `%${Math.round(item.existingMatch.score * 100)}`}
+                  )
+                </span>
+              </div>
+              <p className="text-muted-foreground leading-snug">
+                {item.existingMatch.title}
+              </p>
+              <Link
+                href={item.existingMatch.editUrl}
+                onClick={onClose}
+                className="inline-flex items-center gap-1 font-semibold text-amber-900 hover:underline dark:text-amber-200"
+              >
+                Mevcut İçeriği Aç →
+              </Link>
+            </div>
+          )}
+
+          {/* Live Queue Status */}
+          {job && (
+            <div className="rounded-xl border bg-muted/30 p-3 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                {isQueueRunning ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                ) : isQueueQueued ? (
+                  <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                ) : isQueueDone ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                )}
+                <span className="truncate font-semibold text-foreground">
+                  {isQueueRunning
+                    ? "Arka planda AI hazırlanıyor..."
+                    : isQueueQueued
+                    ? "Kuyrukta sırada bekliyor..."
+                    : isQueueDone
+                    ? "Taslak hazır"
+                    : job.error || "İşlem dikkat gerektiriyor"}
+                </span>
+              </div>
+              {queueEditorUrl && (
+                <Link
+                  href={queueEditorUrl}
+                  onClick={onClose}
+                  className="shrink-0 font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+                >
+                  Düzenle →
+                </Link>
+              )}
+            </div>
+          )}
+
           {/* Source Link & Instant Category Switcher */}
           <div className="space-y-3 rounded-xl border p-3.5">
             <div className="flex items-center justify-between gap-2">
@@ -378,63 +449,96 @@ export function DiscoveryPreviewDrawer({
 
         {/* Footer Action Bar */}
         {item.status === "pending_review" && (
-          <div className="border-t bg-muted/20 p-4 space-y-2">
+          <div className="border-t bg-muted/20 p-4 space-y-2.5">
+            {duplicatePrompt && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-xs">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300 mt-0.5" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-bold text-foreground">
+                      Sitede benzer bir içerik bulundu
+                    </p>
+                    <p className="text-muted-foreground line-clamp-2">
+                      {duplicatePrompt.duplicate.title}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setDuplicatePrompt(null)}
+                    className="h-7 text-[11px]"
+                  >
+                    Vazgeç
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    asChild
+                    className="h-7 text-[11px]"
+                  >
+                    <Link href={duplicatePrompt.duplicate.editUrl} onClick={onClose}>
+                      Mevcut İçeriği Aç →
+                    </Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      handleAction(duplicatePrompt.action, { force: true })
+                    }
+                    className="h-7 text-[11px] border-amber-500/40 hover:bg-amber-500/10"
+                  >
+                    Yine de Yeni Üret (AI)
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <Button
                 type="button"
                 size="sm"
-                disabled={isPending}
+                disabled={isPending || isQueueActive}
                 onClick={() => handleAction("news")}
                 className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5"
               >
-                {isPending && activeAction === "news" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Newspaper className="h-3.5 w-3.5" />
-                )}
+                <Newspaper className="h-3.5 w-3.5" />
                 Haber Yap
               </Button>
               <Button
                 type="button"
                 size="sm"
-                disabled={isPending}
+                disabled={isPending || isQueueActive}
                 onClick={() => handleAction("event")}
                 className="bg-blue-600 hover:bg-blue-700 text-white text-xs gap-1.5"
               >
-                {isPending && activeAction === "event" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <CalendarDays className="h-3.5 w-3.5" />
-                )}
+                <CalendarDays className="h-3.5 w-3.5" />
                 Etkinlik Yap
               </Button>
               <Button
                 type="button"
                 size="sm"
-                disabled={isPending}
+                disabled={isPending || isQueueActive}
                 onClick={() => handleAction("article")}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5"
               >
-                {isPending && activeAction === "article" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <BookOpen className="h-3.5 w-3.5" />
-                )}
+                <BookOpen className="h-3.5 w-3.5" />
                 Rehber Yap
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={isPending}
+                disabled={isPending || isQueueActive}
                 onClick={() => handleAction("multi")}
                 className="text-xs gap-1.5"
               >
-                {isPending && activeAction === "multi" ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Layers className="h-3.5 w-3.5 text-purple-600" />
-                )}
+                <Layers className="h-3.5 w-3.5 text-purple-600" />
                 Ayrıştır
               </Button>
             </div>
@@ -442,10 +546,13 @@ export function DiscoveryPreviewDrawer({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={isPending}
+              disabled={isPending || isQueueActive}
               onClick={() => handleAction("reject")}
               className="w-full text-xs text-rose-600 hover:bg-rose-500/10 hover:text-rose-700"
             >
+              {isPending && activeAction === "reject" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              ) : null}
               Reddet ve Kuyruktan Çıkar
             </Button>
           </div>

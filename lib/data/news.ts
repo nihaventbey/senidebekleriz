@@ -16,6 +16,7 @@ export type { NewsCategory };
 
 const NEWS_CARD_FIELDS =
   "id, title, slug, summary, cover_image, city_slug, category, source_name, source_url, is_published, is_featured, published_at, created_at, updated_at";
+const NEWS_CARD_FIELDS_WITH_VITRIN = `${NEWS_CARD_FIELDS}, vitrin_order`;
 
 export type PublicNewsArticle = {
   id: string;
@@ -37,6 +38,7 @@ export type PublicNewsArticle = {
   author?: PublicAuthorSummary | null;
   viewCount?: number;
   isFeatured: boolean;
+  vitrinOrder?: number | null;
   publishedAt: string;
   updatedAt: string;
 };
@@ -60,6 +62,7 @@ export type CulturalNewsRow = {
   view_count?: number | null;
   is_published: boolean;
   is_featured: boolean;
+  vitrin_order?: number | null;
   published_at: string | null;
   created_at: string;
   updated_at: string;
@@ -91,6 +94,13 @@ function isMissingViewCountColumnError(
   return err.code === "42703" && (err.message || "").includes("view_count");
 }
 
+function isMissingVitrinOrderColumnError(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("vitrin_order");
+}
+
 function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): PublicNewsArticle {
   return {
     id: row.id,
@@ -112,6 +122,8 @@ function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): Pub
     author: author ?? null,
     viewCount: Number(row.view_count) || 0,
     isFeatured: row.is_featured,
+    vitrinOrder:
+      typeof row.vitrin_order === "number" ? row.vitrin_order : null,
     publishedAt: row.published_at || row.created_at,
     updatedAt: row.updated_at,
   };
@@ -119,14 +131,34 @@ function mapNews(row: CulturalNewsRow, author?: PublicAuthorSummary | null): Pub
 
 export async function getFeaturedNews(limit = 4): Promise<PublicNewsArticle[]> {
   // 1. Fetch news explicitly marked as featured (Manşet) and published
-  const { data: featuredRows, error: featuredErr } = await supabaseAdmin
+  let featuredRows: CulturalNewsRow[] | null = null;
+  let featuredErr: { code?: string; message?: string } | null = null;
+
+  const withVitrinRes = await supabaseAdmin
     .from("cultural_news")
-    .select(NEWS_CARD_FIELDS)
+    .select(NEWS_CARD_FIELDS_WITH_VITRIN)
     .eq("is_published", true)
     .eq("is_featured", true)
+    .order("vitrin_order", { ascending: true, nullsFirst: false })
     .order("published_at", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(limit);
+
+  if (withVitrinRes.error && isMissingVitrinOrderColumnError(withVitrinRes.error)) {
+    const fallbackRes = await supabaseAdmin
+      .from("cultural_news")
+      .select(NEWS_CARD_FIELDS)
+      .eq("is_published", true)
+      .eq("is_featured", true)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    featuredRows = (fallbackRes.data || []) as CulturalNewsRow[];
+    featuredErr = fallbackRes.error;
+  } else {
+    featuredRows = (withVitrinRes.data || []) as CulturalNewsRow[];
+    featuredErr = withVitrinRes.error;
+  }
 
   if (featuredErr) {
     console.error("getFeaturedNews featured error:", featuredErr.message);

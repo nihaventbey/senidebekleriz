@@ -200,11 +200,15 @@ export default async function ColumnDetailPage({ params }: Props) {
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 {dateStr}
               </span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                {column.readingMinutes} dk okuma
-              </span>
+              {column.category !== "siir" && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    {column.readingMinutes} dk okuma
+                  </span>
+                </>
+              )}
             </div>
 
             <h1

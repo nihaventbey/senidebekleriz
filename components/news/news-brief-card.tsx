@@ -1,16 +1,15 @@
-import { ArrowDown, Clock, ListChecks, ListTree } from "lucide-react";
+import { ArrowDown, ListChecks, ListTree } from "lucide-react";
 import type { EditorialSection } from "@/lib/markdown-editorial";
 
 type NewsBriefCardProps = {
   keyPoints: string[];
   sections: EditorialSection[];
-  readingTimeMinutes: number;
+  readingTimeMinutes?: number;
 };
 
 export function NewsBriefCard({
   keyPoints,
   sections,
-  readingTimeMinutes,
 }: NewsBriefCardProps) {
   const hasKeyPoints = keyPoints.length > 0;
   const hasSections = sections.length >= 2;
@@ -26,19 +25,13 @@ export function NewsBriefCard({
           aria-label="Haberin kısa özeti ve öne çıkanlar"
           className="rounded-2xl border border-primary/25 border-l-4 border-l-primary bg-primary/[0.04] p-5 shadow-xs dark:bg-primary/[0.07] sm:p-6"
         >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/14 text-primary">
-                <ListChecks className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-primary sm:text-[13px]">
-                Kısa Özet · Öne Çıkanlar
-              </h2>
-            </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-background/90 px-3 py-1 text-xs font-medium text-muted-foreground ring-1 ring-border/70">
-              <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>Tamamı {readingTimeMinutes} dk</span>
+          <div className="mb-4 flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/14 text-primary">
+              <ListChecks className="h-4 w-4" aria-hidden="true" />
             </span>
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-primary sm:text-[13px]">
+              Kısa Özet · Öne Çıkanlar
+            </h2>
           </div>
 
           <ul className="space-y-3">
@@ -97,19 +90,13 @@ export function NewsBriefCard({
           aria-label="Bu haberde neler var"
           className="rounded-2xl border border-border/75 border-l-4 border-l-primary bg-muted/30 p-4 shadow-xs sm:p-5"
         >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                <ListTree className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-foreground sm:text-[13px]">
-                Bu Haberde Neler Var?
-              </h2>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-              <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>{readingTimeMinutes} dk okuma</span>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+              <ListTree className="h-4 w-4" aria-hidden="true" />
             </span>
+            <h2 className="text-xs font-extrabold uppercase tracking-[0.14em] text-foreground sm:text-[13px]">
+              Bu Haberde Neler Var?
+            </h2>
           </div>
 
           <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2">

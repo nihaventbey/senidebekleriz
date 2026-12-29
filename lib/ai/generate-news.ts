@@ -4,10 +4,13 @@ import { formatHeadingsWithHeuristics } from "@/lib/ai/format-headings";
 import {
   filterImageCandidatesBySize,
   pickCoverImageUrl,
-  resolveFallbackCulturalImage,
   type ExtractedBodyImage,
 } from "@/lib/ai/extract-page-images";
-import { uploadAndInjectInlineImages } from "@/lib/ai/inline-media";
+import {
+  buildMediaTriageCandidates,
+  type MediaTriageCoverSource,
+  type MediaTriageMeta,
+} from "@/lib/media/media-triage";
 import { normalizeCitySlug } from "@/lib/cities/lookup";
 import { detectTurkishCityInText } from "@/lib/discovery/classify-content";
 import { ensureStoredCoverImage } from "@/lib/storage/upload-image-from-url";
@@ -73,6 +76,7 @@ export type GeneratedNewsDraft = {
   cover_image?: string | null;
   inline_images?: string[];
   inline_image_count?: number;
+  mediaTriage?: MediaTriageMeta;
   city_slug?: string | null;
   source_name?: string | null;
   word_count?: number;
@@ -429,6 +433,8 @@ export async function generateNewsDraft(
   let sourceBlock = "";
   let fetchedImages: string[] = [];
   let fetchedBodyImages: ExtractedBodyImage[] = [];
+  let fetchedOgImages: string[] = [];
+  let fetchedJsonLdImages: string[] = [];
   let rawPageText = "";
   let detectedSiteName: string | undefined;
   let publishedAt: string | undefined;
@@ -449,6 +455,8 @@ export async function generateNewsDraft(
       }
 
       rawPageText = fetched.pageText || "";
+      fetchedOgImages = fetched.ogImageUrls || [];
+      fetchedJsonLdImages = fetched.jsonLdImageUrls || [];
       fetchedImages = await filterImageCandidatesBySize(fetched.imageUrls);
       fetchedBodyImages = fetched.bodyImages || [];
 
@@ -636,39 +644,41 @@ export async function generateNewsDraft(
     const newsSlug = cleanNewsSlug(sanitized.cleanTitle);
 
     const rawCoverCandidate = candidateCoverImage;
-    if (!candidateCoverImage) {
-      candidateCoverImage = await resolveFallbackCulturalImage({
-        title: sanitized.cleanTitle,
-        cityName: input.cityName || sanitized.resolvedCitySlug,
-        category: sanitized.category,
-      });
+    // Per AGENTS.md §6: never fall back to blind Wikipedia/Wikimedia auto-covers.
+    // Leave cover_image null when no verified source image exists so CulturalCoverPlaceholder renders.
+    const storedCoverImage = rawCoverCandidate
+      ? await ensureStoredCoverImage(rawCoverCandidate, "news", newsSlug)
+      : null;
+
+    let coverSource: MediaTriageCoverSource = "none";
+    if (storedCoverImage && rawCoverCandidate) {
+      if (fetchedOgImages.includes(rawCoverCandidate)) {
+        coverSource = "og";
+      } else if (fetchedJsonLdImages.includes(rawCoverCandidate)) {
+        coverSource = "jsonld";
+      } else if (input.coverImageHint && rawCoverCandidate === input.coverImageHint) {
+        coverSource = "manual";
+      } else {
+        coverSource = "body";
+      }
     }
 
-    const storedCoverImage = await ensureStoredCoverImage(
-      candidateCoverImage,
-      "news",
-      newsSlug
-    );
+    const candidates = buildMediaTriageCandidates({
+      ogUrls: fetchedOgImages,
+      jsonLdUrls: fetchedJsonLdImages,
+      bodyImages: fetchedBodyImages,
+      extraUrls: fetchedImages,
+      coverUrl: rawCoverCandidate,
+    });
 
-    const inlineMedia =
-      fetchedBodyImages.length > 0 || fetchedImages.length > 1
-        ? await uploadAndInjectInlineImages({
-            content: sanitized.cleanContent,
-            title: sanitized.cleanTitle,
-            folder: "news",
-            slug: newsSlug,
-            bodyImages: fetchedBodyImages,
-            fallbackImageUrls: fetchedImages,
-            excludeUrls: [rawCoverCandidate, storedCoverImage],
-            maxImages: 3,
-          })
-        : {
-            content: sanitized.cleanContent,
-            uploadedInlineImages: [] as string[],
-            injectedCount: 0,
-          };
+    const mediaTriage: MediaTriageMeta = {
+      reviewed_at: null,
+      cover_source: coverSource,
+      ...(candidates.length > 0 ? { candidates } : {}),
+    };
 
-    const finalContent = inlineMedia.content;
+    // Never auto-inject unverified inline images into news drafts; expose candidates in mediaTriage.
+    const finalContent = sanitized.cleanContent;
     const wordCount = countWords(finalContent);
 
     return {
@@ -681,8 +691,9 @@ export async function generateNewsDraft(
       key_points: sanitized.key_points,
       reaction_keys: sanitized.reaction_keys,
       cover_image: storedCoverImage,
-      inline_images: inlineMedia.uploadedInlineImages,
-      inline_image_count: inlineMedia.injectedCount,
+      inline_images: [],
+      inline_image_count: 0,
+      mediaTriage,
       city_slug: sanitized.resolvedCitySlug,
       source_name: sanitized.sourceName,
       word_count: wordCount,

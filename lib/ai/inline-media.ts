@@ -189,6 +189,7 @@ export type UploadAndInjectInlineImagesOptions = {
   folder: "news" | "events" | "articles";
   slug: string;
   bodyImages?: ExtractedBodyImage[];
+  /** @deprecated Non-body fallback images are never injected into Markdown body content. */
   fallbackImageUrls?: string[];
   excludeUrls?: Array<string | null | undefined>;
   maxImages: number;
@@ -213,7 +214,6 @@ export async function uploadAndInjectInlineImages(
     folder,
     slug,
     bodyImages = [],
-    fallbackImageUrls = [],
     excludeUrls = [],
     maxImages,
   } = options;
@@ -238,21 +238,12 @@ export async function uploadAndInjectInlineImages(
       .filter(Boolean)
   );
 
-  // Build candidate pool: prioritize article/event body images, keep alt text paired
+  // Build candidate pool strictly from verified article/event body images
   const candidateMap = new Map<string, InlineImageSpec>();
   for (const img of bodyImages) {
     const key = normalizeImageIdentityKey(img.url);
     if (!key || excludedKeys.has(key) || candidateMap.has(key)) continue;
     candidateMap.set(key, { url: img.url, alt: img.alt });
-  }
-
-  // Only consider fallbackImageUrls beyond index 0 when bodyImages yielded nothing
-  if (candidateMap.size === 0 && fallbackImageUrls.length > 1) {
-    for (const url of fallbackImageUrls.slice(1)) {
-      const key = normalizeImageIdentityKey(url);
-      if (!key || excludedKeys.has(key) || candidateMap.has(key)) continue;
-      candidateMap.set(key, { url });
-    }
   }
 
   const rawCandidates = [...candidateMap.values()];

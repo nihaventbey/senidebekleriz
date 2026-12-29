@@ -20,6 +20,7 @@ import { resolveContentReactionKeys } from "@/lib/reading/reactions-config";
 import { ReadingHistoryTracker } from "@/components/reading/reading-history-tracker";
 import { EditorialImageLightbox } from "@/components/reading/editorial-image-lightbox";
 import { getSiteUrl } from "@/lib/agents/site";
+import { estimateReadingMinutes } from "@/lib/reading/reading-time";
 import { buildBreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import {
   buildPageMetadataTitle,
@@ -80,10 +81,7 @@ export default async function BlogArticlePage({
   );
   const cover = parseCoverImage(coverUrl);
   const html = renderMarkdown(article.content);
-  const readingMinutes = Math.max(
-    1,
-    Math.ceil(article.content.trim().split(/\s+/).length / 200)
-  );
+  const readingMinutes = estimateReadingMinutes(article.content);
   const initialReactions = await getContentReactionCounts("article", article.id);
 
   const jsonLd = [
@@ -156,7 +154,7 @@ export default async function BlogArticlePage({
         publishedAt={article.publishedAt}
         coverUrl={coverUrl}
         citySlug={article.citySlug}
-        contentLength={article.content.length}
+        readingMinutes={readingMinutes}
       />
 
       <div className="container mx-auto px-4 py-10 md:py-12">

@@ -12,6 +12,7 @@ import { allocateUniqueNewsSlug } from "@/lib/slug/unique-slug";
 import { polishMarkdown } from "@/lib/ai/editorial";
 import { normalizeKeyPoints, normalizeTags } from "@/lib/taxonomy/tags";
 import { normalizeReactionKeys } from "@/lib/reading/reactions-config";
+import { parseMediaTriageFormValue } from "@/lib/media/media-triage";
 
 export type NewsActionResult = {
   success: boolean;
@@ -62,6 +63,11 @@ function isMissingReactionKeysColumn(err: { code?: string; message?: string } | 
   return err.code === "42703" && (err.message || "").includes("reaction_keys");
 }
 
+function isMissingMediaTriageColumn(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("media_triage");
+}
+
 async function resolveNewsAuthorSlug(authorId: string | null): Promise<string | null> {
   if (!authorId) return null;
   const { data } = await supabaseAdmin
@@ -88,6 +94,7 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
   const { tags, tagSlugs } = normalizeTags(formData.get("tags") as string | null);
   const keyPoints = normalizeKeyPoints(formData.get("key_points") as string | null);
   const reactionKeys = normalizeReactionKeys(formData.get("reaction_keys") as string | null);
+  const mediaTriage = parseMediaTriageFormValue(formData.get("media_triage"));
   const isPublished = formData.get("is_published") === "on" || formData.get("is_published") === "true";
   const isFeatured = formData.get("is_featured") === "on" || formData.get("is_featured") === "true";
 
@@ -132,6 +139,7 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
     tag_slugs: tagSlugs,
     key_points: keyPoints,
     reaction_keys: reactionKeys,
+    ...(mediaTriage !== undefined ? { media_triage: mediaTriage } : {}),
   };
 
   let { data, error } = await supabaseAdmin
@@ -139,6 +147,19 @@ export async function createNews(formData: FormData): Promise<NewsActionResult> 
     .insert(payload)
     .select("slug")
     .single();
+
+  if (error && isMissingMediaTriageColumn(error)) {
+    const { media_triage: _mt, ...withoutTriage } = payload;
+    void _mt;
+    payload = withoutTriage;
+    const retryRes = await supabaseAdmin
+      .from("cultural_news")
+      .insert(payload)
+      .select("slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
 
   if (error && isMissingReactionKeysColumn(error)) {
     const { reaction_keys: _rk, ...withoutReactions } = payload;
@@ -218,6 +239,7 @@ export async function updateNews(
   const { tags, tagSlugs } = normalizeTags(formData.get("tags") as string | null);
   const keyPoints = normalizeKeyPoints(formData.get("key_points") as string | null);
   const reactionKeys = normalizeReactionKeys(formData.get("reaction_keys") as string | null);
+  const mediaTriage = parseMediaTriageFormValue(formData.get("media_triage"));
   const isPublished = formData.get("is_published") === "on" || formData.get("is_published") === "true";
   const isFeatured = formData.get("is_featured") === "on" || formData.get("is_featured") === "true";
 
@@ -290,6 +312,7 @@ export async function updateNews(
     tag_slugs: tagSlugs,
     key_points: keyPoints,
     reaction_keys: reactionKeys,
+    ...(mediaTriage !== undefined ? { media_triage: mediaTriage } : {}),
   };
 
   let { data, error } = await supabaseAdmin
@@ -298,6 +321,20 @@ export async function updateNews(
     .eq("slug", originalSlug)
     .select("slug")
     .single();
+
+  if (error && isMissingMediaTriageColumn(error)) {
+    const { media_triage: _mt, ...withoutTriage } = payload;
+    void _mt;
+    payload = withoutTriage;
+    const retryRes = await supabaseAdmin
+      .from("cultural_news")
+      .update(payload)
+      .eq("slug", originalSlug)
+      .select("slug")
+      .single();
+    data = retryRes.data;
+    error = retryRes.error;
+  }
 
   if (error && isMissingReactionKeysColumn(error)) {
     const { reaction_keys: _rk, ...withoutReactions } = payload;

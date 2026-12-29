@@ -29,7 +29,7 @@ export default async function HomePage() {
     featuredColumns,
   ] = await Promise.all([
     getFeaturedNews(8),
-    getFeaturedEvents(8),
+    getFeaturedEvents(8, { strictFeaturedOnly: true }),
     getPublishedNews({ limit: 16 }),
     getPublishedEvents({ limit: 16 }),
     getPublishedArticles(6),

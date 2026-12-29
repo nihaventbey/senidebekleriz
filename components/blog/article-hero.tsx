@@ -4,10 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Calendar, MapPin } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, MapPin } from "lucide-react";
 import { getCityName } from "@/lib/cities/lookup";
 import { BookmarkButton } from "@/components/common/bookmark-button";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import { estimateReadingMinutes } from "@/lib/reading/reading-time";
 
 type Props = {
   id?: string;
@@ -17,7 +18,8 @@ type Props = {
   publishedAt?: string | null;
   coverUrl: string | null;
   citySlug?: string | null;
-  contentLength?: number;
+  readingMinutes?: number;
+  content?: string;
 };
 
 function formatDate(value: string | null | undefined) {
@@ -37,13 +39,17 @@ export function ArticleHero({
   publishedAt,
   coverUrl,
   citySlug,
-  contentLength = 2000,
+  readingMinutes,
+  content,
 }: Props) {
   const [imageFailed, setImageFailed] = useState(false);
   const cover = parseCoverImage(coverUrl);
   const showCover = Boolean(cover.src) && !imageFailed;
   const cityName = citySlug ? getCityName(citySlug) : null;
-  const estimatedMinutes = Math.max(2, Math.ceil(contentLength / 600));
+  const estimatedMinutes =
+    typeof readingMinutes === "number" && readingMinutes > 0
+      ? readingMinutes
+      : estimateReadingMinutes(content || "");
 
   return (
     <section className="relative overflow-hidden bg-hero-gradient py-12 sm:py-14 md:py-20">
@@ -123,16 +129,19 @@ export function ArticleHero({
             >
               Editör Yazısı
             </Badge>
-            <Badge
-              variant="outline"
-              className={`gap-1 ${
-                showCover
-                  ? "border-white/30 bg-white/10 text-white backdrop-blur-sm"
-                  : ""
-              }`}
-            >
-              ⏱️ {estimatedMinutes} dk okuma süresi
-            </Badge>
+            {estimatedMinutes >= 3 && (
+              <Badge
+                variant="outline"
+                className={`gap-1 ${
+                  showCover
+                    ? "border-white/30 bg-white/10 text-white backdrop-blur-sm"
+                    : ""
+                }`}
+              >
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {estimatedMinutes} dk okuma
+              </Badge>
+            )}
             {citySlug && cityName && (
               <Link href={`/sehir/${citySlug}`}>
                 <Badge

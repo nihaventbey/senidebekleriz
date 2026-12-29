@@ -3,6 +3,143 @@ export type ExternalMarkdownImage = {
   url: string;
 };
 
+export type MarkdownImageOccurrence = {
+  index: number;
+  alt: string;
+  url: string;
+  title?: string;
+  raw: string;
+  start: number;
+  end: number;
+};
+
+const MARKDOWN_IMAGE_MATCH_REGEX =
+  /!\[([^\]]*)\]\(([^)\s]+)(\s+"([^"]*)")?\)/g;
+
+function unwrapAngleBracketUrl(rawTarget: string): string {
+  const trimmed = rawTarget.trim();
+  if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function cleanupBlankLines(markdown: string): string {
+  return markdown
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/^\n+/, "")
+    .replace(/\n+$/, "");
+}
+
+/**
+ * Extracts all Markdown images (`![alt](url "title?")`) in document order with offsets.
+ */
+export function extractMarkdownImages(
+  markdown: string
+): MarkdownImageOccurrence[] {
+  if (!markdown) return [];
+
+  const results: MarkdownImageOccurrence[] = [];
+  const regex = new RegExp(MARKDOWN_IMAGE_MATCH_REGEX.source, "g");
+  let index = 0;
+
+  for (const match of markdown.matchAll(regex)) {
+    const start = match.index ?? -1;
+    if (start < 0) continue;
+    const raw = match[0];
+    const alt = (match[1] || "").trim();
+    const url = unwrapAngleBracketUrl(match[2] || "");
+    const title = match[4];
+
+    results.push({
+      index,
+      alt,
+      url,
+      ...(title !== undefined ? { title } : {}),
+      raw,
+      start,
+      end: start + raw.length,
+    });
+    index++;
+  }
+
+  return results;
+}
+
+/**
+ * Removes the Markdown image at the given 0-based index and collapses extra blank lines.
+ */
+export function removeMarkdownImageAtIndex(
+  markdown: string,
+  index: number
+): string {
+  if (!markdown || !Number.isInteger(index) || index < 0) return markdown;
+
+  const images = extractMarkdownImages(markdown);
+  const target = images[index];
+  if (!target) return markdown;
+
+  const before = markdown.slice(0, target.start);
+  const after = markdown.slice(target.end);
+
+  const isStandaloneLine =
+    (before === "" || /\n[ \t]*$/.test(before)) &&
+    (after === "" || /^[ \t]*\r?\n/.test(after));
+
+  let combined: string;
+  if (isStandaloneLine) {
+    const trimmedBefore = before.replace(/[ \t]*$/, "");
+    const trimmedAfter = after.replace(/^[ \t]*\r?\n/, "");
+    combined = `${trimmedBefore}${trimmedAfter}`;
+  } else {
+    combined = `${before}${after}`;
+  }
+
+  return cleanupBlankLines(combined);
+}
+
+/**
+ * Replaces the URL (and optionally alt text) of the Markdown image at the given 0-based index.
+ */
+export function replaceMarkdownImageAtIndex(
+  markdown: string,
+  index: number,
+  newUrl: string,
+  newAlt?: string
+): string {
+  if (!markdown || !Number.isInteger(index) || index < 0 || !newUrl.trim()) {
+    return markdown;
+  }
+
+  const images = extractMarkdownImages(markdown);
+  const target = images[index];
+  if (!target) return markdown;
+
+  const alt = newAlt !== undefined ? newAlt : target.alt;
+  const titleSuffix = target.title !== undefined ? ` "${target.title}"` : "";
+  const replacement = `![${alt}](${newUrl.trim()}${titleSuffix})`;
+
+  return `${markdown.slice(0, target.start)}${replacement}${markdown.slice(target.end)}`;
+}
+
+/**
+ * Removes all Markdown images from the document and cleans up adjacent blank lines.
+ */
+export function removeAllMarkdownImages(markdown: string): string {
+  if (!markdown) return markdown;
+
+  const images = extractMarkdownImages(markdown);
+  if (images.length === 0) return markdown;
+
+  let current = markdown;
+  for (let i = images.length - 1; i >= 0; i--) {
+    current = removeMarkdownImageAtIndex(current, i);
+  }
+  return cleanupBlankLines(current);
+}
+
 export function isStoredSupabaseWebpUrl(rawUrl: string): boolean {
   if (!rawUrl || typeof rawUrl !== "string") return false;
   const trimmed = rawUrl.trim();
