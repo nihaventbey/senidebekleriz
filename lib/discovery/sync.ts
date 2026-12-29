@@ -440,6 +440,12 @@ export async function discoverContent(
       }
 
       if (candidates.length === 0) {
+        if (!source.id.startsWith("virtual-")) {
+          await supabaseAdmin
+            .from("discovery_sources")
+            .update({ last_synced_at: new Date().toISOString() })
+            .eq("id", source.id);
+        }
         continue;
       }
 
