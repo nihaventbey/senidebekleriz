@@ -6,7 +6,7 @@ import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { ColumnListJsonLd } from "@/components/seo/column-jsonld";
 import { getSiteUrl } from "@/lib/agents/site";
 
-export const revalidate = 3600;
+export const revalidate = 21600;
 
 export const metadata: Metadata = {
   title: "Köşe & Dergi",

@@ -13,13 +13,18 @@ import {
   type SiteDuplicateMatch,
 } from "@/lib/discovery/duplicate-guard";
 import type {
+  ContentExpiryInfo,
   DiscoveryCategory,
   DiscoveryContentType,
   DiscoverySourceRow,
   DiscoveryStatus,
 } from "@/lib/discovery/types";
 
-export type DiscoverySortOption = "discovered" | "published" | "confidence";
+export type DiscoverySortOption =
+  | "gap_priority"
+  | "discovered"
+  | "published"
+  | "confidence";
 
 export type AdminDiscoveryListItem = {
   id: string;
@@ -43,6 +48,8 @@ export type AdminDiscoveryListItem = {
   target_public_url: string | null;
   target_deleted: boolean;
   existingMatch: SiteDuplicateMatch | null;
+  expiry_info: ContentExpiryInfo | null;
+  category_published_7d: number | null;
 };
 
 export type PaginatedDiscoveryResult = {
@@ -153,6 +160,73 @@ function sanitizePostgrestSearchTerm(raw: string): string {
   return raw.replace(/[,()\\]/g, " ").replace(/%/g, "").trim();
 }
 
+function isInvalidEnumStatusError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  return (
+    error.code === "22P02" ||
+    (typeof error.message === "string" &&
+      error.message.includes("invalid input value for enum"))
+  );
+}
+
+function parseSortTimestamp(
+  publishedAtSource?: string | null,
+  discoveredAt?: string
+): number {
+  if (publishedAtSource) {
+    const ms = Date.parse(publishedAtSource);
+    if (Number.isFinite(ms)) return ms;
+  }
+  if (discoveredAt) {
+    const ms = Date.parse(discoveredAt);
+    if (Number.isFinite(ms)) return ms;
+  }
+  return 0;
+}
+
+const UNPRIORITIZED_GAP_CATEGORIES = new Set(["", "genel", "kultur_sanat"]);
+
+export function sortDiscoveryRowsByGapPriority<
+  T extends {
+    content_type: DiscoveryContentType;
+    category?: DiscoveryCategory | null;
+    published_at_source?: string | null;
+    discovered_at: string;
+  }
+>(rows: T[], gapCountMap: Map<string, number>): T[] {
+  const getGapRank = (row: T): number => {
+    const category = row.category || "";
+    if (UNPRIORITIZED_GAP_CATEGORIES.has(category)) {
+      return Number.MAX_SAFE_INTEGER;
+    }
+    const gapKey = `${row.content_type}:${category}`;
+    const count = gapCountMap.get(gapKey);
+    if (typeof count === "number" && Number.isFinite(count)) {
+      return count;
+    }
+    return Number.MAX_SAFE_INTEGER;
+  };
+
+  return [...rows].sort((a, b) => {
+    const rankDiff = getGapRank(a) - getGapRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    return (
+      parseSortTimestamp(b.published_at_source, b.discovered_at) -
+      parseSortTimestamp(a.published_at_source, a.discovered_at)
+    );
+  });
+}
+
+function buildGapCountMap(gapStats: CategoryGapStat[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const stat of gapStats) {
+    map.set(`${stat.targetType}:${stat.category}`, stat.publishedLast7Days);
+  }
+  return map;
+}
+
 export async function getDiscoveredContentPaginated({
   status,
   contentType,
@@ -163,6 +237,7 @@ export async function getDiscoveredContentPaginated({
   sort = "discovered",
   page = 1,
   limit = 25,
+  gapStats,
 }: {
   status?: DiscoveryStatus;
   contentType?: DiscoveryContentType;
@@ -173,6 +248,7 @@ export async function getDiscoveredContentPaginated({
   sort?: DiscoverySortOption;
   page?: number;
   limit?: number;
+  gapStats?: CategoryGapStat[];
 }): Promise<PaginatedDiscoveryResult> {
   const safePage = Math.max(1, page);
   const safeLimit = Math.min(100, Math.max(10, limit));
@@ -252,6 +328,61 @@ export async function getDiscoveredContentPaginated({
     return qBuilder;
   };
 
+  if (sort === "gap_priority") {
+    const [dataRes, resolvedGapStats] = await Promise.all([
+      applyFilters(
+        supabaseAdmin
+          .from("discovered_content")
+          .select(selectCols)
+          .order("published_at_source", { ascending: false, nullsFirst: false })
+          .order("discovered_at", { ascending: false })
+          .range(0, 999)
+      ),
+      gapStats ? Promise.resolve(gapStats) : getPublishedCategoryGapStats(7),
+    ]);
+
+    if (dataRes.error) {
+      if (isInvalidEnumStatusError(dataRes.error)) {
+        return {
+          items: [],
+          totalCount: 0,
+          totalPages: 1,
+          page: safePage,
+          limit: safeLimit,
+        };
+      }
+      console.error(
+        "getDiscoveredContent gap_priority query error:",
+        dataRes.error.message
+      );
+    }
+
+    const gapCountMap = buildGapCountMap(resolvedGapStats);
+    const mappedRows = ((dataRes.data || []) as any[]).map((row) => {
+      const item = mapDiscoveryRow(row);
+      const count = item.category
+        ? gapCountMap.get(`${item.content_type}:${item.category}`)
+        : undefined;
+      item.category_published_7d =
+        typeof count === "number" && Number.isFinite(count) ? count : null;
+      return item;
+    });
+
+    const sorted = sortDiscoveryRowsByGapPriority(mappedRows, gapCountMap);
+    const total = sorted.length;
+    const totalPages = Math.ceil(total / safeLimit) || 1;
+    const sliced = sorted.slice(from, to + 1);
+    const enriched = await enrichDiscoveryItems(sliced);
+
+    return {
+      items: enriched,
+      totalCount: total,
+      totalPages,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+
   if (sort === "confidence") {
     const dataQuery = applyFilters(
       supabaseAdmin
@@ -262,6 +393,15 @@ export async function getDiscoveredContentPaginated({
     );
     const { data, error } = await dataQuery;
     if (error) {
+      if (isInvalidEnumStatusError(error)) {
+        return {
+          items: [],
+          totalCount: 0,
+          totalPages: 1,
+          page: safePage,
+          limit: safeLimit,
+        };
+      }
       console.error("getDiscoveredContent confidence query error:", error.message);
     }
 
@@ -274,10 +414,19 @@ export async function getDiscoveredContentPaginated({
       return Date.parse(b.discovered_at) - Date.parse(a.discovered_at);
     });
 
+    const gapCountMap = gapStats ? buildGapCountMap(gapStats) : null;
     const total = rows.length;
     const totalPages = Math.ceil(total / safeLimit) || 1;
-    const sliced = rows.slice(from, to + 1);
-    const enriched = await enrichDiscoveryItems(sliced.map(mapDiscoveryRow));
+    const sliced = rows.slice(from, to + 1).map((row) => {
+      const item = mapDiscoveryRow(row);
+      if (gapCountMap && item.category) {
+        const count = gapCountMap.get(`${item.content_type}:${item.category}`);
+        item.category_published_7d =
+          typeof count === "number" && Number.isFinite(count) ? count : null;
+      }
+      return item;
+    });
+    const enriched = await enrichDiscoveryItems(sliced);
 
     return {
       items: enriched,
@@ -311,6 +460,16 @@ export async function getDiscoveredContentPaginated({
   const [{ count, error: countErr }, { data, error: dataErr }] =
     await Promise.all([countQuery, dataQuery]);
 
+  if (isInvalidEnumStatusError(countErr) || isInvalidEnumStatusError(dataErr)) {
+    return {
+      items: [],
+      totalCount: 0,
+      totalPages: 1,
+      page: safePage,
+      limit: safeLimit,
+    };
+  }
+
   if (countErr) {
     console.error("getDiscoveredContent count error:", countErr.message);
   }
@@ -318,9 +477,19 @@ export async function getDiscoveredContentPaginated({
     console.error("getDiscoveredContent data error:", dataErr.message);
   }
 
+  const gapCountMap = gapStats ? buildGapCountMap(gapStats) : null;
   const total = count || 0;
   const totalPages = Math.ceil(total / safeLimit) || 1;
-  const enriched = await enrichDiscoveryItems((data || []).map(mapDiscoveryRow));
+  const mappedRows = (data || []).map((row) => {
+    const item = mapDiscoveryRow(row);
+    if (gapCountMap && item.category) {
+      const count = gapCountMap.get(`${item.content_type}:${item.category}`);
+      item.category_published_7d =
+        typeof count === "number" && Number.isFinite(count) ? count : null;
+    }
+    return item;
+  });
+  const enriched = await enrichDiscoveryItems(mappedRows);
 
   return {
     items: enriched,
@@ -435,6 +604,11 @@ function mapDiscoveryRow(row: any): AdminDiscoveryListItem {
   const rawConf = row.raw_payload?.confidence;
   const confidence =
     typeof rawConf === "number" && Number.isFinite(rawConf) ? rawConf : null;
+  const rawExpiry = row.raw_payload?.expiry_info;
+  const expiryInfo: ContentExpiryInfo | null =
+    rawExpiry && typeof rawExpiry === "object"
+      ? (rawExpiry as ContentExpiryInfo)
+      : null;
 
   return {
     id: row.id,
@@ -462,6 +636,8 @@ function mapDiscoveryRow(row: any): AdminDiscoveryListItem {
     target_public_url: null,
     target_deleted: false,
     existingMatch: null,
+    expiry_info: expiryInfo,
+    category_published_7d: null,
   };
 }
 
@@ -573,6 +749,11 @@ const GAP_RADAR_CATEGORIES: Array<{
   { category: "festival_haberleri", targetType: "news" },
   { category: "konser", targetType: "event" },
   { category: "atolye", targetType: "event" },
+  { category: "tiyatro", targetType: "event" },
+  { category: "sergi", targetType: "event" },
+  { category: "festival", targetType: "event" },
+  { category: "sinema", targetType: "event" },
+  { category: "edebiyat", targetType: "event" },
 ];
 
 export async function getPublishedCategoryGapStats(
@@ -638,7 +819,7 @@ export async function getPublishedCategoryGapStats(
       category: item.category,
       label: meta?.label || item.category,
       shortLabel: meta?.shortLabel || item.category,
-      emoji: meta?.emoji || "📰",
+      emoji: meta?.emoji || "",
       publishedLast7Days,
       pendingInDiscovery,
       targetType: item.targetType,

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import type { ExtractedDateMatch } from "@/lib/discovery/types";
 import type { MediaTriageMeta } from "@/lib/media/media-triage";
 
 export type AdminNewsListItem = {
@@ -22,6 +23,8 @@ export type AdminNewsListItem = {
   is_featured: boolean;
   published_at: string | null;
   updated_at: string;
+  time_expired_at?: string | null;
+  detected_dates?: ExtractedDateMatch[] | null;
 };
 
 export async function getAdminNewsList(statusFilter?: string): Promise<AdminNewsListItem[]> {

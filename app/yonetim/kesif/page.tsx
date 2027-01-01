@@ -61,6 +61,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
     durum === "pending_review" ||
     durum === "imported" ||
     durum === "rejected" ||
+    durum === "expired" ||
     durum === "all"
       ? durum
       : "pending_review";
@@ -78,16 +79,24 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
       : undefined;
 
   const sortBy: DiscoverySortOption =
-    sirala === "published" || sirala === "confidence" ? sirala : "discovered";
+    sirala === "discovered" ||
+    sirala === "published" ||
+    sirala === "confidence" ||
+    sirala === "gap_priority"
+      ? sirala
+      : "gap_priority";
 
   const currentPage = parseInt(sayfa || "1", 10) || 1;
   const pageSize = parseInt(limit || "25", 10) || 25;
 
   const categoryOptions = getCategoryOptionsForType(contentType);
 
-  const [facets, sources] = await Promise.all([
+  const [facets, sources, gapStats] = await Promise.all([
     getDiscoveryFacetCounts({ status, contentType }),
     getDiscoverySourcesWithDetails(),
+    activeTab === "liste"
+      ? getPublishedCategoryGapStats(7)
+      : Promise.resolve([]),
   ]);
 
   const defaultImportTarget =
@@ -134,6 +143,8 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
               ? "onay bekliyor"
               : status === "imported"
               ? "içe aktarıldı"
+              : status === "expired"
+              ? "tarihi geçmiş"
               : "reddedildi"}
           </Badge>
         ) : null
@@ -182,20 +193,18 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
     );
   }
 
-  const [paginated, gapStats] = await Promise.all([
-    getDiscoveredContentPaginated({
-      status: statusFilter === "all" ? undefined : statusFilter,
-      contentType,
-      category: kategori,
-      citySlug: sehir,
-      sourceName: kaynak,
-      q,
-      sort: sortBy,
-      page: currentPage,
-      limit: pageSize,
-    }),
-    getPublishedCategoryGapStats(7),
-  ]);
+  const paginated = await getDiscoveredContentPaginated({
+    status: statusFilter === "all" ? undefined : statusFilter,
+    contentType,
+    category: kategori,
+    citySlug: sehir,
+    sourceName: kaynak,
+    q,
+    sort: sortBy,
+    page: currentPage,
+    limit: pageSize,
+    gapStats,
+  });
 
   const lowGapStats = gapStats.filter(
     (s) => s.publishedLast7Days <= 1 && s.pendingInDiscovery > 0
@@ -210,7 +219,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
       sehir,
       kaynak,
       q,
-      sirala: sortBy !== "discovered" ? sortBy : undefined,
+      sirala: sortBy !== "gap_priority" ? sortBy : undefined,
       ...overrides,
     };
     for (const [k, v] of Object.entries(state)) {

@@ -30,7 +30,7 @@ import {
   resolveCitySlugFromTopic,
 } from "@/lib/taxonomy/tags";
 
-export const revalidate = 7200;
+export const revalidate = 86400;
 
 export async function generateStaticParams() {
   const topics = await getIndexableTopicSlugs();

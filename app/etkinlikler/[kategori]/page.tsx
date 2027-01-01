@@ -14,8 +14,8 @@ import { getCityName, isValidCitySlug } from "@/lib/cities/lookup";
 import { getSiteUrl } from "@/lib/agents/site";
 import { turkeyCities } from "@/data/turkey-cities";
 
-// 1 hour ISR caching with on-demand revalidation on publish
-export const revalidate = 3600;
+// 6 hours ISR caching with on-demand revalidation on publish
+export const revalidate = 21600;
 
 export const EVENT_CATEGORY_META: Record<
   string,

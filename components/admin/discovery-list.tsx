@@ -41,7 +41,9 @@ import {
   bulkRejectDiscovery,
   deleteAllDiscoveredContentByFilter,
   rejectDiscovery,
+  restoreExpiredDiscovery,
 } from "@/lib/actions/discovery";
+import { formatExpiredDatesSummary } from "@/lib/dates/extract-turkish-dates";
 import {
   buildImportEditorUrl,
   useImportQueue,
@@ -90,7 +92,7 @@ export function DiscoveryList({
   cityFilter,
   sourceFilter,
   searchQuery = "",
-  sortBy = "discovered",
+  sortBy = "gap_priority",
   availableCities = [],
   availableSources = [],
   totalCount,
@@ -189,7 +191,7 @@ export function DiscoveryList({
       sehir: cityFilter,
       kaynak: sourceFilter,
       q: searchQuery || undefined,
-      sirala: sortBy !== "discovered" ? sortBy : undefined,
+      sirala: sortBy !== "gap_priority" ? sortBy : undefined,
       limit: pageSize !== 25 ? String(pageSize) : undefined,
       ...updates,
     };
@@ -351,6 +353,8 @@ export function DiscoveryList({
         ? "İçe Aktarılan"
         : filter === "rejected"
         ? "Reddedilen"
+        : filter === "expired"
+        ? "Tarihi Geçmiş"
         : "Tüm Durumlar",
     ];
     if (effectiveTypeFilter) {
@@ -405,6 +409,30 @@ export function DiscoveryList({
       try {
         await rejectDiscovery(id);
         toast.success("Keşif kaydı reddedildi");
+        router.refresh();
+      } catch (error) {
+        toast.error(
+          "İşlem başarısız",
+          error instanceof Error ? error.message : undefined
+        );
+      } finally {
+        setPendingId(null);
+        setPendingAction(null);
+      }
+    });
+  }
+
+  function handleRestore(id: string) {
+    setPendingId(id);
+    setPendingAction("restore");
+    startTransition(async () => {
+      try {
+        const res = await restoreExpiredDiscovery(id);
+        if (!res.ok) {
+          toast.error("Geri alma başarısız", res.error);
+          return;
+        }
+        toast.success("Kayıt onay bekleyenlere geri alındı");
         router.refresh();
       } catch (error) {
         toast.error(
@@ -542,6 +570,19 @@ export function DiscoveryList({
                 </Link>
               </div>
             )}
+            {item.status === "expired" &&
+              (item.expiry_info?.extracted_dates?.length ? (
+                <p
+                  className="text-[11px] tabular-nums text-muted-foreground truncate"
+                  title={item.expiry_info.extracted_dates[0]?.contextSnippet}
+                >
+                  Metin tarihi: {formatExpiredDatesSummary(item.expiry_info.extracted_dates)}
+                </p>
+              ) : item.expiry_info?.reason === "stale_age" ? (
+                <p className="text-[11px] tabular-nums text-muted-foreground">
+                  14+ gün eski
+                </p>
+              ) : null)}
             {formattedSnippet && !isDuplicateSubRow && (
               <p
                 className="line-clamp-2 text-xs text-muted-foreground break-words leading-relaxed"
@@ -590,14 +631,24 @@ export function DiscoveryList({
             >
               {TYPE_LABELS[item.content_type] || item.content_type}
             </Badge>
-            {catMeta && (
-              <Badge
-                variant="outline"
-                className={`text-[10px] font-semibold whitespace-nowrap ${catMeta.badgeClass}`}
-              >
-                {catMeta.shortLabel}
-              </Badge>
-            )}
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+              {catMeta && (
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] font-semibold whitespace-nowrap ${catMeta.badgeClass}`}
+                >
+                  {catMeta.shortLabel}
+                </Badge>
+              )}
+              {item.status === "pending_review" &&
+                sortBy === "gap_priority" &&
+                item.category_published_7d !== null &&
+                item.category_published_7d <= 1 && (
+                  <span className="text-[10px] font-medium tabular-nums text-amber-700/90 dark:text-amber-400/90 whitespace-nowrap">
+                    · 7g: {item.category_published_7d} yayın
+                  </span>
+                )}
+            </div>
           </div>
         </TableCell>
         <TableCell className="overflow-hidden pr-2">
@@ -939,6 +990,23 @@ export function DiscoveryList({
                     </Badge>
                   )}
                 </div>
+              ) : item.status === "expired" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => handleRestore(item.id)}
+                  className="h-7 px-2.5 text-[11px] font-medium gap-1 text-muted-foreground hover:text-foreground"
+                  title="Onay bekleyenlere geri al"
+                >
+                  {busy && pendingAction === "restore" ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RotateCcw className="h-3 w-3" />
+                  )}
+                  <span>Geri Al</span>
+                </Button>
               ) : (
                 <Badge
                   variant="outline"
@@ -955,7 +1023,7 @@ export function DiscoveryList({
   }
 
   const hasSubFilters = Boolean(
-    searchQuery || cityFilter || sourceFilter || sortBy !== "discovered"
+    searchQuery || cityFilter || sourceFilter || sortBy !== "gap_priority"
   );
 
   return (
@@ -978,6 +1046,7 @@ export function DiscoveryList({
           >
             <option value="pending_review">Onay Bekleyen</option>
             <option value="imported">İçe Aktarılan</option>
+            <option value="expired">Tarihi Geçmiş</option>
             <option value="all">Tümü (Kilitliler Dahil)</option>
             <option value="rejected">Reddedilen</option>
           </select>
@@ -1052,7 +1121,7 @@ export function DiscoveryList({
               router.push(
                 buildUrlWithUpdates({
                   sirala:
-                    e.target.value === "discovered"
+                    e.target.value === "gap_priority"
                       ? undefined
                       : e.target.value,
                   sayfa: undefined,
@@ -1061,6 +1130,7 @@ export function DiscoveryList({
             }
             className="h-8 w-full rounded-md border bg-background px-2 text-xs"
           >
+            <option value="gap_priority">Eksik Konular Önde (Yeniden Eskiye)</option>
             <option value="discovered">Sırala: Keşif Tarihi</option>
             <option value="published">Sırala: Kaynak Tarihi</option>
             <option value="confidence">Sırala: AI Güven Skoru</option>
@@ -1178,6 +1248,8 @@ export function DiscoveryList({
               ? "Seçili filtre veya kategoride eşleşen içerik bulunamadı. Yukarıdan 'Kategori Tara' ile bu alana özel tarama yapabilirsiniz."
               : filter === "pending_review"
               ? "Onay bekleyen keşif bulunmuyor. 'Şimdi Tara' butonunu kullanarak yeni içerik çekebilirsiniz."
+              : filter === "expired"
+              ? "Tarihi geçmiş keşif kaydı bulunmuyor."
               : "Henüz keşfedilen içerik yok."}
           </p>
         </div>
