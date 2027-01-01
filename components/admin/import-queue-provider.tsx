@@ -10,7 +10,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { getTurkeyDayStartMs } from "@/lib/dates/extract-turkish-dates";
 import type { SiteDuplicateMatch } from "@/lib/discovery/duplicate-guard";
 import { toast } from "@/lib/toast";
 
@@ -78,12 +79,95 @@ type ImportQueueContextValue = {
 };
 
 const STORAGE_KEY = "sdb_admin_import_queue_v1";
+const DISMISSED_STORAGE_KEY = "sdb_admin_import_queue_dismissed_v1";
 const MAX_CONCURRENCY = 2;
 const MAX_STORED_JOBS = 50;
+const MAX_DISMISSED_IDS = 200;
+const MAX_STATUS_QUERY_IDS = 50;
 const POLL_INTERVAL_MS = 4000;
 const POLL_MAX_DURATION_MS = 90000;
+const REFRESH_THROTTLE_MS = 3000;
 
 const BLOCKING_STATUSES = new Set<ImportJobStatus>(["queued", "running", "done"]);
+
+type ResolvedDiscoveryStatusPayload = {
+  status: string;
+  entityId?: string;
+  entityType?: "news" | "event" | "article";
+  slug?: string;
+  title?: string;
+  editUrl?: string;
+  publicUrl?: string;
+  isPublished?: boolean;
+  publishedAt?: string | null;
+  hasCover?: boolean;
+  targetDeleted?: boolean;
+  updatedAt?: string;
+};
+
+function getTurkeyDayKey(): string {
+  return String(getTurkeyDayStartMs());
+}
+
+function readDismissedIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.sessionStorage.getItem(DISMISSED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as { dayKey?: unknown; ids?: unknown };
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      parsed.dayKey !== getTurkeyDayKey() ||
+      !Array.isArray(parsed.ids)
+    ) {
+      return new Set();
+    }
+    return new Set(parsed.ids.filter((id): id is string => typeof id === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDismissedIds(ids: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      DISMISSED_STORAGE_KEY,
+      JSON.stringify({
+        dayKey: getTurkeyDayKey(),
+        ids: Array.from(ids).slice(-MAX_DISMISSED_IDS),
+      })
+    );
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function addDismissedId(discoveryId: string) {
+  if (!discoveryId) return;
+  const current = readDismissedIds();
+  if (current.has(discoveryId)) return;
+  current.add(discoveryId);
+  writeDismissedIds(current);
+}
+
+function removeDismissedId(discoveryId: string) {
+  if (!discoveryId) return;
+  const current = readDismissedIds();
+  if (!current.has(discoveryId)) return;
+  current.delete(discoveryId);
+  writeDismissedIds(current);
+}
+
+function mapEntityTypeToTargetType(
+  entityType: "news" | "event" | "article" | undefined
+): "news" | "event" | "article" {
+  if (entityType === "event" || entityType === "article" || entityType === "news") {
+    return entityType;
+  }
+  return "news";
+}
 
 export function buildImportEditorUrl(
   editUrl: string,
@@ -137,10 +221,11 @@ function readStoredJobs(): ImportJob[] {
 function writeStoredJobs(jobs: ImportJob[]) {
   if (typeof window === "undefined") return;
   try {
-    const active = jobs.filter(
+    const sessionJobs = jobs.filter((j) => j.source !== "today_db");
+    const active = sessionJobs.filter(
       (j) => j.status === "queued" || j.status === "running"
     );
-    const inactive = jobs.filter(
+    const inactive = sessionJobs.filter(
       (j) => j.status !== "queued" && j.status !== "running"
     );
     const keepInactiveCount = Math.max(0, MAX_STORED_JOBS - active.length);
@@ -167,8 +252,10 @@ const ImportQueueContext = createContext<ImportQueueContextValue | null>(null);
 
 export function ImportQueueProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [completedRevision, setCompletedRevision] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const jobsRef = useRef<ImportJob[]>([]);
   const blockingIdsRef = useRef<Set<string>>(new Set());
@@ -177,16 +264,27 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
   const authToastShownRef = useRef(false);
   const hydratedRef = useRef(false);
   const unmountedRef = useRef(false);
+  const refreshInFlightRef = useRef(false);
+  const lastRefreshAtRef = useRef(0);
+  const prevPathnameRef = useRef<string | null>(null);
+  const pathnameRef = useRef(pathname);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryJobRef = useRef<(jobId: string, options?: { force?: boolean }) => void>(
     () => {}
   );
   const drainQueueRef = useRef<() => void>(() => {});
+  const runRefreshRef = useRef<(options?: { force?: boolean }) => Promise<void>>(
+    async () => {}
+  );
   const routerRef = useRef(router);
 
   useEffect(() => {
     routerRef.current = router;
   }, [router]);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   const commitJobs = useCallback((nextJobs: ImportJob[]) => {
     jobsRef.current = nextJobs;
@@ -325,6 +423,8 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
           slug?: string;
           title?: string;
           editUrl?: string;
+          publicUrl?: string;
+          isPublished?: boolean;
           extractedCount?: number;
           alreadyImported?: boolean;
           error?: string;
@@ -379,6 +479,16 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
           slug: payload.slug,
           generatedTitle: payload.title || job.title,
           editUrl,
+          publicUrl: payload.publicUrl,
+          isPublished:
+            payload.isPublished !== undefined
+              ? payload.isPublished
+              : payload.alreadyImported
+              ? undefined
+              : Boolean(job.publish),
+          hasCover: undefined,
+          targetDeleted: false,
+          source: "session",
           extractedCount: payload.extractedCount,
           alreadyImported: Boolean(payload.alreadyImported),
           error: undefined,
@@ -393,6 +503,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
         if (editUrl) {
           showCompletionToast(updatedJob, editUrl);
         }
+        void runRefreshRef.current({ force: true });
       } catch (err) {
         const message =
           err instanceof Error
@@ -468,6 +579,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
 
       haltedAuthRef.current = false;
       authToastShownRef.current = false;
+      removeDismissedId(input.discoveryId);
 
       const now = Date.now();
       const newJob: ImportJob = {
@@ -478,6 +590,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
         status: "queued",
         force: isForce,
         publish: Boolean(input.publish),
+        source: "session",
         createdAt: now,
         updatedAt: now,
       };
@@ -517,6 +630,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
 
       haltedAuthRef.current = false;
       authToastShownRef.current = false;
+      removeDismissedId(target.discoveryId);
 
       const nextList = jobsRef.current.map((job) =>
         job.id === jobId
@@ -544,11 +658,37 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
 
   const dismissJob = useCallback(
     (jobId: string) => {
+      const target = jobsRef.current.find((job) => job.id === jobId);
+      if (target && target.status === "done") {
+        addDismissedId(target.discoveryId);
+      }
       const nextList = jobsRef.current.filter((job) => job.id !== jobId);
       commitJobs(nextList);
     },
     [commitJobs]
   );
+
+  const clearErrors = useCallback(() => {
+    const removedJobs = jobsRef.current.filter(
+      (job) =>
+        job.status === "error" ||
+        job.status === "duplicate_blocked" ||
+        job.targetDeleted === true
+    );
+    if (removedJobs.length === 0) return;
+    for (const job of removedJobs) {
+      if (job.targetDeleted === true) {
+        addDismissedId(job.discoveryId);
+      }
+    }
+    const nextList = jobsRef.current.filter(
+      (job) =>
+        job.status !== "error" &&
+        job.status !== "duplicate_blocked" &&
+        job.targetDeleted !== true
+    );
+    commitJobs(nextList);
+  }, [commitJobs]);
 
   const clearFinished = useCallback(() => {
     const nextList = jobsRef.current.filter(
@@ -556,6 +696,238 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
     );
     commitJobs(nextList);
   }, [commitJobs]);
+
+  const runRefresh = useCallback(
+    async (options?: { force?: boolean }) => {
+      if (unmountedRef.current) return;
+      if (haltedAuthRef.current) return;
+      if (pathnameRef.current === "/yonetim/giris") return;
+      if (refreshInFlightRef.current) return;
+
+      const now = Date.now();
+      if (!options?.force && now - lastRefreshAtRef.current < REFRESH_THROTTLE_MS) {
+        return;
+      }
+
+      refreshInFlightRef.current = true;
+      lastRefreshAtRef.current = now;
+      if (!unmountedRef.current) {
+        setIsRefreshing(true);
+      }
+
+      try {
+        const sessionIds = Array.from(
+          new Set(
+            jobsRef.current
+              .filter(
+                (job) => job.status === "done" || job.status === "running"
+              )
+              .map((job) => job.discoveryId)
+          )
+        ).slice(0, MAX_STATUS_QUERY_IDS);
+
+        const params = new URLSearchParams({ today: "1" });
+        if (sessionIds.length > 0) {
+          params.set("ids", sessionIds.join(","));
+        }
+
+        const res = await fetch(
+          `/api/admin/discovery/import?${params.toString()}`,
+          { cache: "no-store" }
+        );
+
+        if (res.status === 401) {
+          haltedAuthRef.current = true;
+          const authNow = Date.now();
+          let authChanged = false;
+          const pausedJobs = jobsRef.current.map((job) => {
+            if (job.status === "running" || job.status === "queued") {
+              authChanged = true;
+              return {
+                ...job,
+                status: "error" as const,
+                error: "Oturum süresi doldu.",
+                updatedAt: authNow,
+              };
+            }
+            return job;
+          });
+          if (authChanged) {
+            commitJobs(pausedJobs);
+          }
+          showAuthExpiredToast();
+          return;
+        }
+
+        if (!res.ok) return;
+
+        const data = (await res.json()) as {
+          ok?: boolean;
+          statuses?: Record<string, ResolvedDiscoveryStatusPayload>;
+          todayIds?: string[];
+        };
+
+        if (!data.ok || !data.statuses) return;
+
+        const statuses = data.statuses;
+        const todayIds = Array.isArray(data.todayIds) ? data.todayIds : [];
+        const dismissedIds = readDismissedIds();
+        const canReconcileRunning = activeRequestsRef.current === 0;
+        let changed = false;
+
+        const mergedJobs = jobsRef.current.map((job) => {
+          const info = statuses[job.discoveryId];
+          if (!info) return job;
+
+          if (job.status === "running") {
+            if (canReconcileRunning && info.status === "imported") {
+              changed = true;
+              const editUrl =
+                info.editUrl ||
+                (job.targetType === "multi"
+                  ? "/yonetim/etkinlikler?durum=pending_review"
+                  : job.editUrl);
+              return {
+                ...job,
+                status: "done" as const,
+                entityId: info.entityId ?? job.entityId,
+                entityType: info.entityType ?? job.entityType ?? job.targetType,
+                slug: info.slug ?? job.slug,
+                generatedTitle: info.title || job.generatedTitle || job.title,
+                editUrl,
+                publicUrl: info.publicUrl ?? job.publicUrl,
+                isPublished: info.isPublished ?? job.isPublished,
+                publishedAt:
+                  info.publishedAt !== undefined
+                    ? info.publishedAt
+                    : job.publishedAt,
+                hasCover: info.hasCover ?? job.hasCover,
+                targetDeleted: Boolean(info.targetDeleted),
+                error: undefined,
+                updatedAt: Date.now(),
+              };
+            }
+            return job;
+          }
+
+          if (job.status !== "done") {
+            return job;
+          }
+
+          const nextEntityId = info.entityId ?? job.entityId;
+          const nextEntityType = info.entityType ?? job.entityType;
+          const nextSlug = info.slug ?? job.slug;
+          const nextGeneratedTitle = info.title || job.generatedTitle;
+          const nextEditUrl = info.editUrl || job.editUrl;
+          const nextPublicUrl =
+            info.publicUrl !== undefined ? info.publicUrl : job.publicUrl;
+          const nextIsPublished =
+            info.isPublished !== undefined ? info.isPublished : job.isPublished;
+          const nextPublishedAt =
+            info.publishedAt !== undefined ? info.publishedAt : job.publishedAt;
+          const nextHasCover =
+            info.hasCover !== undefined ? info.hasCover : job.hasCover;
+          const nextTargetDeleted = Boolean(info.targetDeleted);
+
+          if (
+            nextEntityId === job.entityId &&
+            nextEntityType === job.entityType &&
+            nextSlug === job.slug &&
+            nextGeneratedTitle === job.generatedTitle &&
+            nextEditUrl === job.editUrl &&
+            nextPublicUrl === job.publicUrl &&
+            nextIsPublished === job.isPublished &&
+            nextPublishedAt === job.publishedAt &&
+            nextHasCover === job.hasCover &&
+            nextTargetDeleted === Boolean(job.targetDeleted)
+          ) {
+            return job;
+          }
+
+          changed = true;
+          return {
+            ...job,
+            entityId: nextEntityId,
+            entityType: nextEntityType,
+            slug: nextSlug,
+            generatedTitle: nextGeneratedTitle,
+            editUrl: nextEditUrl,
+            publicUrl: nextPublicUrl,
+            isPublished: nextIsPublished,
+            publishedAt: nextPublishedAt,
+            hasCover: nextHasCover,
+            targetDeleted: nextTargetDeleted,
+          };
+        });
+
+        const existingDiscoveryIds = new Set(
+          mergedJobs.map((job) => job.discoveryId)
+        );
+        const appendedJobs: ImportJob[] = [];
+
+        for (const discoveryId of todayIds) {
+          if (
+            existingDiscoveryIds.has(discoveryId) ||
+            dismissedIds.has(discoveryId)
+          ) {
+            continue;
+          }
+          const info = statuses[discoveryId];
+          if (!info || info.status !== "imported") continue;
+
+          const targetType = mapEntityTypeToTargetType(info.entityType);
+          const parsedTs = info.updatedAt
+            ? Date.parse(info.updatedAt)
+            : info.publishedAt
+            ? Date.parse(info.publishedAt)
+            : NaN;
+          const validTs = Number.isFinite(parsedTs) ? parsedTs : Date.now();
+
+          appendedJobs.push({
+            id: `today_${discoveryId}`,
+            discoveryId,
+            title: info.title || "İçerik",
+            targetType,
+            status: "done",
+            createdAt: validTs,
+            updatedAt: validTs,
+            entityId: info.entityId,
+            entityType: info.entityType || targetType,
+            slug: info.slug,
+            generatedTitle: info.title,
+            editUrl: info.editUrl,
+            publicUrl: info.publicUrl,
+            isPublished: info.isPublished,
+            publishedAt: info.publishedAt,
+            hasCover: info.hasCover,
+            targetDeleted: Boolean(info.targetDeleted),
+            source: "today_db",
+          });
+          existingDiscoveryIds.add(discoveryId);
+        }
+
+        if (changed || appendedJobs.length > 0) {
+          commitJobs([...mergedJobs, ...appendedJobs]);
+        }
+      } catch {
+        // Ignore transient network errors during background refresh
+      } finally {
+        refreshInFlightRef.current = false;
+        if (!unmountedRef.current) {
+          setIsRefreshing(false);
+        }
+      }
+    },
+    [commitJobs, showAuthExpiredToast]
+  );
+
+  useEffect(() => {
+    runRefreshRef.current = runRefresh;
+  }, [runRefresh]);
+
+  const refreshStatuses = useCallback(async () => {
+    await runRefresh({ force: true });
+  }, [runRefresh]);
 
   const getJobForDiscovery = useCallback(
     (discoveryId: string): ImportJob | undefined => {
@@ -575,32 +947,32 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
     const stored = readStoredJobs();
     hydratedRef.current = true;
 
-    if (stored.length === 0) {
-      return () => {
-        unmountedRef.current = true;
-      };
-    }
-
     const now = Date.now();
     const reconcileDiscoveryIds: string[] = [];
 
-    const restored = stored.map((job) => {
-      if (job.status === "running") {
-        reconcileDiscoveryIds.push(job.discoveryId);
+    if (stored.length > 0) {
+      const restored = stored.map((job) => {
+        if (job.status === "running") {
+          reconcileDiscoveryIds.push(job.discoveryId);
+          return job;
+        }
+        if (job.status === "queued") {
+          return {
+            ...job,
+            status: "error" as const,
+            error: "Sayfa yenilendiği için sıradaki işlem duraklatıldı.",
+            updatedAt: now,
+          };
+        }
         return job;
-      }
-      if (job.status === "queued") {
-        return {
-          ...job,
-          status: "error" as const,
-          error: "Sayfa yenilendiği için sıradaki işlem duraklatıldı.",
-          updatedAt: now,
-        };
-      }
-      return job;
-    });
+      });
 
-    commitJobs(restored);
+      commitJobs(restored);
+    }
+
+    if (pathnameRef.current !== "/yonetim/giris") {
+      void runRefreshRef.current({ force: true });
+    }
 
     if (reconcileDiscoveryIds.length === 0) {
       return () => {
@@ -642,17 +1014,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
         if (res.ok) {
           const data = (await res.json()) as {
             ok?: boolean;
-            statuses?: Record<
-              string,
-              {
-                status: string;
-                entityId?: string;
-                entityType?: "news" | "event" | "article";
-                slug?: string;
-                title?: string;
-                editUrl?: string;
-              }
-            >;
+            statuses?: Record<string, ResolvedDiscoveryStatusPayload>;
           };
 
           const statuses = data.statuses || {};
@@ -690,6 +1052,11 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
                 slug: info.slug,
                 generatedTitle: info.title || job.title,
                 editUrl,
+                publicUrl: info.publicUrl,
+                isPublished: info.isPublished,
+                publishedAt: info.publishedAt,
+                hasCover: info.hasCover,
+                targetDeleted: Boolean(info.targetDeleted),
                 error: undefined,
                 updatedAt: currentNow,
               };
@@ -764,6 +1131,32 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
     };
   }, [commitJobs, showAuthExpiredToast, showCompletionToast]);
 
+  // Auto-refresh on route changes (throttled)
+  useEffect(() => {
+    if (prevPathnameRef.current === null) {
+      prevPathnameRef.current = pathname;
+      return;
+    }
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      if (pathname !== "/yonetim/giris") {
+        void runRefreshRef.current({ force: false });
+      }
+    }
+  }, [pathname]);
+
+  // Auto-refresh when window regains focus (throttled)
+  useEffect(() => {
+    const onFocus = () => {
+      if (pathnameRef.current === "/yonetim/giris") return;
+      void runRefreshRef.current({ force: false });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
   const activeCount = useMemo(
     () =>
       jobs.filter((job) => job.status === "queued" || job.status === "running")
@@ -771,15 +1164,12 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
     [jobs]
   );
 
-  const refreshStatuses = useCallback(async () => {}, []);
-  const clearErrors = useCallback(() => {}, []);
-
   const value = useMemo<ImportQueueContextValue>(
     () => ({
       jobs,
       activeCount,
       completedRevision,
-      isRefreshing: false,
+      isRefreshing,
       refreshStatuses,
       enqueueImport,
       retryJob,
@@ -792,6 +1182,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
       jobs,
       activeCount,
       completedRevision,
+      isRefreshing,
       refreshStatuses,
       enqueueImport,
       retryJob,
