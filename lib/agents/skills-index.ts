@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { getSiteUrl } from "@/lib/agents/site";
 
 export type AgentSkillEntry = {
   name: string;
@@ -46,9 +47,7 @@ export function buildAgentSkillsIndex(): {
   publisher: string;
   skills: AgentSkillEntry[];
 } {
-  const baseUrl =
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-    "https://senidebekleriz.com";
+  const baseUrl = getSiteUrl();
 
   const skills = SKILL_MANIFEST.map(({ dir, name, description }) => {
     const content = getSkillContent(dir);

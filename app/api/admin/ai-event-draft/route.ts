@@ -4,6 +4,7 @@ import { normalizeUrlContent } from "@/lib/ai/normalize-event";
 import { resolveFallbackCulturalImage } from "@/lib/ai/extract-page-images";
 import { getAdminUser, unauthorizedResponse } from "@/lib/auth/admin";
 import { getCityName, normalizeCitySlug } from "@/lib/cities/lookup";
+import { getSiteUrl } from "@/lib/agents/site";
 import {
   isGoogleNewsArticleUrl,
   resolvePublisherUrl,
@@ -145,7 +146,7 @@ export async function POST(req: NextRequest) {
 
     // Topic-only generation without URL
     const normalized = await normalizeUrlContent({
-      url: "https://senidebekleriz.com",
+      url: getSiteUrl(),
       pageTitle: topic,
       pageText: `${topic}${body.cityName ? ` (${body.cityName})` : ""}`,
     });
