@@ -6,7 +6,21 @@ export type DiscoverySourceType = "google_news_rss" | "rss";
 
 export type DiscoveryContentType = "news" | "event" | "article" | "unknown" | "skip";
 
-export type DiscoveryStatus = "pending_review" | "imported" | "rejected";
+export type DiscoveryStatus = "pending_review" | "imported" | "rejected" | "expired";
+
+export type ExtractedDateMatch = {
+  rawText: string;
+  isoDate: string;
+  contextSnippet: string;
+  isPast: boolean;
+};
+
+export type ContentExpiryInfo = {
+  expired_at: string;
+  reason: "text_date_past" | "event_date_past" | "stale_age";
+  latest_date_iso: string | null;
+  extracted_dates: ExtractedDateMatch[];
+};
 
 export type DiscoverySourceRow = {
   id: string;
