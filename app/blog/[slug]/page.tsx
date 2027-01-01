@@ -42,7 +42,12 @@ export async function generateMetadata({
   const { slug } = await params;
   const article = await getArticleBySlug(slug);
   if (!article) return {};
-  const cover = parseCoverImage(article.coverImage);
+  const coverUrl = resolveArticleCoverImage(
+    article.coverImage,
+    article.content,
+    article.cityCoverImage
+  );
+  const cover = parseCoverImage(coverUrl);
   const seoTitle = buildPageMetadataTitle(article.metaTitle || article.title);
   const seoDescription = formatSeoDescription(
     article.metaDescription || article.excerpt,
@@ -77,7 +82,8 @@ export default async function BlogArticlePage({
   const siteUrl = getSiteUrl();
   const coverUrl = resolveArticleCoverImage(
     article.coverImage,
-    article.content
+    article.content,
+    article.cityCoverImage
   );
   const cover = parseCoverImage(coverUrl);
   const html = renderMarkdown(article.content);

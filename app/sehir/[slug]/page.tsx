@@ -160,7 +160,8 @@ export default async function CityPage({
               fetchPriority="high"
               decoding="async"
             />
-            <div className="absolute inset-0 bg-black/65 backdrop-blur-[1px]" />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/15" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/20" />
           </>
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-primary/30 via-background to-background" />
