@@ -3,6 +3,7 @@ import { ArrowRight, MapPin } from "lucide-react";
 import type { ArticleData } from "@/lib/data/articles";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import { getCityName } from "@/lib/cities/lookup";
 
 type Props = {
   articles: ArticleData[];
@@ -34,6 +35,7 @@ export function CultureGuidesSection({ articles }: Props) {
           {articles.slice(0, 6).map((article) => {
             const cover = parseCoverImage(article.coverImage);
             const articleHref = `/blog/${article.slug}`;
+            const cityName = getCityName(article.citySlug) || article.citySlug;
             return (
               <article
                 key={article.id}
@@ -56,7 +58,7 @@ export function CultureGuidesSection({ articles }: Props) {
                   ) : (
                     <CulturalCoverPlaceholder
                       category="Gezi Rehberi"
-                      cityName={article.citySlug || undefined}
+                      cityName={cityName || undefined}
                       className="h-full w-full"
                       iconSize="md"
                     />
@@ -73,12 +75,12 @@ export function CultureGuidesSection({ articles }: Props) {
                       >
                         Gezi Rehberi
                       </Link>
-                      {article.citySlug && (
+                      {cityName && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1 capitalize">
+                          <span className="inline-flex items-center gap-1">
                             <MapPin className="h-3 w-3 text-primary" aria-hidden="true" />
-                            {article.citySlug}
+                            {cityName}
                           </span>
                         </>
                       )}

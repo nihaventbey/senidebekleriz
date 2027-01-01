@@ -19,15 +19,20 @@ type Props = {
 export default async function AdminColumnsPage({ searchParams }: Props) {
   const { durum } = await searchParams;
   const [{ columns, missingTable }, { authors }] = await Promise.all([
-    getAdminColumnsList(durum),
+    getAdminColumnsList(),
     getAdminAuthorsList(),
   ]);
+  const initialStatusFilter =
+    durum === "published" || durum === "draft" || durum === "featured"
+      ? durum
+      : "all";
 
   return (
     <AdminColumnsList
       columns={columns}
       authors={authors}
       missingTable={missingTable}
+      initialStatusFilter={initialStatusFilter}
     />
   );
 }

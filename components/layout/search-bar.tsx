@@ -25,7 +25,7 @@ export function SearchBar({
       >
         <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
         <span className="flex-1 text-muted-foreground">
-          Şehir, müze veya tarihi yer ara...
+          Haber, etkinlik, köşe yazısı veya şehir ara...
         </span>
       </button>
     );

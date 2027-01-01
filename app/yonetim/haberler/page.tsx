@@ -15,7 +15,19 @@ type Props = {
 
 export default async function AdminNewsPage({ searchParams }: Props) {
   const { durum } = await searchParams;
-  const newsList = await getAdminNewsList(durum);
+  const newsList = await getAdminNewsList();
+  const initialStatusFilter =
+    durum === "published" ||
+    durum === "draft" ||
+    durum === "featured" ||
+    durum === "expired"
+      ? durum
+      : "all";
 
-  return <AdminNewsList newsList={newsList} />;
+  return (
+    <AdminNewsList
+      newsList={newsList}
+      initialStatusFilter={initialStatusFilter}
+    />
+  );
 }

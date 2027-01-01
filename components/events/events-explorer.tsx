@@ -132,19 +132,23 @@ export function EventsExplorer({
   initialDateFilter = "all",
   showHeatmap = false,
 }: Props) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const searchParams = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(
+    () => searchParams?.get("q") ?? ""
+  );
   const [selectedType, setSelectedType] = useState<string>(initialType);
   const [selectedCity, setSelectedCity] = useState<string>(initialCity);
   const [selectedDateFilter, setSelectedDateFilter] = useState<string>(initialDateFilter);
   const [onlyFree, setOnlyFree] = useState<boolean>(false);
-  const searchParams = useSearchParams();
 
   useEffect(() => {
     if (!searchParams) return;
+    const urlQuery = searchParams.get("q");
     const urlCity = searchParams.get("sehir");
     const urlType = searchParams.get("tip") || searchParams.get("tur");
     const urlZaman = searchParams.get("zaman");
 
+    if (urlQuery !== null) setSearchQuery(urlQuery);
     if (urlCity) setSelectedCity(urlCity);
     if (urlType) setSelectedType(urlType);
     if (urlZaman) setSelectedDateFilter(urlZaman === "haftasonu" ? "haftasonu" : "all");

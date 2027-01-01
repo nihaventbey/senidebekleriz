@@ -8,7 +8,7 @@ import { Calendar, MapPin, ArrowRight } from "lucide-react";
 import type { PublicEvent } from "@/lib/data/events";
 import { CulturalCoverPlaceholder } from "@/components/ui/cultural-cover-placeholder";
 import { parseCoverImage } from "@/lib/media/cover-position";
-import { EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
+import { EVENT_TYPE_COLORS, EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
 
 const TYPE_FILTERS = [
   { key: "all", label: "Tümü" },
@@ -16,6 +16,8 @@ const TYPE_FILTERS = [
   { key: "sergi", label: "Sergi" },
   { key: "konser", label: "Konser" },
   { key: "festival", label: "Festival" },
+  { key: "sinema", label: "Sinema" },
+  { key: "atolye", label: "Atölye" },
   { key: "edebiyat", label: "İmza & Söyleşi" },
 ] as const;
 
@@ -37,13 +39,7 @@ function formatDate(iso: string | null) {
   });
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  tiyatro: "bg-purple-600/90 text-white",
-  konser: "bg-emerald-600/90 text-white",
-  sergi: "bg-blue-600/90 text-white",
-  festival: "bg-amber-600/90 text-white",
-  duyuru: "bg-indigo-600/90 text-white",
-};
+const TYPE_COLORS: Record<string, string> = EVENT_TYPE_COLORS;
 
 export function HomeAgendaSection({ events }: { events: PublicEvent[] }) {
   const [selectedType, setSelectedType] = useState<string>("all");

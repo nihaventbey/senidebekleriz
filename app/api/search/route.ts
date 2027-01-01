@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
   const pattern = `%${q}%`;
 
-  const [citiesResult, placesResult, articlesResult, eventsResult, newsResult] =
+  const [citiesResult, columnsResult, articlesResult, eventsResult, newsResult] =
     await Promise.all([
       supabaseAdmin
         .from("cities")
@@ -25,11 +25,11 @@ export async function GET(request: NextRequest) {
         .limit(5),
 
       supabaseAdmin
-        .from("places")
-        .select("name, slug, description, cities!inner(name, slug)")
-        .ilike("name", pattern)
-        .eq("is_active", true)
-        .limit(8),
+        .from("editorial_columns")
+        .select("title, slug, summary, category")
+        .ilike("title", pattern)
+        .eq("is_published", true)
+        .limit(5),
 
       supabaseAdmin
         .from("articles")
@@ -60,17 +60,12 @@ export async function GET(request: NextRequest) {
     description: c.description?.slice(0, 80) || null,
   }));
 
-  const places = (placesResult.data || []).map((p) => {
-    const city = Array.isArray(p.cities) ? p.cities[0] : p.cities;
-    return {
-      type: "place" as const,
-      name: p.name,
-      slug: p.slug,
-      citySlug: city?.slug || "",
-      cityName: city?.name || "",
-      description: p.description?.slice(0, 80) || null,
-    };
-  });
+  const columns = (columnsResult.data || []).map((col) => ({
+    type: "column" as const,
+    name: col.title,
+    slug: col.slug,
+    description: col.summary?.slice(0, 80) || col.category || null,
+  }));
 
   const articles = (articlesResult.data || []).map((a) => ({
     type: "article" as const,
@@ -94,7 +89,7 @@ export async function GET(request: NextRequest) {
   }));
 
   return NextResponse.json(
-    { results: [...cities, ...places, ...articles, ...events, ...news] },
+    { results: [...cities, ...events, ...news, ...columns, ...articles] },
     {
       headers: {
         "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",

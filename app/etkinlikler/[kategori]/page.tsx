@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getPublishedEvents } from "@/lib/data/events";
@@ -173,12 +174,14 @@ export default async function EventCategoryOrCityPage({
           </p>
         </div>
 
-        <EventsExplorer
-          initialEvents={events}
-          cities={cities}
-          initialCity={effectiveCity}
-          initialType={effectiveType}
-        />
+        <Suspense fallback={null}>
+          <EventsExplorer
+            initialEvents={events}
+            cities={cities}
+            initialCity={effectiveCity}
+            initialType={effectiveType}
+          />
+        </Suspense>
       </div>
     </div>
   );

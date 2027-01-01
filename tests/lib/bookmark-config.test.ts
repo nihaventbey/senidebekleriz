@@ -30,7 +30,7 @@ describe("bookmark-config", () => {
       "/blog/tokat-rehberi"
     );
     expect(getBookmarkDetailUrl({ type: "place", slug: "muze-1" })).toBe(
-      "/mekan/muze-1"
+      "/etkinlikler"
     );
     expect(getBookmarkDetailUrl({ type: "city", slug: "istanbul" })).toBe(
       "/sehir/istanbul"

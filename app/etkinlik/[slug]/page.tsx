@@ -21,6 +21,7 @@ import {
 import { renderMarkdown } from "@/lib/markdown";
 import { polishMarkdown } from "@/lib/ai/editorial";
 import { parseCoverImage } from "@/lib/media/cover-position";
+import { EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
 import {
   buildPageMetadataTitle,
   formatSeoDescription,
@@ -42,15 +43,7 @@ export async function generateStaticParams() {
   return events.map((e) => ({ slug: e.slug }));
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  tiyatro: "Tiyatro",
-  konser: "Konser",
-  sergi: "Sergi",
-  festival: "Festival",
-  edebiyat: "İmza Günü & Söyleşi",
-  duyuru: "Duyuru",
-  diger: "Kültür",
-};
+const TYPE_LABELS: Record<string, string> = EVENT_TYPE_LABELS;
 
 function formatDate(iso: string | null): string | null {
   if (!iso) return null;

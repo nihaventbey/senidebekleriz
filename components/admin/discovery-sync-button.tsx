@@ -224,7 +224,6 @@ export function DiscoverySyncButton({
                       }
                       className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-foreground hover:bg-muted transition-colors"
                     >
-                      <span className="text-sm leading-none">{item.emoji}</span>
                       <span className="flex-1 truncate">Sadece {item.label}</span>
                     </button>
                   ))}

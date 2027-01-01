@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import type { BrandSettings } from "@/lib/settings/branding";
 
 function getPageTitle(pathname: string): string {
-  if (pathname === "/yonetim") return "Yönetim Kokpiti";
+  if (pathname === "/yonetim") return "Yönetim Paneli";
   const match = adminNavItems.find(
     (item) =>
       item.href !== "/yonetim" &&
@@ -76,9 +76,9 @@ export function AdminShell({ children, brand }: AdminShellProps) {
                 <Menu className="h-5 w-5" />
               </button>
 
-              <h1 className="truncate text-sm font-bold tracking-tight sm:text-base">
+              <span className="truncate text-sm font-bold tracking-tight sm:text-base">
                 {pageTitle}
-              </h1>
+              </span>
             </div>
 
             {/* Right Actions */}

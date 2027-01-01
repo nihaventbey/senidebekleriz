@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import {
   VitrinManager,
@@ -231,8 +231,8 @@ export default async function AdminVitrinPage() {
         title="Ana Sayfa Vitrini"
         actions={
           <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs">
-            <Link href="/" target="_blank">
-              <ArrowLeft className="h-3.5 w-3.5" />
+            <Link href="/" target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               Ana Sayfayı Gör
             </Link>
           </Button>
