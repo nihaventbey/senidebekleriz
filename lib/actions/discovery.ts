@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/admin";
 import * as discovery from "@/lib/discovery/service";
 import type { DeleteDiscoveryFilter } from "@/lib/discovery/service";
@@ -8,6 +9,7 @@ import {
   type SiteDuplicateMatch,
 } from "@/lib/discovery/duplicate-guard";
 import type { DiscoverySourceType } from "@/lib/discovery/types";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export type DiscoveryImportActionResult =
   | { ok: true; slug: string }
@@ -31,6 +33,50 @@ export async function runDiscoverySync() {
 export async function rejectDiscovery(id: string) {
   await requireAdmin();
   return discovery.rejectDiscovery(id);
+}
+
+export async function restoreExpiredDiscovery(
+  id: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAdmin();
+  if (!id || typeof id !== "string") {
+    return { ok: false, error: "Geçersiz kayıt kimliği." };
+  }
+
+  const { data, error: fetchError } = await supabaseAdmin
+    .from("discovered_content")
+    .select("raw_payload")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchError) {
+    return { ok: false, error: fetchError.message };
+  }
+  if (!data) {
+    return { ok: false, error: "Kayıt bulunamadı." };
+  }
+
+  let nextPayload: Record<string, unknown> | null = null;
+  if (data.raw_payload && typeof data.raw_payload === "object" && !Array.isArray(data.raw_payload)) {
+    nextPayload = { ...(data.raw_payload as Record<string, unknown>) };
+    delete nextPayload.expiry_info;
+  }
+
+  const { error: updateError } = await supabaseAdmin
+    .from("discovered_content")
+    .update({
+      status: "pending_review",
+      raw_payload: nextPayload,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+
+  if (updateError) {
+    return { ok: false, error: updateError.message };
+  }
+
+  revalidatePath("/yonetim/kesif");
+  return { ok: true };
 }
 
 export async function updateDiscoveryCategory(id: string, nextCategory: string) {
