@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Menu, X, Heart } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { Logo } from "@/components/layout/logo";
 import { SearchBar } from "@/components/layout/search-bar";
 import { useSearch } from "@/components/layout/search-provider";
@@ -23,6 +23,137 @@ const navItems = [
   { href: "/blog", label: "Gezi & Rehber" },
   { href: "/sehirler", label: "81 Şehir" },
 ];
+
+function isNavItemActive(
+  href: string,
+  pathname: string | null,
+  zaman: string | null
+): boolean {
+  if (!pathname) return false;
+  if (href === "/etkinlikler?zaman=haftasonu") {
+    return pathname === "/etkinlikler" && zaman === "haftasonu";
+  }
+  if (href === "/etkinlikler") {
+    if (pathname === "/etkinlikler") return zaman !== "haftasonu";
+    return (
+      pathname.startsWith("/etkinlikler/") || pathname.startsWith("/etkinlik/")
+    );
+  }
+  if (href === "/haberler") {
+    return (
+      pathname === "/haberler" ||
+      pathname.startsWith("/haberler/") ||
+      pathname.startsWith("/haber/")
+    );
+  }
+  if (href === "/sehirler") {
+    return (
+      pathname === "/sehirler" ||
+      pathname.startsWith("/sehirler/") ||
+      pathname.startsWith("/sehir/")
+    );
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function DesktopNavLinks({
+  pathname,
+  zaman,
+  compact,
+}: {
+  pathname: string | null;
+  zaman: string | null;
+  compact: boolean;
+}) {
+  return (
+    <nav
+      aria-label="Ana menü"
+      className={cn(
+        "hidden items-center lg:flex transition-all duration-200",
+        compact ? "gap-3 xl:gap-5" : "gap-3.5 xl:gap-6"
+      )}
+    >
+      {navItems.map((item) => {
+        const active = isNavItemActive(item.href, pathname, zaman);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={cn(
+              "whitespace-nowrap text-[13px] xl:text-sm font-medium transition-colors hover:text-foreground",
+              active ? "text-primary font-semibold" : "text-muted-foreground"
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function DesktopNav({
+  pathname,
+  compact,
+}: {
+  pathname: string | null;
+  compact: boolean;
+}) {
+  const searchParams = useSearchParams();
+  const zaman = searchParams?.get("zaman") ?? null;
+  return <DesktopNavLinks pathname={pathname} zaman={zaman} compact={compact} />;
+}
+
+function MobileNavLinks({
+  pathname,
+  zaman,
+  onNavigate,
+}: {
+  pathname: string | null;
+  zaman: string | null;
+  onNavigate: () => void;
+}) {
+  return (
+    <>
+      {navItems.map((item) => {
+        const active = isNavItemActive(item.href, pathname, zaman);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={cn(
+              "block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-muted hover:text-foreground",
+              active
+                ? "bg-primary/10 text-primary font-semibold"
+                : "text-muted-foreground"
+            )}
+            onClick={onNavigate}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+function MobileNav({
+  pathname,
+  onNavigate,
+}: {
+  pathname: string | null;
+  onNavigate: () => void;
+}) {
+  const searchParams = useSearchParams();
+  const zaman = searchParams?.get("zaman") ?? null;
+  return (
+    <MobileNavLinks
+      pathname={pathname}
+      zaman={zaman}
+      onNavigate={onNavigate}
+    />
+  );
+}
 
 type HeaderProps = {
   brand?: BrandSettings;
@@ -105,33 +236,17 @@ export function Header({ brand }: HeaderProps) {
       <div className="container mx-auto flex h-14 items-center justify-between gap-2 px-3 sm:px-4">
         <Logo brand={brand} compact className="min-w-0 shrink lg:shrink-0" />
 
-        <nav
-          aria-label="Ana menü"
-          className={cn(
-            "hidden items-center lg:flex transition-all duration-200",
-            compact ? "gap-3 xl:gap-5" : "gap-3.5 xl:gap-6"
-          )}
+        <Suspense
+          fallback={
+            <DesktopNavLinks
+              pathname={pathname}
+              zaman={null}
+              compact={compact}
+            />
+          }
         >
-          {navItems.map((item) => {
-            const active =
-              pathname === item.href ||
-              (!item.href.includes("?") && pathname?.startsWith(`${item.href}/`));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "whitespace-nowrap text-[13px] xl:text-sm font-medium transition-colors hover:text-foreground",
-                  active
-                    ? "text-primary font-semibold"
-                    : "text-muted-foreground"
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+          <DesktopNav pathname={pathname} compact={compact} />
+        </Suspense>
 
         {/* Desktop Actions */}
         <div className="hidden lg:flex items-center gap-1.5 xl:gap-2 shrink-0">
@@ -211,16 +326,20 @@ export function Header({ brand }: HeaderProps) {
           />
           <div className="absolute top-14 left-0 right-0 z-50 border-b bg-background p-4 shadow-lg lg:hidden">
             <nav className="space-y-1">
-              {navItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="block rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  {item.label}
-                </Link>
-              ))}
+              <Suspense
+                fallback={
+                  <MobileNavLinks
+                    pathname={pathname}
+                    zaman={null}
+                    onNavigate={() => setMobileMenuOpen(false)}
+                  />
+                }
+              >
+                <MobileNav
+                  pathname={pathname}
+                  onNavigate={() => setMobileMenuOpen(false)}
+                />
+              </Suspense>
               <Link
                 href="/kaydedilenler"
                 className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"

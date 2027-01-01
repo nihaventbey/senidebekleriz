@@ -69,15 +69,15 @@ const BASE_METADATA: Metadata = {
     locale: "tr_TR",
     url: siteUrl,
     siteName: "Seni de Bekleriz",
-    title: "Seni de Bekleriz | Sanat, Tarih ve Kültür Rehberi",
+    title: "Seni de Bekleriz | Kültür, Sanat ve Şehir Ajandası",
     description:
-      "Türkiye'nin müzeleri, tarihi yerleri, sanat mekanları ve kültürel durakları. Sanat ve tarihe yönelen keşif platformu.",
+      "Türkiye'nin güncel kültür ve sanat haberleri, canlı etkinlik takvimi, kültür dosyaları ve 81 il şehir ajandası.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Seni de Bekleriz | Sanat, Tarih ve Kültür Rehberi",
+    title: "Seni de Bekleriz | Kültür, Sanat ve Şehir Ajandası",
     description:
-      "Türkiye'nin müzeleri, tarihi yerleri, sanat mekanları ve kültürel durakları.",
+      "Türkiye'nin güncel kültür ve sanat haberleri, canlı etkinlik takvimi, kültür dosyaları ve 81 il şehir ajandası.",
   },
   icons: {
     icon: [

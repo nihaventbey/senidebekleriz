@@ -4,15 +4,16 @@ import { CitiesExplorer } from "@/components/cities/cities-explorer";
 import { BreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 
 export const metadata: Metadata = {
-  title: "Şehirler",
+  title: "81 İl Kültür Ajandası",
   description:
-    "Türkiye'nin 81 ilinde müzeler, tarihi yerler ve sanat mekanları.",
+    "Türkiye'nin 81 ilinde güncel etkinlik ajandası, kültür haberleri ve gezi rehberleri.",
   alternates: {
     canonical: "/sehirler",
   },
   openGraph: {
-    title: "Şehirler | Türkiye Kültür ve Sanat Rehberi",
-    description: "Türkiye'nin 81 ilinde müzeler, tarihi yerler ve sanat mekanları.",
+    title: "81 İl Kültür Ajandası | Seni de Bekleriz",
+    description:
+      "Türkiye'nin 81 ilinde güncel etkinlik ajandası, kültür haberleri ve gezi rehberleri.",
     type: "website",
   },
 };

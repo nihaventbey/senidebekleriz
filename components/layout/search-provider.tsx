@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Search, MapPin, Landmark, BookOpen, Calendar, Newspaper, ArrowRight, Loader2 } from "lucide-react";
+import { Search, MapPin, Feather, BookOpen, Calendar, Newspaper, ArrowRight, Loader2 } from "lucide-react";
 
 const SEARCH_PORTAL_ID = "search-portal";
 
@@ -20,11 +20,9 @@ function getSearchPortalRoot(): HTMLElement {
 }
 
 type SearchResult = {
-  type: "city" | "place" | "article" | "event" | "news";
+  type: "city" | "column" | "article" | "event" | "news";
   name: string;
   slug: string;
-  citySlug?: string;
-  cityName?: string;
   description?: string;
 };
 
@@ -99,12 +97,8 @@ function SearchOverlay({
     onClose();
     if (result.type === "city") {
       router.push(`/sehir/${result.slug}`);
-    } else if (result.type === "place") {
-      if (result.citySlug) {
-        router.push(`/sehir/${result.citySlug}#kultur-miras`);
-      } else {
-        router.push(`/sehirler`);
-      }
+    } else if (result.type === "column") {
+      router.push(`/kose/${result.slug}`);
     } else if (result.type === "article") {
       router.push(`/blog/${result.slug}`);
     } else if (result.type === "event") {
@@ -137,7 +131,7 @@ function SearchOverlay({
           <input
             ref={inputRef}
             type="text"
-            placeholder="Şehir, müze veya tarihi yer ara..."
+            placeholder="Haber, etkinlik, köşe yazısı veya şehir ara..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -183,7 +177,7 @@ function SearchOverlay({
                   >
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                       {result.type === "city" && <MapPin className="h-5 w-5 text-primary" />}
-                      {result.type === "place" && <Landmark className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
+                      {result.type === "column" && <Feather className="h-5 w-5 text-amber-600 dark:text-amber-400" />}
                       {result.type === "article" && <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />}
                       {result.type === "event" && <Calendar className="h-5 w-5 text-purple-600 dark:text-purple-400" />}
                       {result.type === "news" && <Newspaper className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />}
@@ -195,13 +189,13 @@ function SearchOverlay({
                       <p className="truncate text-xs text-muted-foreground">
                         {result.type === "city"
                           ? "Şehir"
+                          : result.type === "column"
+                          ? "Köşe Yazısı"
                           : result.type === "article"
                           ? "Gezi Rehberi"
                           : result.type === "event"
                           ? "Etkinlik"
-                          : result.type === "news"
-                          ? "Kültür Haberi"
-                          : result.cityName || "Kültür Mekanı"}
+                          : "Kültür Haberi"}
                         {result.description &&
                           ` · ${result.description.slice(0, 60)}`}
                       </p>

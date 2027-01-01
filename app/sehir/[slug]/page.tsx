@@ -16,10 +16,11 @@ import {
 import { getCityBySlug, getAllCities } from "@/lib/data/cities";
 import { getCityCultureData } from "@/lib/data/city-culture";
 import { AdBanner } from "@/components/ads/ad-banner";
-import { getCityGuidePage } from "@/lib/data/pages";
 import { getCityArticle } from "@/lib/data/articles";
 import { getPublishedEvents } from "@/lib/data/events";
 import { getPublishedNews } from "@/lib/data/news";
+import { EVENT_TYPE_LABELS } from "@/lib/taxonomy/event-types";
+import { NEWS_CATEGORY_LABELS } from "@/lib/taxonomy/news-categories";
 import { JsonLd } from "@/components/seo/json-ld";
 import { buildBreadcrumbsJsonLd } from "@/components/seo/breadcrumbs-jsonld";
 import { CityQuickNav } from "@/components/cities/city-quick-nav";
@@ -92,9 +93,8 @@ export default async function CityPage({
     .filter((c) => c.region === city.region && c.slug !== city.slug)
     .map((c) => c.slug);
 
-  const [cityArticle, cityGuidePage, cityEvents, cityNews] = await Promise.all([
+  const [cityArticle, cityEvents, cityNews] = await Promise.all([
     getCityArticle(slug),
-    getCityGuidePage(slug),
     getPublishedEvents({ citySlug: slug, limit: 12 }),
     getPublishedNews({ citySlug: slug, limit: 6 }),
   ]);
@@ -109,7 +109,7 @@ export default async function CityPage({
       : Promise.resolve([]),
   ]);
 
-  const hasGuide = Boolean(cityArticle || cityGuidePage);
+  const hasGuide = Boolean(cityArticle);
   const cultureData = getCityCultureData(slug, city.name);
   const cityCover = parseCoverImage(city.coverImage);
 
@@ -270,8 +270,8 @@ export default async function CityPage({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <Badge variant="secondary" className="text-[10px] capitalize">
-                          {event.eventType}
+                        <Badge variant="secondary" className="text-[10px]">
+                          {EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}
                         </Badge>
                         {event.cityName && event.citySlug !== city.slug && (
                           <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">
@@ -379,7 +379,7 @@ export default async function CityPage({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                          {item.category}
+                          {NEWS_CATEGORY_LABELS[item.category] ?? item.category}
                         </span>
                         {item.cityName && item.citySlug !== city.slug && (
                           <Badge variant="outline" className="text-[9px] py-0 px-1 border-muted-foreground/30">

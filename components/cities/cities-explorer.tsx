@@ -12,6 +12,7 @@ import {
   pickCityHeroMosaic,
 } from "@/components/explorer/explorer-hero-section";
 import { TURKEY_REGIONS } from "@/lib/cities/regions";
+import { parseCoverImage } from "@/lib/media/cover-position";
 
 export type CityListItem = {
   slug: string;
@@ -29,14 +30,16 @@ function normalizeText(value: string) {
 }
 
 function CityCard({ city }: { city: CityListItem }) {
+  const cover = parseCoverImage(city.coverImage);
   return (
     <Link href={`/sehir/${city.slug}`}>
       <Card className="card-hover h-full overflow-hidden border-border/60">
-        {city.coverImage ? (
+        {cover.src ? (
           <div className="relative h-36 w-full overflow-hidden">
             <img
-              src={city.coverImage}
+              src={cover.src}
               alt=""
+              style={{ objectPosition: cover.objectPosition }}
               className="h-full w-full object-cover"
               loading="lazy"
             />
@@ -59,7 +62,7 @@ function CityCard({ city }: { city: CityListItem }) {
             </div>
           </CardHeader>
         )}
-        <CardContent className={city.coverImage ? "pt-4" : ""}>
+        <CardContent className={cover.src ? "pt-4" : ""}>
           <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">
             {city.description}
           </p>
@@ -113,9 +116,9 @@ export function CitiesExplorer({ cities }: Props) {
     <div>
       <ExplorerHeroSection
         mosaicImages={heroMosaic}
-        badge="81 İl · Kültür Rehberi"
+        badge="81 İl · Kültür Ajandası"
         title="Türkiye'nin Şehirlerini Keşfet"
-        description={`Müzeler, tarihi yerler ve sanat mekanlarıyla ${cities.length} ili gezmeye başla.`}
+        description="Türkiye'nin 81 ilinde güncel etkinlik ajandası, kültür haberleri ve gezi rehberleri."
       >
         <div className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />

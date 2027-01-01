@@ -29,7 +29,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     name: "Seni de Bekleriz",
     short_name: "SeniDeBekleriz",
     description:
-      "Türkiye'nin müzeleri, tarihi yerleri ve sanat mekanlarını keşfedin.",
+      "Türkiye'nin güncel kültür ve sanat haberleri, canlı etkinlik takvimi, kültür dosyaları ve 81 il şehir ajandası.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",
