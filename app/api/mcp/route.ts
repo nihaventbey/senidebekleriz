@@ -10,7 +10,7 @@ const TOOLS = [
   {
     name: "search",
     description:
-      "Search Turkish cities and cultural places (museums, historic sites, art venues).",
+      "Search Turkish cities, cultural news, events, and travel guides.",
     inputSchema: {
       type: "object",
       properties: {
@@ -20,18 +20,13 @@ const TOOLS = [
     },
   },
   {
-    name: "list_places",
-    description: "List cultural places with optional city and category filters.",
+    name: "list_cities",
+    description:
+      "List active Turkish cities with their cultural agenda URLs.",
     inputSchema: {
       type: "object",
       properties: {
-        city: { type: "string", description: "City slug, e.g. istanbul" },
-        category: {
-          type: "string",
-          description: "Category slug: muzeler, tarihi-yer, sanat-mekanlari, parklar",
-        },
-        page: { type: "integer", minimum: 1 },
-        limit: { type: "integer", minimum: 1, maximum: 50 },
+        limit: { type: "integer", minimum: 1, maximum: 81 },
       },
     },
   },
@@ -76,16 +71,20 @@ async function callTool(
     return res.json();
   }
 
-  if (name === "list_places") {
-    const params = new URLSearchParams();
-    if (args.city) params.set("city", String(args.city));
-    if (args.category) params.set("category", String(args.category));
-    if (args.page) params.set("page", String(args.page));
-    if (args.limit) params.set("limit", String(args.limit));
-    const res = await fetch(`${origin}/api/places?${params}`, {
-      headers: { Accept: "application/json" },
-    });
-    return res.json();
+  if (name === "list_cities") {
+    const supabase = await createClient();
+    const limit = Math.min(81, Math.max(1, Number(args.limit ?? 81) || 81));
+    const { data, error } = await supabase
+      .from("cities")
+      .select("name, slug, description")
+      .eq("is_active", true)
+      .order("name", { ascending: true })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return (data || []).map((row) => ({
+      ...row,
+      url: absoluteUrl(`/sehir/${row.slug}`),
+    }));
   }
 
   if (name === "list_latest_news") {

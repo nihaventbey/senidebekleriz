@@ -105,7 +105,7 @@ export const BOOKMARK_TYPE_CONFIG: Record<BookmarkType, BookmarkTypeProfile> = {
     addLabel: "Ajandama Ekle",
     addedToast: "Mekân ajandanıza kaydedildi.",
     removedToast: "Mekân ajandanızdan çıkarıldı.",
-    detailPath: (slug) => `/mekan/${slug}`,
+    detailPath: () => "/etkinlikler",
   },
   city: {
     type: "city",

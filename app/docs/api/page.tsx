@@ -19,8 +19,8 @@ export default function ApiDocsPage() {
         Public API Documentation
       </h1>
       <p className="mt-4 text-muted-foreground">
-        Read-only endpoints for discovering Turkish museums, historic sites, and
-        cultural venues. Machine discovery via{" "}
+        Read-only endpoints for discovering Turkish cultural news, live events,
+        and 81-province city agendas. Machine discovery via{" "}
         <a href={catalogUrl} className="text-primary underline">
           API catalog
         </a>{" "}
@@ -34,32 +34,24 @@ export default function ApiDocsPage() {
       <section id="search" className="mt-10 scroll-mt-24">
         <h2 className="text-xl font-semibold">GET /api/search</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Search cities and places. Requires <code>q</code> (min. 2 characters).
+          Search cities, cultural news, events, and travel guides. Requires{" "}
+          <code>q</code> (min. 2 characters).
         </p>
         <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">
-          {`GET /api/search?q=ayasofya`}
+          {`GET /api/search?q=tiyatro`}
         </pre>
       </section>
 
-      <section id="places" className="mt-10 scroll-mt-24">
-        <h2 className="text-xl font-semibold">GET /api/places</h2>
+      <section id="mcp" className="mt-10 scroll-mt-24">
+        <h2 className="text-xl font-semibold">GET / POST /api/mcp</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          List places. Optional filters: <code>city</code>,{" "}
-          <code>category</code>, <code>page</code>, <code>limit</code> (max 50).
+          MCP endpoint exposing <code>search</code>, <code>list_cities</code>,{" "}
+          <code>list_latest_news</code>, and <code>list_upcoming_events</code>{" "}
+          tools.
         </p>
         <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">
-          {`GET /api/places?city=istanbul&category=muzeler&limit=10`}
-        </pre>
-      </section>
-
-      <section id="place-image" className="mt-10 scroll-mt-24">
-        <h2 className="text-xl font-semibold">GET /api/place-image</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Resolve a cover image URL. Requires <code>placeName</code>; optional{" "}
-          <code>cityName</code>, <code>wikidataId</code>.
-        </p>
-        <pre className="mt-4 overflow-x-auto rounded-lg bg-muted p-4 text-sm">
-          {`GET /api/place-image?placeName=Ayasofya&cityName=İstanbul`}
+          {`POST /api/mcp
+{ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_upcoming_events", "arguments": { "city": "istanbul", "limit": 10 } } }`}
         </pre>
       </section>
 
