@@ -12,6 +12,7 @@ import {
   BookOpen,
   CalendarDays,
   Feather,
+  ListChecks,
   Radar,
   Paintbrush,
   Newspaper,
@@ -61,6 +62,7 @@ export const adminNavSections: NavSection[] = [
     title: "Keşif & Radar",
     items: [
       { href: "/yonetim/kesif", label: "İçerik Keşfi (AI)", icon: Radar },
+      { href: "/yonetim/kuyruk", label: "İçerik Kuyruğu", icon: ListChecks },
     ],
   },
   {
