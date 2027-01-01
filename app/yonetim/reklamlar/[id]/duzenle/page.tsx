@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { updateAdPlacement, deleteAdPlacement } from "@/lib/actions/admin";
 import { getAdminAdPlacementById } from "@/lib/data/admin";
 import { AdPlacementForm } from "@/components/admin/ad-placement-form";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
+import { ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Reklam Birimi Düzenle",
@@ -35,12 +36,10 @@ export default async function EditAdPlacementPage({
             Reklam Birimi Düzenle
           </h1>
         </div>
-        <form action={deleteAdPlacement.bind(null, placement.id)}>
-          <Button type="submit" variant="destructive" size="sm">
-            <Trash2 className="mr-2 h-4 w-4" />
-            Sil
-          </Button>
-        </form>
+        <ConfirmDeleteButton
+          action={deleteAdPlacement.bind(null, placement.id)}
+          confirmMessage={`"${placement.name}" reklam birimini kalıcı olarak silmek istediğinize emin misiniz?`}
+        />
       </div>
 
       <AdPlacementForm

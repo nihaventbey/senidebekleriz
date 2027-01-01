@@ -85,11 +85,6 @@ export function AdSenseReadiness({
       statusText: stats.hasAdsTxt ? "Tanımlı" : "Eksik",
     },
     {
-      label: "Site haritası & şema",
-      passed: stats.sitemapExcludesThinPlaces,
-      statusText: stats.sitemapExcludesThinPlaces ? "Aktif" : "Eksik",
-    },
-    {
       label: "Search Console",
       passed: stats.hasSiteVerification,
       statusText: stats.hasSiteVerification ? "Doğrulandı" : "Bekliyor",

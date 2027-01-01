@@ -16,7 +16,9 @@ import {
   Clock,
   Compass,
   ExternalLink,
+  Feather,
   Layers,
+  ListChecks,
   Loader2,
   MapPin,
   Newspaper,
@@ -24,6 +26,7 @@ import {
   Plus,
   RotateCcw,
   Send,
+  Star,
   UserPlus,
   X,
 } from "lucide-react";
@@ -40,7 +43,6 @@ import type {
   AdminDashboardStats,
   ContentReadinessStats,
 } from "@/lib/data/admin-stats";
-import type { ContentGaps } from "@/lib/data/content-gaps";
 import type { AdminDiscoveryListItem } from "@/lib/data/admin-discovery";
 import { rejectDiscovery } from "@/lib/actions/discovery";
 import { triggerAutopilotAction } from "@/lib/actions/autopilot";
@@ -49,7 +51,6 @@ import { toast } from "@/lib/toast";
 type CockpitProps = {
   stats: AdminDashboardStats;
   readiness: ContentReadinessStats;
-  gaps: ContentGaps;
   pendingDiscoveries: AdminDiscoveryListItem[];
   submissionSummary?: {
     newCount: number;
@@ -618,6 +619,34 @@ export function DashboardCockpit({
           </div>
         </Link>
       </section>
+
+      {/* Quick Editorial Shortcuts */}
+      <nav
+        aria-label="Hızlı erişim"
+        className="flex flex-wrap items-center gap-2"
+      >
+        <Link
+          href="/yonetim/kose"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          <Feather className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>Köşe Yazıları</span>
+        </Link>
+        <Link
+          href="/yonetim/vitrin"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          <Star className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>Vitrin Sıralaması</span>
+        </Link>
+        <Link
+          href="/yonetim/kuyruk"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          <ListChecks className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>İçerik Kuyruğu</span>
+        </Link>
+      </nav>
 
       {/* 2-Column Monitoring Workspace (8 / 4) */}
       <div className="grid gap-5 xl:grid-cols-12 items-start">

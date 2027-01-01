@@ -67,22 +67,25 @@ import type {
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
+type ColumnStatusFilter = "all" | "published" | "draft" | "featured";
+
 type Props = {
   columns: AdminColumnListItem[];
   authors: AdminAuthorItem[];
   missingTable?: boolean;
+  initialStatusFilter?: ColumnStatusFilter;
 };
 
 export function AdminColumnsList({
   columns,
   authors,
   missingTable = false,
+  initialStatusFilter = "all",
 }: Props) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "published" | "draft" | "featured"
-  >("all");
+  const [statusFilter, setStatusFilter] =
+    useState<ColumnStatusFilter>(initialStatusFilter);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [authorFilter, setAuthorFilter] = useState<string>("all");
   const [pendingId, setPendingId] = useState<string | null>(null);

@@ -9,9 +9,10 @@ import { updateCity, deleteCity } from "@/lib/actions/admin";
 import { getAdminCityBySlug } from "@/lib/data/admin";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { CityDescriptionField } from "@/components/admin/city-description-field";
-import { CoverImageField } from "@/components/admin/cover-image-field";
+import { CityCoverImageInput } from "@/components/admin/city-cover-image-input";
+import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
 import { MetaFields } from "@/components/admin/meta-fields";
-import { ArrowLeft, Trash2, AlertTriangle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Şehir Düzenle",
@@ -39,12 +40,10 @@ export default async function EditCityPage({
           </Button>
           <h1 className="text-3xl font-bold tracking-tight">Şehir Düzenle</h1>
         </div>
-        <form action={deleteCity.bind(null, city.id)}>
-          <Button type="submit" variant="destructive" size="sm">
-            <Trash2 className="mr-2 h-4 w-4" />
-            Sil
-          </Button>
-        </form>
+        <ConfirmDeleteButton
+          action={deleteCity.bind(null, city.id)}
+          confirmMessage={`"${city.name}" şehrini kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.`}
+        />
       </div>
 
       <form
@@ -76,12 +75,9 @@ export default async function EditCityPage({
           descriptionSource={city.description_source}
         />
 
-        <CoverImageField
+        <CityCoverImageInput
           defaultValue={city.cover_image}
-          source={city.cover_image_source}
-          folder="cities"
           slug={city.slug}
-          wikimediaSuggest
         />
 
         <MetaFields

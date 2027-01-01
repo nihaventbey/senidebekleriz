@@ -65,8 +65,12 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
     durum === "all"
       ? durum
       : "pending_review";
-  const status: DiscoveryStatus =
-    statusFilter === "all" ? "pending_review" : statusFilter;
+  const allStatuses: DiscoveryStatus[] = [
+    "pending_review",
+    "imported",
+    "rejected",
+    "expired",
+  ];
 
   // Default to "news" when `tip` is omitted so 1:1 news subcategories load immediately;
   // explicit `tip=all` views all types together.
@@ -92,7 +96,50 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
   const categoryOptions = getCategoryOptionsForType(contentType);
 
   const [facets, sources, gapStats] = await Promise.all([
-    getDiscoveryFacetCounts({ status, contentType }),
+    statusFilter === "all"
+      ? Promise.all(
+          allStatuses.map((s) =>
+            getDiscoveryFacetCounts({ status: s, contentType })
+          )
+        ).then((results) => {
+          const byCategory: Record<string, number> = {};
+          const cityMap = new Map<string, number>();
+          const sourceMap = new Map<string, number>();
+          const typeCounts = { all: 0, news: 0, event: 0, article: 0 };
+          let total = 0;
+
+          for (const res of results) {
+            total += res.total;
+            typeCounts.all += res.typeCounts.all;
+            typeCounts.news += res.typeCounts.news;
+            typeCounts.event += res.typeCounts.event;
+            typeCounts.article += res.typeCounts.article;
+
+            for (const [k, v] of Object.entries(res.byCategory)) {
+              byCategory[k] = (byCategory[k] || 0) + v;
+            }
+            for (const c of res.cities) {
+              cityMap.set(c.slug, (cityMap.get(c.slug) || 0) + c.count);
+            }
+            for (const s of res.sources) {
+              sourceMap.set(s.name, (sourceMap.get(s.name) || 0) + s.count);
+            }
+          }
+
+          return {
+            total,
+            typeCounts,
+            byCategory,
+            cities: Array.from(cityMap.entries())
+              .map(([slug, count]) => ({ slug, count }))
+              .sort((a, b) => b.count - a.count),
+            sources: Array.from(sourceMap.entries())
+              .map(([name, count]) => ({ name, count }))
+              .sort((a, b) => b.count - a.count)
+              .slice(0, 40),
+          };
+        })
+      : getDiscoveryFacetCounts({ status: statusFilter, contentType }),
     getDiscoverySourcesWithDetails(),
     activeTab === "liste"
       ? getPublishedCategoryGapStats(7)
@@ -139,11 +186,13 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
         facets.typeCounts.all > 0 ? (
           <Badge variant="secondary" className="text-xs font-semibold">
             {facets.typeCounts.all.toLocaleString("tr-TR")}{" "}
-            {status === "pending_review"
+            {statusFilter === "all"
+              ? "toplam kayıt"
+              : statusFilter === "pending_review"
               ? "onay bekliyor"
-              : status === "imported"
+              : statusFilter === "imported"
               ? "içe aktarıldı"
-              : status === "expired"
+              : statusFilter === "expired"
               ? "tarihi geçmiş"
               : "reddedildi"}
           </Badge>
@@ -350,7 +399,7 @@ export default async function AdminDiscoveryPage({ searchParams }: Props) {
       {/* Layer 3: Compact Operations Bar + Discovery Table */}
       <DiscoveryList
         items={paginated.items}
-        filter={status}
+        filter={statusFilter}
         typeFilter={selectedTipParam}
         categoryFilter={kategori}
         cityFilter={sehir}

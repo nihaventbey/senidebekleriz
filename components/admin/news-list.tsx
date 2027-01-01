@@ -51,16 +51,21 @@ import { AdminTableToolbar } from "@/components/admin/data-table/admin-table-too
 import { AdminBulkActionBar } from "@/components/admin/data-table/admin-bulk-action-bar";
 import { AdminContentPreviewDrawer } from "@/components/admin/data-table/admin-content-preview-drawer";
 
+type NewsStatusFilter = "all" | "published" | "draft" | "featured" | "expired";
+
 type Props = {
   newsList: AdminNewsListItem[];
+  initialStatusFilter?: NewsStatusFilter;
 };
 
-export function AdminNewsList({ newsList }: Props) {
+export function AdminNewsList({
+  newsList,
+  initialStatusFilter = "all",
+}: Props) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<
-    "all" | "published" | "draft" | "featured" | "expired"
-  >("all");
+  const [statusFilter, setStatusFilter] =
+    useState<NewsStatusFilter>(initialStatusFilter);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);

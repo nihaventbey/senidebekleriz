@@ -273,7 +273,7 @@ export function DiscoverySourcesPanel({ sources }: DiscoverySourcesPanelProps) {
               <option value="">Otomatik (AI)</option>
               {SOURCE_CATEGORY_CHOICES.map((c) => (
                 <option key={c.value} value={c.value}>
-                  {c.emoji} {c.shortLabel}
+                  {c.shortLabel}
                 </option>
               ))}
             </select>
@@ -396,7 +396,7 @@ export function DiscoverySourcesPanel({ sources }: DiscoverySourcesPanelProps) {
                     </select>
                     {catMeta && !src.default_category && (
                       <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                        Otomatik öneri: {catMeta.emoji} {catMeta.shortLabel}
+                        Otomatik öneri: {catMeta.shortLabel}
                       </span>
                     )}
                   </TableCell>
