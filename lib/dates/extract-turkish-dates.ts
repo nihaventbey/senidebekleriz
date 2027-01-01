@@ -257,8 +257,9 @@ export function extractTurkishDatesFromText(
   }
 
   // 5. Named Turkish date with optional year & suffix: "15 Aralık 2026", "30 Aralık'a kadar", "25 Aralık'ta"
+  // Order longer deadline alternatives ("a kadar", "e kadar", "tarihine kadar") before short suffixes ("a", "e").
   const namedDateRe = new RegExp(
-    `\\b(\\d{1,2})\\s+(${MONTH_PATTERN})(?:\\s+(\\d{4}))?(?:['’]?(?:a|e|ya|ye|da|de|ta|te|dan|den|tan|ten|a\\s+kadar|e\\s+kadar|tarihine\\s+kadar|kadar))?`,
+    `\\b(\\d{1,2})\\s+(${MONTH_PATTERN})(?:\\s+(\\d{4}))?(?:['’]?(?:a\\s+kadar|e\\s+kadar|tarihine\\s+kadar|kadar|dan|den|tan|ten|ya|ye|da|de|ta|te|a|e))?`,
     "gi"
   );
   for (const m of clean.matchAll(namedDateRe)) {

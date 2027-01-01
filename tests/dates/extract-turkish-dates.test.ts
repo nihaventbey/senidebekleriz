@@ -83,8 +83,7 @@ describe("extractTurkishDatesFromText", () => {
       { now }
     );
     expect(matches).toHaveLength(1);
-    // Note: namedDateRe lists `a|e` before `a\s+kadar|e\s+kadar`, so rawText currently captures "30 Aralık'a"
-    expect(matches[0].rawText).toBe("30 Aralık'a");
+    expect(matches[0].rawText).toBe("30 Aralık'a kadar");
     expect(matches[0].isoDate).toBe("2026-12-30T20:59:59.999Z");
     expect(matches[0].isPast).toBe(false);
   });
