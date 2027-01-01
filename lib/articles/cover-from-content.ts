@@ -6,8 +6,8 @@ export function resolveArticleCoverImage(
   cityCoverImage?: string | null
 ): string | null {
   if (coverImage?.trim()) return coverImage.trim();
+  if (cityCoverImage?.trim()) return cityCoverImage.trim();
   const inlineImage = extractMarkdownImageUrls(content)[0];
   if (inlineImage) return inlineImage;
-  if (cityCoverImage?.trim()) return cityCoverImage.trim();
   return null;
 }
