@@ -40,6 +40,12 @@ export type ImportJob = {
   editUrl?: string;
   extractedCount?: number;
   alreadyImported?: boolean;
+  isPublished?: boolean;
+  publishedAt?: string | null;
+  publicUrl?: string;
+  hasCover?: boolean;
+  targetDeleted?: boolean;
+  source?: "session" | "today_db";
   error?: string;
   duplicate?: SiteDuplicateMatch;
 };
@@ -58,12 +64,15 @@ type ImportQueueContextValue = {
   jobs: ImportJob[];
   activeCount: number;
   completedRevision: number;
+  isRefreshing: boolean;
+  refreshStatuses: () => Promise<void>;
   enqueueImport: (input: EnqueueImportInput) => EnqueueImportResult;
   retryJob: (
     jobId: string,
     options?: { force?: boolean; targetType?: ImportTargetType }
   ) => void;
   dismissJob: (jobId: string) => void;
+  clearErrors: () => void;
   clearFinished: () => void;
   getJobForDiscovery: (discoveryId: string) => ImportJob | undefined;
 };
@@ -762,14 +771,20 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
     [jobs]
   );
 
+  const refreshStatuses = useCallback(async () => {}, []);
+  const clearErrors = useCallback(() => {}, []);
+
   const value = useMemo<ImportQueueContextValue>(
     () => ({
       jobs,
       activeCount,
       completedRevision,
+      isRefreshing: false,
+      refreshStatuses,
       enqueueImport,
       retryJob,
       dismissJob,
+      clearErrors,
       clearFinished,
       getJobForDiscovery,
     }),
@@ -777,9 +792,11 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
       jobs,
       activeCount,
       completedRevision,
+      refreshStatuses,
       enqueueImport,
       retryJob,
       dismissJob,
+      clearErrors,
       clearFinished,
       getJobForDiscovery,
     ]
