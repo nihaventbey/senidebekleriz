@@ -101,8 +101,13 @@ export function DiscoveryList({
   pageSize,
 }: Props) {
   const router = useRouter();
-  const { completedRevision, enqueueImport, getJobForDiscovery, retryJob } =
-    useImportQueue();
+  const {
+    completedRevision,
+    dismissJob,
+    enqueueImport,
+    getJobForDiscovery,
+    retryJob,
+  } = useImportQueue();
   const lastRefreshRevisionRef = useRef(completedRevision);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -747,8 +752,9 @@ export function DiscoveryList({
               }
 
               if (isQueueError && job) {
+                const isErrorMenuOpen = openMenuId === item.id;
                 return (
-                  <div className="inline-flex items-center justify-end gap-1">
+                  <div className="relative inline-flex items-center justify-end gap-1">
                     <Badge
                       variant="outline"
                       className="h-7 gap-1 border-rose-500/40 bg-rose-500/10 px-2 text-[10px] font-semibold text-rose-700 dark:text-rose-300"
@@ -765,6 +771,97 @@ export function DiscoveryList({
                     >
                       <RotateCcw className="h-3 w-3" />
                       <span>Tekrar Dene</span>
+                    </Button>
+                    <div className="relative">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setOpenMenuId(isErrorMenuOpen ? null : item.id)
+                        }
+                        className="h-7 w-6 p-0 text-muted-foreground hover:text-foreground"
+                        title="Farklı türde dene"
+                        aria-label="Farklı türde dene"
+                      >
+                        <ChevronDown className="h-3 w-3" />
+                      </Button>
+                      {isErrorMenuOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-40"
+                            onClick={() => setOpenMenuId(null)}
+                          />
+                          <div className="absolute right-0 top-full mt-1 z-50 w-44 rounded-xl border border-border/80 bg-card p-1 shadow-lg text-left animate-in fade-in zoom-in-95">
+                            <p className="px-2 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                              Farklı Türde Dene:
+                            </p>
+                            {job.targetType !== "news" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  retryJob(job.id, { targetType: "news" });
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
+                              >
+                                <Newspaper className="h-3.5 w-3.5 text-amber-600" />
+                                <span>Haber Yap</span>
+                              </button>
+                            )}
+                            {job.targetType !== "event" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  retryJob(job.id, { targetType: "event" });
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
+                              >
+                                <CalendarDays className="h-3.5 w-3.5 text-blue-600" />
+                                <span>Etkinlik Yap</span>
+                              </button>
+                            )}
+                            {job.targetType !== "article" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  retryJob(job.id, { targetType: "article" });
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
+                              >
+                                <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+                                <span>Rehber Yap</span>
+                              </button>
+                            )}
+                            {job.targetType !== "multi" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  retryJob(job.id, { targetType: "multi" });
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-foreground hover:bg-muted font-medium"
+                              >
+                                <Layers className="h-3.5 w-3.5 text-purple-600" />
+                                <span>Bülteni Ayrıştır</span>
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => dismissJob(job.id)}
+                      className="h-7 w-6 p-0 text-muted-foreground hover:text-foreground"
+                      title="Hatayı kapat"
+                      aria-label="Hatayı kapat"
+                    >
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 );
@@ -789,6 +886,17 @@ export function DiscoveryList({
                       className="h-7 px-2 text-[11px] font-semibold border-amber-500/40 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
                     >
                       Yine de Üret
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => dismissJob(job.id)}
+                      className="h-7 w-6 p-0 text-muted-foreground hover:text-foreground"
+                      title="Uyarıyı kapat"
+                      aria-label="Uyarıyı kapat"
+                    >
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 );

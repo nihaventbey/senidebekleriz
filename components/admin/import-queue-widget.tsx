@@ -289,16 +289,34 @@ export function ImportQueueWidget() {
                       )}
 
                       {job.status === "error" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => retryJob(job.id)}
-                          className="h-6 px-2 text-[11px] font-semibold gap-1 border-rose-500/40 text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          <span>Tekrar Dene</span>
-                        </Button>
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => retryJob(job.id)}
+                            className="h-6 px-2 text-[11px] font-semibold gap-1 border-rose-500/40 text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Tekrar Dene</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              retryJob(job.id, {
+                                targetType:
+                                  job.targetType === "event" ? "news" : "event",
+                              })
+                            }
+                            className="h-6 px-2 text-[11px] font-medium"
+                          >
+                            {job.targetType === "event"
+                              ? "Haber Yap"
+                              : "Etkinlik Yap"}
+                          </Button>
+                        </>
                       )}
 
                       {job.status === "duplicate_blocked" && (

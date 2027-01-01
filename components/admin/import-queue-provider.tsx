@@ -59,7 +59,10 @@ type ImportQueueContextValue = {
   activeCount: number;
   completedRevision: number;
   enqueueImport: (input: EnqueueImportInput) => EnqueueImportResult;
-  retryJob: (jobId: string, options?: { force?: boolean }) => void;
+  retryJob: (
+    jobId: string,
+    options?: { force?: boolean; targetType?: ImportTargetType }
+  ) => void;
   dismissJob: (jobId: string) => void;
   clearFinished: () => void;
   getJobForDiscovery: (discoveryId: string) => ImportJob | undefined;
@@ -470,18 +473,16 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
 
-      // Synchronously update refs before React flushes state
-      const filteredExisting = isForce
-        ? jobsRef.current.filter(
-            (j) =>
-              !(
-                j.discoveryId === input.discoveryId &&
-                (j.status === "duplicate_blocked" ||
-                  j.status === "error" ||
-                  j.status === "done")
-              )
+      // Synchronously clear prior error/duplicate_blocked jobs for this item (and done when forcing)
+      const filteredExisting = jobsRef.current.filter(
+        (j) =>
+          !(
+            j.discoveryId === input.discoveryId &&
+            (j.status === "duplicate_blocked" ||
+              j.status === "error" ||
+              (isForce && j.status === "done"))
           )
-        : jobsRef.current;
+      );
 
       commitJobs([...filteredExisting, newJob]);
 
@@ -497,7 +498,10 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
   );
 
   const retryJob = useCallback(
-    (jobId: string, options?: { force?: boolean }) => {
+    (
+      jobId: string,
+      options?: { force?: boolean; targetType?: ImportTargetType }
+    ) => {
       const target = jobsRef.current.find((j) => j.id === jobId);
       if (!target) return;
       if (target.status === "queued" || target.status === "running") return;
@@ -510,6 +514,7 @@ export function ImportQueueProvider({ children }: { children: ReactNode }) {
           ? {
               ...job,
               status: "queued" as const,
+              targetType: options?.targetType ?? job.targetType,
               force: options?.force ?? job.force,
               error: undefined,
               duplicate: undefined,

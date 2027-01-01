@@ -124,8 +124,13 @@ export function DashboardCockpit({
   submissionSummary,
 }: CockpitProps) {
   const router = useRouter();
-  const { completedRevision, enqueueImport, getJobForDiscovery, retryJob } =
-    useImportQueue();
+  const {
+    completedRevision,
+    dismissJob,
+    enqueueImport,
+    getJobForDiscovery,
+    retryJob,
+  } = useImportQueue();
   const lastRefreshRevisionRef = useRef(completedRevision);
 
   const [quickAiUrl, setQuickAiUrl] = useState("");
@@ -795,6 +800,33 @@ export function DashboardCockpit({
                           >
                             <RotateCcw className="h-3 w-3" aria-hidden="true" />
                             <span>Tekrar Dene</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              retryJob(job.id, {
+                                targetType:
+                                  job.targetType === "event" ? "news" : "event",
+                              })
+                            }
+                            className="h-7 px-2 text-[11px] font-medium"
+                          >
+                            {job.targetType === "event"
+                              ? "Haber Yap"
+                              : "Etkinlik Yap"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => dismissJob(job.id)}
+                            className="h-7 w-6 p-0 text-muted-foreground hover:text-foreground"
+                            title="Hatayı kapat"
+                            aria-label="Hatayı kapat"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </Button>
                         </>
                       ) : isDuplicateBlocked && job ? (
