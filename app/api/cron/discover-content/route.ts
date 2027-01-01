@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authorizeCronRequest } from "@/lib/auth/cron";
+import { runExpireContent } from "@/lib/cron/expire-content";
 import { discoverContent } from "@/lib/discovery/sync";
 import { runAutopilotFallback } from "@/lib/autopilot/fallback-autopilot";
 import { runSocialAutopilot } from "@/lib/social/autopilot";
@@ -13,6 +14,18 @@ export async function GET(request: Request) {
   }
 
   try {
+    let expiryResult: unknown = null;
+    try {
+      expiryResult = await runExpireContent();
+    } catch (expiryErr) {
+      expiryResult = {
+        error:
+          expiryErr instanceof Error
+            ? expiryErr.message
+            : "Süre sonu temizlik hatası",
+      };
+    }
+
     const discoveryResult = await discoverContent();
     const autopilotResult = await runAutopilotFallback();
     let socialResult: unknown = null;
@@ -29,6 +42,7 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
+      expiry: expiryResult,
       discovery: discoveryResult,
       autopilot: autopilotResult,
       social: socialResult,

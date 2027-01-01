@@ -57,16 +57,18 @@ import {
 } from "@/lib/seo/metadata";
 import { formatSeoSummary } from "@/lib/utils";
 
-function revalidateDiscoveryPaths() {
+function revalidateDiscoveryPaths(options?: { includePublic?: boolean }) {
   try {
     revalidatePath("/yonetim/kesif");
     revalidatePath("/yonetim/etkinlikler");
     revalidatePath("/yonetim/yazilar");
     revalidatePath("/yonetim/haberler");
-    revalidatePath("/haberler");
-    revalidatePath("/etkinlikler");
-    revalidatePath("/sitemap.xml");
-    revalidatePath("/");
+    if (options?.includePublic === true) {
+      revalidatePath("/haberler");
+      revalidatePath("/etkinlikler");
+      revalidatePath("/sitemap.xml");
+      revalidatePath("/");
+    }
   } catch (err) {
     console.warn("revalidateDiscoveryPaths skipped:", err);
   }
@@ -121,7 +123,7 @@ async function resolveDiscoveryUrl(item: {
 
 export async function runDiscoverySync() {
   const result = await discoverContent();
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return result;
 }
 
@@ -144,7 +146,7 @@ export async function rejectDiscovery(id: string) {
     .is("target_id", null);
 
   if (error) throw new Error(error.message);
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
 }
 
 export type DiscoveryImportResult = {
@@ -194,7 +196,7 @@ export async function importDiscoveryAsEvent(
 
   if (existingEvent) {
     await markDiscoveryImported(id, "cultural_events", existingEvent.id);
-    revalidateDiscoveryPaths();
+    revalidateDiscoveryPaths({ includePublic: false });
     return {
       entityId: existingEvent.id,
       entityType: "event",
@@ -343,7 +345,7 @@ export async function importDiscoveryAsEvent(
   }
 
   await markDiscoveryImported(id, "cultural_events", data.id);
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: publish });
   return {
     entityId: data.id,
     entityType: "event",
@@ -497,7 +499,7 @@ export async function importDiscoveryAsArticle(
   if (error || !data) throw new Error(error?.message || "Yazı kaydedilemedi");
 
   await markDiscoveryImported(id, "articles", data.id);
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: publish });
   return {
     entityId: data.id,
     entityType: "article",
@@ -549,7 +551,7 @@ export async function importDiscoveryAsNews(
 
   if (existingNews && existingWordCount >= 150 && existingNews.cover_image) {
     await markDiscoveryImported(id, "cultural_news", existingNews.id);
-    revalidateDiscoveryPaths();
+    revalidateDiscoveryPaths({ includePublic: false });
     return {
       entityId: existingNews.id,
       entityType: "news",
@@ -684,7 +686,7 @@ export async function importDiscoveryAsNews(
     if (updateErr) throw new Error(updateErr.message);
 
     await markDiscoveryImported(id, "cultural_news", existingNews.id);
-    revalidateDiscoveryPaths();
+    revalidateDiscoveryPaths({ includePublic: publish });
     return {
       entityId: existingNews.id,
       entityType: "news",
@@ -803,7 +805,7 @@ export async function importDiscoveryAsNews(
   }
 
   await markDiscoveryImported(id, "cultural_news", data.id);
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: publish });
   return {
     entityId: data.id,
     entityType: "news",
@@ -844,7 +846,7 @@ export async function bulkImportDiscovery(
     }
   }
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: publish && importedCount > 0 });
   return { success: true, count: importedCount, published: publish, errors };
 }
 
@@ -864,7 +866,7 @@ export async function bulkRejectDiscovery(ids: string[]) {
 
   if (error) throw new Error(error.message);
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return { success: true, count: count ?? 0 };
 }
 
@@ -890,7 +892,7 @@ export async function bulkDeleteDiscovery(ids: string[]) {
 
   if (error) throw new Error(error.message);
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return {
     success: true,
     count: count ?? 0,
@@ -935,7 +937,7 @@ export async function updateDiscoveryCategory(
 
   if (error) throw new Error(error.message);
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return { success: true, category: normalizedCategory };
 }
 
@@ -1016,7 +1018,7 @@ export async function deleteAllDiscoveredContentByFilter(
   const { error, count } = await query;
   if (error) throw new Error(error.message);
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return { success: true, deletedCount: count || 0, protectedLocked: true };
 }
 
@@ -1082,7 +1084,7 @@ export async function createDiscoverySource(input: {
     throw new Error(error.message);
   }
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return data;
 }
 
@@ -1093,7 +1095,7 @@ export async function toggleDiscoverySource(id: string, isActive: boolean) {
     .eq("id", id);
 
   if (error) throw new Error(error.message);
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return { success: true };
 }
 
@@ -1118,7 +1120,7 @@ export async function updateDiscoverySourceCategory(
     throw new Error(error.message);
   }
 
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return { success: true };
 }
 
@@ -1129,7 +1131,7 @@ export async function deleteDiscoverySource(id: string) {
     .eq("id", id);
 
   if (error) throw new Error(error.message);
-  revalidateDiscoveryPaths();
+  revalidateDiscoveryPaths({ includePublic: false });
   return { success: true };
 }
 
@@ -1151,7 +1153,7 @@ export async function disaggregateDiscoveryBulletin(id: string) {
 
   if (res.extractedCount > 0) {
     await markDiscoveryImported(id, "cultural_events", res.events[0].id);
-    revalidateDiscoveryPaths();
+    revalidateDiscoveryPaths({ includePublic: false });
   }
 
   return res;

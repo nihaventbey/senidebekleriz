@@ -363,7 +363,7 @@ export const getEventBySlug = cache(
     const { data, error } = await supabaseAdmin
       .from("cultural_events")
       .select("*")
-      .eq("status", "published")
+      .in("status", ["published", "expired"])
       .or(`expires_at.is.null,expires_at.gt.${now}`)
       .eq("slug", slug)
       .maybeSingle();
