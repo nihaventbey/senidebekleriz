@@ -38,6 +38,7 @@ import {
   bulkDeleteEvents,
 } from "@/lib/actions/events";
 import { getCityName } from "@/lib/cities/lookup";
+import { formatExpiredDatesSummary } from "@/lib/dates/extract-turkish-dates";
 import type { AdminEventListItem } from "@/lib/data/admin-events";
 import { toast } from "@/lib/toast";
 import {
@@ -60,6 +61,14 @@ function formatDate(iso: string | null) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+  });
+}
+
+function formatShortDate(iso: string) {
+  return new Date(iso).toLocaleDateString("tr-TR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
@@ -468,6 +477,29 @@ export function EventsList({ events, filter, statusLinks }: Props) {
                           </Badge>
                         )}
                       </div>
+                      {event.status === "expired" && (() => {
+                        const extractedDates = event.expiry_info?.extracted_dates;
+                        const summary = formatExpiredDatesSummary(extractedDates);
+                        if (summary) {
+                          return (
+                            <p
+                              className="mt-0.5 text-[11px] text-muted-foreground tabular-nums truncate max-w-[300px]"
+                              title={extractedDates?.[0]?.contextSnippet}
+                            >
+                              Metin tarihi: {summary}
+                            </p>
+                          );
+                        }
+                        const fallbackIso = event.ends_at || event.starts_at;
+                        if (fallbackIso) {
+                          return (
+                            <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums truncate max-w-[300px]">
+                              Sona erdi: {formatShortDate(fallbackIso)}
+                            </p>
+                          );
+                        }
+                        return null;
+                      })()}
                       {event.source_name && (
                         <p className="mt-0.5 text-[11px] text-muted-foreground truncate max-w-[280px]">
                           Kaynak: {event.source_name}

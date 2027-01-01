@@ -29,6 +29,7 @@ import {
   Share2,
 } from "lucide-react";
 import {
+  clearNewsTimeExpired,
   deleteNews,
   togglePublishNews,
   toggleFeaturedNews,
@@ -37,6 +38,7 @@ import {
   bulkDeleteNews,
 } from "@/lib/actions/news";
 import { getCityName } from "@/lib/cities/lookup";
+import { formatExpiredDatesSummary } from "@/lib/dates/extract-turkish-dates";
 import type { AdminNewsListItem } from "@/lib/data/admin-news";
 import { toast } from "@/lib/toast";
 import {
@@ -56,22 +58,34 @@ type Props = {
 export function AdminNewsList({ newsList }: Props) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft" | "featured">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "published" | "draft" | "featured" | "expired"
+  >("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
 
+  const expiredCount = useMemo(
+    () => newsList.filter((n) => Boolean(n.time_expired_at)).length,
+    [newsList]
+  );
+
+  const activeStatusFilter =
+    statusFilter === "expired" && expiredCount === 0 ? "all" : statusFilter;
+
   const filtered = useMemo(() => {
     let list = newsList;
 
-    if (statusFilter === "published") {
+    if (activeStatusFilter === "published") {
       list = list.filter((n) => n.is_published);
-    } else if (statusFilter === "draft") {
+    } else if (activeStatusFilter === "draft") {
       list = list.filter((n) => !n.is_published);
-    } else if (statusFilter === "featured") {
+    } else if (activeStatusFilter === "featured") {
       list = list.filter((n) => n.is_featured);
+    } else if (activeStatusFilter === "expired") {
+      list = list.filter((n) => Boolean(n.time_expired_at));
     }
 
     if (categoryFilter !== "all") {
@@ -89,7 +103,7 @@ export function AdminNewsList({ newsList }: Props) {
     }
 
     return list;
-  }, [newsList, statusFilter, categoryFilter, searchQuery]);
+  }, [newsList, activeStatusFilter, categoryFilter, searchQuery]);
 
   function handleTogglePublish(id: string, current: boolean) {
     setPendingId(id);
@@ -115,6 +129,28 @@ export function AdminNewsList({ newsList }: Props) {
         router.refresh();
       } catch (err: any) {
         toast.error("İşlem başarısız", err.message);
+      } finally {
+        setPendingId(null);
+      }
+    });
+  }
+
+  function handleClearTimeExpired(id: string) {
+    setPendingId(id);
+    startTransition(async () => {
+      try {
+        const res = await clearNewsTimeExpired(id);
+        if (!res.ok) {
+          toast.error("İşlem başarısız", res.error);
+          return;
+        }
+        toast.success("Haber güncel olarak işaretlendi");
+        router.refresh();
+      } catch (err) {
+        toast.error(
+          "İşlem başarısız",
+          err instanceof Error ? err.message : undefined
+        );
       } finally {
         setPendingId(null);
       }
@@ -242,27 +278,37 @@ export function AdminNewsList({ newsList }: Props) {
           {
             key: "all",
             label: `Tümü (${newsList.length})`,
-            active: statusFilter === "all",
+            active: activeStatusFilter === "all",
             onClick: () => setStatusFilter("all"),
           },
           {
             key: "published",
             label: `Yayında (${newsList.filter((n) => n.is_published).length})`,
-            active: statusFilter === "published",
+            active: activeStatusFilter === "published",
             onClick: () => setStatusFilter("published"),
           },
           {
             key: "draft",
             label: `Taslak (${newsList.filter((n) => !n.is_published).length})`,
-            active: statusFilter === "draft",
+            active: activeStatusFilter === "draft",
             onClick: () => setStatusFilter("draft"),
           },
           {
             key: "featured",
             label: `Vitrin (${newsList.filter((n) => n.is_featured).length})`,
-            active: statusFilter === "featured",
+            active: activeStatusFilter === "featured",
             onClick: () => setStatusFilter("featured"),
           },
+          ...(expiredCount > 0
+            ? [
+                {
+                  key: "expired",
+                  label: `Tarihi Geçmiş (${expiredCount})`,
+                  active: activeStatusFilter === "expired",
+                  onClick: () => setStatusFilter("expired"),
+                },
+              ]
+            : []),
         ]}
         searchValue={searchQuery}
         onSearchChange={setSearchQuery}
@@ -435,6 +481,27 @@ export function AdminNewsList({ newsList }: Props) {
                           </button>
                         )}
                       </div>
+                      {item.time_expired_at && (() => {
+                        const dateSummary = formatExpiredDatesSummary(item.detected_dates);
+                        return (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                            <span
+                              className="tabular-nums truncate max-w-[260px]"
+                              title={item.detected_dates?.[0]?.contextSnippet}
+                            >
+                              {dateSummary ? `Metin tarihi: ${dateSummary}` : "Tarihi geçmiş"}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleClearTimeExpired(item.id)}
+                              className="shrink-0 font-medium text-foreground/70 hover:text-foreground underline underline-offset-2 disabled:opacity-50 cursor-pointer"
+                            >
+                              Güncel İşaretle
+                            </button>
+                          </div>
+                        );
+                      })()}
                       {item.source_name && (
                         <p className="mt-0.5 text-[11px] text-muted-foreground truncate max-w-[280px]">
                           Kaynak: {item.source_name}

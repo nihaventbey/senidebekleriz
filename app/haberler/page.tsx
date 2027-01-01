@@ -29,8 +29,8 @@ export const metadata: Metadata = {
   },
 };
 
-// 2 hours Edge CDN caching (revalidated on-demand on news publish)
-export const revalidate = 7200;
+// 6 hours Edge CDN caching (revalidated on-demand on news publish)
+export const revalidate = 21600;
 
 export default async function NewsPage() {
   const [allNews, featuredNews, cities, popularTags] = await Promise.all([

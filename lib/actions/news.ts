@@ -490,3 +490,33 @@ export async function bulkDeleteNews(ids: string[]): Promise<void> {
   if (error) throw new Error(error.message);
   revalidateNewsPaths();
 }
+
+function isMissingTimeExpiredAtColumn(
+  err: { code?: string; message?: string } | null
+): boolean {
+  if (!err) return false;
+  return err.code === "42703" && (err.message || "").includes("time_expired_at");
+}
+
+export async function clearNewsTimeExpired(
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAdmin();
+  const { error } = await supabaseAdmin
+    .from("cultural_news")
+    .update({
+      time_expired_at: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+
+  if (error) {
+    if (isMissingTimeExpiredAtColumn(error)) {
+      return { ok: true };
+    }
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/yonetim/haberler");
+  return { ok: true };
+}
