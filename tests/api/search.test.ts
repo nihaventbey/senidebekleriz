@@ -37,7 +37,7 @@ describe("GET /api/search", () => {
     expect(body).toEqual({ results: [] });
   });
 
-  it("maps city and place results", async () => {
+  it("maps city and column results", async () => {
     mockLimit
       .mockResolvedValueOnce({
         data: [
@@ -51,10 +51,10 @@ describe("GET /api/search", () => {
       .mockResolvedValueOnce({
         data: [
           {
-            name: "Ayasofya",
-            slug: "ayasofya",
-            description: "Tarihi cami",
-            cities: { name: "İstanbul", slug: "istanbul" },
+            title: "Kentin Hafızası",
+            slug: "kentin-hafizasi",
+            summary: "İstanbul üzerine bir deneme",
+            category: "deneme",
           },
         ],
       });
@@ -70,10 +70,9 @@ describe("GET /api/search", () => {
       slug: "istanbul",
     });
     expect(body.results[1]).toMatchObject({
-      type: "place",
-      name: "Ayasofya",
-      citySlug: "istanbul",
-      cityName: "İstanbul",
+      type: "column",
+      name: "Kentin Hafızası",
+      slug: "kentin-hafizasi",
     });
   });
 });
